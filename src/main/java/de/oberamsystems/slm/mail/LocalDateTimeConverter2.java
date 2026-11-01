@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.core.convert.converter.ConditionalConverter;
@@ -17,7 +18,7 @@ public class LocalDateTimeConverter2 extends GenericConversionService
 	}
 
 	@Override
-	public Object convert(Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
+	public @Nullable Object convert(@Nullable Object source, @Nullable TypeDescriptor sourceType, TypeDescriptor targetType) {
 		if (source instanceof OffsetDateTime odt) {
 			return (Object) odt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
 		}
@@ -37,7 +38,10 @@ public class LocalDateTimeConverter2 extends GenericConversionService
 		}
 	}
 
-	public static <t> boolean matches(Class<? extends Object> class1, Class<t> targetClass) {
+	public static <T> boolean matches(@Nullable Class<?> class1, Class<T> targetClass) {
+		if (class1 == null) {
+			return false;
+		}
 		if ((class1.equals(LocalDateTime.class) || class1.equals(OffsetDateTime.class))
 				&& targetClass.equals(String.class)) {
 			return true;

@@ -4,18 +4,20 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import de.oberamsystems.slm.config.TimeZoneConfig;
 
 public class LastDoneHabitEntry {
 	
-	private Long id;
-	private OffsetDateTime date;
-	private String difference;
+	private @Nullable Long id;
+	private @Nullable OffsetDateTime date;
+	private @Nullable String difference;
 	
 	public LastDoneHabitEntry() {
 	}
 
-	public LastDoneHabitEntry(Long id, Object date, String difference) {
+	public LastDoneHabitEntry(@Nullable Long id, @Nullable Object date, @Nullable String difference) {
 		super();
 		this.id = id;
 		if (date instanceof Instant instant) {
@@ -32,27 +34,27 @@ public class LastDoneHabitEntry {
 		this.difference = difference;
 	}
 
-	public OffsetDateTime getDate() {
+	public @Nullable OffsetDateTime getDate() {
 		return date;
 	}
 
-	public void setDate(OffsetDateTime date) {
+	public void setDate(@Nullable OffsetDateTime date) {
 		this.date = date;
 	}
 
-	public String getDifference() {
+	public @Nullable String getDifference() {
 		return difference;
 	}
 
-	public void setDifference(String difference) {
+	public void setDifference(@Nullable String difference) {
 		this.difference = difference;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

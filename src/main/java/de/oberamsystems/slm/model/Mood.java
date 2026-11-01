@@ -2,6 +2,8 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -9,7 +11,7 @@ public class Mood {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	@Column(name = "tracked_at", columnDefinition = "DATE")
 	private LocalDate date;
 	private int happiness;
@@ -19,7 +21,7 @@ public class Mood {
 	public Mood() {
 	}
 
-	public Mood(Long id, LocalDate date, int happiness, int impetus, int stress) {
+	public Mood(@Nullable Long id, LocalDate date, int happiness, int impetus, int stress) {
 		super();
 		this.id = id;
 		this.date = date;
@@ -60,11 +62,11 @@ public class Mood {
 		this.stress = stress;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

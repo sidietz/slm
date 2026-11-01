@@ -3,6 +3,7 @@ package de.oberamsystems.slm.model;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
 import org.hibernate.annotations.Type;
 import io.hypersistence.utils.hibernate.type.interval.PostgreSQLIntervalType;
 import jakarta.persistence.*;
@@ -84,16 +85,16 @@ public class SleepSession extends Session {
 	}
 
 	@Transient
-	public OffsetDateTime getGetup() {
+	public @Nullable OffsetDateTime getGetup() {
 		return getEnd();
 	}
 
-	public void setGetup(OffsetDateTime getup) {
+	public void setGetup(@Nullable OffsetDateTime getup) {
 		setEnd(getup);
 	}
 
 	@Transient
-	public Duration getSleeptime() {
+	public @Nullable Duration getSleeptime() {
 		return getDuration();
 	}
 

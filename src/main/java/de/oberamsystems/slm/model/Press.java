@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -13,12 +14,12 @@ public class Press {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
 	private String hq;
 	@Column(name = "founding_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate foundingDate;
+	private @Nullable LocalDate foundingDate;
 	
 	@OneToMany
 	private Set<Book> books = new HashSet<Book>();
@@ -26,7 +27,7 @@ public class Press {
 	public Press() {
 	}
 
-	public Press(Long id, String name, String hq, LocalDate foundingDate, Set<Book> books) {
+	public Press(@Nullable Long id, String name, String hq, @Nullable LocalDate foundingDate, Set<Book> books) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -51,11 +52,11 @@ public class Press {
 		this.hq = hq;
 	}
 
-	public LocalDate getFoundingDate() {
+	public @Nullable LocalDate getFoundingDate() {
 		return foundingDate;
 	}
 
-	public void setFoundingDate(LocalDate foundingDate) {
+	public void setFoundingDate(@Nullable LocalDate foundingDate) {
 		this.foundingDate = foundingDate;
 	}
 
@@ -67,11 +68,11 @@ public class Press {
 		this.books = books;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import org.hibernate.annotations.Formula;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -14,12 +15,12 @@ public class Author {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String firstname;
 	private String lastname;
 	@Column(name = "birthday", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate birthday;
+	private @Nullable LocalDate birthday;
 	
 	@Formula(value = "date_part('year', age(birthday))")
 	private int age;
@@ -30,7 +31,7 @@ public class Author {
 	public Author() {
 	}
 
-	public Author(Long id, String firstname, String lastname, LocalDate birthday, int age, Set<Book> books) {
+	public Author(@Nullable Long id, String firstname, String lastname, @Nullable LocalDate birthday, int age, Set<Book> books) {
 		super();
 		this.id = id;
 		this.firstname = firstname;
@@ -57,11 +58,11 @@ public class Author {
 	}
 
 
-	public LocalDate getBirthday() {
+	public @Nullable LocalDate getBirthday() {
 		return birthday;
 	}
 
-	public void setBirthday(LocalDate birthday) {
+	public void setBirthday(@Nullable LocalDate birthday) {
 		this.birthday = birthday;
 	}
 
@@ -82,11 +83,11 @@ public class Author {
 		this.books = books;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

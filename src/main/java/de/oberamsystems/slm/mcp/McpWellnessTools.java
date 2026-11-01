@@ -74,9 +74,10 @@ public class McpWellnessTools {
 			@ToolParam(description = "Name or ID of the habit (e.g. 'Gym', 'Floss', '1')") String habitIdentifier,
 			@ToolParam(description = "Completion timestamp in format YYYY-MM-DDTHH:mm (optional, defaults to now)", required = false) String timestampStr) {
 
-		OffsetDateTime timestamp = (timestampStr != null && !timestampStr.trim().isEmpty())
+		OffsetDateTime parsed = (timestampStr != null && !timestampStr.trim().isEmpty())
 				? StringToOffsetDateTimeConverter.parse(timestampStr)
-				: OffsetDateTime.now(TimeZoneConfig.getZoneId());
+				: null;
+		OffsetDateTime timestamp = parsed != null ? parsed : OffsetDateTime.now(TimeZoneConfig.getZoneId());
 
 		Habit targetHabit = null;
 		try {

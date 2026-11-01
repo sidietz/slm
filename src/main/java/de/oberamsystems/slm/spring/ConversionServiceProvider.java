@@ -22,6 +22,9 @@ public class ConversionServiceProvider {
 		bean.setConverters(getConverters());
 		bean.afterPropertiesSet();
 		ConversionService object = bean.getObject();
+		if (object == null) {
+			throw new IllegalStateException("Failed to initialize ConversionService from ConversionServiceFactoryBean");
+		}
 		return object;
 	}
 

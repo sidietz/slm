@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -7,7 +9,7 @@ public class Doctor {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String firstname;
 	private String lastname;
 	@ManyToOne
@@ -18,17 +20,17 @@ public class Doctor {
 	private String plz;
 	@ManyToOne
 	@JoinColumn(name = "point_id", referencedColumnName = "id")
-	private Point point;
+	private @Nullable Point point;
 	@ManyToOne
 	@JoinColumn(name = "base_point_id", referencedColumnName = "id")
-	private Point basePoint;
-	private Double airDistance;
+	private @Nullable Point basePoint;
+	private @Nullable Double airDistance;
 	
 	public Doctor() {
 	}
 	
-	public Doctor(Long id, String firstname, String lastname, Speciality speciality, String place, String city,
-			String plz, Double airDistance) {
+	public Doctor(@Nullable Long id, String firstname, String lastname, Speciality speciality, String place, String city,
+			String plz, @Nullable Double airDistance) {
 		super();
 		this.id = id;
 		this.firstname = firstname;
@@ -40,8 +42,8 @@ public class Doctor {
 		this.airDistance = airDistance;
 	}
 
-	public Doctor(Long id, String firstname, String lastname, Speciality speciality, String place, String city,
-			String plz, Point point, Point basePoint, Double airDistance) {
+	public Doctor(@Nullable Long id, String firstname, String lastname, Speciality speciality, String place, String city,
+			String plz, @Nullable Point point, @Nullable Point basePoint, @Nullable Double airDistance) {
 		super();
 		this.id = id;
 		this.firstname = firstname;
@@ -103,35 +105,35 @@ public class Doctor {
 		this.plz = plz;
 	}
 
-	public Point getPoint() {
+	public @Nullable Point getPoint() {
 		return point;
 	}
 
-	public void setPoint(Point point) {
+	public void setPoint(@Nullable Point point) {
 		this.point = point;
 	}
 
-	public Point getBasePoint() {
+	public @Nullable Point getBasePoint() {
 		return basePoint;
 	}
 
-	public void setBasePoint(Point basePoint) {
+	public void setBasePoint(@Nullable Point basePoint) {
 		this.basePoint = basePoint;
 	}
 
-	public Double getAirDistance() {
+	public @Nullable Double getAirDistance() {
 		return airDistance;
 	}
 
-	public void setAirDistance(Double airDistance) {
+	public void setAirDistance(@Nullable Double airDistance) {
 		this.airDistance = airDistance;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

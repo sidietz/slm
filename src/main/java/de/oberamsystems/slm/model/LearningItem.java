@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -14,31 +15,31 @@ public class LearningItem {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String title;
-	private String description;
-	private String author;
+	private @Nullable String description;
+	private @Nullable String author;
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
-	private SourceEnum source;
+	private @Nullable SourceEnum source;
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
-	private StatusEnum status;
-	private Float progress;
+	private @Nullable StatusEnum status;
+	private @Nullable Float progress;
 	@Column(name = "start_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate start;
+	private @Nullable LocalDate start;
 	@Column(name = "end_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate end;
+	private @Nullable LocalDate end;
 	@Column(name = "last_updated", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime lastUpdated;
+	private @Nullable OffsetDateTime lastUpdated;
 	
 	public LearningItem() {
 	}
 
-	public LearningItem(Long id, String title, String description, String author, SourceEnum source, StatusEnum status,
-			Float progress, LocalDate start, LocalDate end, OffsetDateTime lastUpdated) {
+	public LearningItem(@Nullable Long id, String title, @Nullable String description, @Nullable String author, @Nullable SourceEnum source, @Nullable StatusEnum status,
+			@Nullable Float progress, @Nullable LocalDate start, @Nullable LocalDate end, @Nullable OffsetDateTime lastUpdated) {
 		super();
 		this.id = id;
 		this.title = title;
@@ -60,75 +61,75 @@ public class LearningItem {
 		this.title = title;
 	}
 
-	public String getDescription() {
+	public @Nullable String getDescription() {
 		return description;
 	}
 
-	public void setDescription(String description) {
+	public void setDescription(@Nullable String description) {
 		this.description = description;
 	}
 
-	public String getAuthor() {
+	public @Nullable String getAuthor() {
 		return author;
 	}
 
-	public void setAuthor(String author) {
+	public void setAuthor(@Nullable String author) {
 		this.author = author;
 	}
 
-	public SourceEnum getSource() {
+	public @Nullable SourceEnum getSource() {
 		return source;
 	}
 
-	public void setSource(SourceEnum source) {
+	public void setSource(@Nullable SourceEnum source) {
 		this.source = source;
 	}
 
-	public StatusEnum getStatus() {
+	public @Nullable StatusEnum getStatus() {
 		return status;
 	}
 
-	public void setStatus(StatusEnum status) {
+	public void setStatus(@Nullable StatusEnum status) {
 		this.status = status;
 	}
 
-	public Float getProgress() {
+	public @Nullable Float getProgress() {
 		return progress;
 	}
 
-	public void setProgress(Float progress) {
+	public void setProgress(@Nullable Float progress) {
 		this.progress = progress;
 	}
 
-	public LocalDate getStart() {
+	public @Nullable LocalDate getStart() {
 		return start;
 	}
 
-	public void setStart(LocalDate start) {
+	public void setStart(@Nullable LocalDate start) {
 		this.start = start;
 	}
 
-	public LocalDate getEnd() {
+	public @Nullable LocalDate getEnd() {
 		return end;
 	}
 
-	public void setEnd(LocalDate end) {
+	public void setEnd(@Nullable LocalDate end) {
 		this.end = end;
 	}
 
-	public OffsetDateTime getLastUpdated() {
+	public @Nullable OffsetDateTime getLastUpdated() {
 		return lastUpdated;
 	}
 
-	public void setLastUpdated(OffsetDateTime lastUpdated) {
+	public void setLastUpdated(@Nullable OffsetDateTime lastUpdated) {
 		this.lastUpdated = lastUpdated;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

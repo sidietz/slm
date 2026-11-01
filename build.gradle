@@ -1,9 +1,12 @@
+import net.ltgt.gradle.errorprone.CheckSeverity
+
 plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.2.0-RC1'
 	id 'io.spring.dependency-management' version '1.1.7'
 	//id 'org.graalvm.buildtools.native' version '1.1.14'
 	id 'jacoco'
+        id 'net.ltgt.errorprone' version '5.2.0'
 }
 
 group = 'de.oberamsystems'
@@ -54,6 +57,7 @@ dependencies {
 	implementation 'tools.jackson.core:jackson-core'
 	implementation 'com.fasterxml.jackson.core:jackson-annotations'
 	implementation 'org.apache.commons:commons-lang3:3.21.0' // fixes a CVE
+	implementation 'org.jspecify:jspecify:1.0.0'
 	runtimeOnly 'org.postgresql:postgresql'
 	testImplementation enforcedPlatform('org.junit:junit-bom:6.1.3')
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
@@ -62,12 +66,29 @@ dependencies {
 	testImplementation 'org.testcontainers:junit-jupiter:1.21.3'
 	testImplementation 'org.testcontainers:postgresql:1.21.3'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        annotationProcessor "com.uber.nullaway:nullaway:0.14.3"
+        compileOnly 'com.github.spotbugs:spotbugs-annotations:4.10.5'
+        errorprone "com.google.errorprone:error_prone_core:2.51.0"
 }
 
 tasks.named('test') {
 	useJUnitPlatform()
 	include '**/*Test.class', '**/*IT.class'
 	finalizedBy jacocoTestReport
+}
+
+tasks.withType(JavaCompile) {
+  options.compilerArgs.addAll(['-Xmaxwarns', '2000'])
+  if (!name.toLowerCase().contains("test")) {
+    options.errorprone {
+      check("NullAway", CheckSeverity.WARN)
+      option("NullAway:AnnotatedPackages", "de.oberamsystems")
+      option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
+      option("NullAway:CustomNullableAnnotations", "org.jspecify.annotations.Nullable,org.springframework.lang.Nullable")
+    }
+  } else {
+    options.errorprone.enabled = false
+  }
 }
 
 

@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 public enum FuelType {
 	DIESEL("Diesel", "bi-fuel-pump"),
 	SUPER_E10("Super E10", "bi-fuel-pump"),
@@ -28,7 +30,7 @@ public enum FuelType {
 		return iconClass;
 	}
 
-	public static FuelType fromSpritmonitorCode(Integer code) {
+	public static @Nullable FuelType fromSpritmonitorCode(@Nullable Integer code) {
 		if (code == null) return null;
 		return switch (code) {
 			case 1 -> DIESEL;

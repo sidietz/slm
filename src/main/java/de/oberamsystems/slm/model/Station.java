@@ -3,6 +3,8 @@ package de.oberamsystems.slm.model;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import de.oberamsystems.slm.config.TimeZoneConfig;
 
 import org.hibernate.annotations.JdbcType;
@@ -35,13 +37,13 @@ public abstract class Station {
 	@GeneratedValue
 	@UuidGenerator(style = Style.VERSION_7)
 	@Column(name = "id", columnDefinition = "uuid")
-	private UUID id;
+	private @Nullable UUID id;
 
 	@Column(name = "name", nullable = false, columnDefinition = "TEXT")
 	private String name;
 
 	@Column(name = "brand", columnDefinition = "TEXT")
-	private String brand;
+	private @Nullable String brand;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
@@ -49,32 +51,32 @@ public abstract class Station {
 	private StationType stationType;
 
 	@Column(name = "street", columnDefinition = "TEXT")
-	private String street;
+	private @Nullable String street;
 
 	@Column(name = "house_number", columnDefinition = "TEXT")
-	private String houseNumber;
+	private @Nullable String houseNumber;
 
 	@Column(name = "postal_code", columnDefinition = "TEXT")
-	private String postalCode;
+	private @Nullable String postalCode;
 
 	@Column(name = "city", columnDefinition = "TEXT")
-	private String city;
+	private @Nullable String city;
 
 	@Column(name = "country", length = 2)
-	private String country;
+	private @Nullable String country;
 
 	@Column(name = "latitude")
-	private Double latitude;
+	private @Nullable Double latitude;
 
 	@Column(name = "longitude")
-	private Double longitude;
+	private @Nullable Double longitude;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "point_id")
-	private Point point;
+	private @Nullable Point point;
 
 	@Column(name = "note", columnDefinition = "TEXT")
-	private String note;
+	private @Nullable String note;
 
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime createdAt = OffsetDateTime.now(TimeZoneConfig.getZoneId());
@@ -82,11 +84,11 @@ public abstract class Station {
 	public Station() {
 	}
 
-	public UUID getId() {
+	public @Nullable UUID getId() {
 		return id;
 	}
 
-	public void setId(UUID id) {
+	public void setId(@Nullable UUID id) {
 		this.id = id;
 	}
 
@@ -98,11 +100,11 @@ public abstract class Station {
 		this.name = name;
 	}
 
-	public String getBrand() {
+	public @Nullable String getBrand() {
 		return brand;
 	}
 
-	public void setBrand(String brand) {
+	public void setBrand(@Nullable String brand) {
 		this.brand = brand;
 	}
 
@@ -114,43 +116,43 @@ public abstract class Station {
 		this.stationType = stationType;
 	}
 
-	public String getStreet() {
+	public @Nullable String getStreet() {
 		return street;
 	}
 
-	public void setStreet(String street) {
+	public void setStreet(@Nullable String street) {
 		this.street = street;
 	}
 
-	public String getHouseNumber() {
+	public @Nullable String getHouseNumber() {
 		return houseNumber;
 	}
 
-	public void setHouseNumber(String houseNumber) {
+	public void setHouseNumber(@Nullable String houseNumber) {
 		this.houseNumber = houseNumber;
 	}
 
-	public String getPostalCode() {
+	public @Nullable String getPostalCode() {
 		return postalCode;
 	}
 
-	public void setPostalCode(String postalCode) {
+	public void setPostalCode(@Nullable String postalCode) {
 		this.postalCode = postalCode;
 	}
 
-	public String getCity() {
+	public @Nullable String getCity() {
 		return city;
 	}
 
-	public void setCity(String city) {
+	public void setCity(@Nullable String city) {
 		this.city = city;
 	}
 
-	public String getCountry() {
+	public @Nullable String getCountry() {
 		return country;
 	}
 
-	public void setCountry(String country) {
+	public void setCountry(@Nullable String country) {
 		if (country != null) {
 			country = country.trim().toUpperCase();
 			if (!country.matches("^[A-Z]{2}$")) {
@@ -160,35 +162,35 @@ public abstract class Station {
 		this.country = country;
 	}
 
-	public Double getLatitude() {
+	public @Nullable Double getLatitude() {
 		return latitude;
 	}
 
-	public void setLatitude(Double latitude) {
+	public void setLatitude(@Nullable Double latitude) {
 		this.latitude = latitude;
 	}
 
-	public Double getLongitude() {
+	public @Nullable Double getLongitude() {
 		return longitude;
 	}
 
-	public void setLongitude(Double longitude) {
+	public void setLongitude(@Nullable Double longitude) {
 		this.longitude = longitude;
 	}
 
-	public Point getPoint() {
+	public @Nullable Point getPoint() {
 		return point;
 	}
 
-	public void setPoint(Point point) {
+	public void setPoint(@Nullable Point point) {
 		this.point = point;
 	}
 
-	public String getNote() {
+	public @Nullable String getNote() {
 		return note;
 	}
 
-	public void setNote(String note) {
+	public void setNote(@Nullable String note) {
 		this.note = note;
 	}
 

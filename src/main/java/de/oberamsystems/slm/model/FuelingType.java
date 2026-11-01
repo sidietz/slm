@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 public enum FuelingType {
 	FULL("Full Tank", "bi-circle-fill", "badge bg-success"),
 	PARTIAL("Partial Tank", "bi-pie-chart-fill", "badge bg-warning text-dark"),
@@ -27,7 +29,7 @@ public enum FuelingType {
 		return badgeClass;
 	}
 
-	public static FuelingType fromSpritmonitorCode(Integer code) {
+	public static FuelingType fromSpritmonitorCode(@Nullable Integer code) {
 		if (code == null) return FULL;
 		return switch (code) {
 			case 2 -> PARTIAL;

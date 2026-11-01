@@ -1329,11 +1329,52 @@ We implement a **Global JPA AttributeConverter paired with defensive utility for
   - **Database & Trigger Invariant**: Preserves standard PostgreSQL `TIMESTAMPTZ` UTC storage and native database duration interval triggers `(endtime - starttime)`.
   - **Dynamic Configuration**: Fully respects `TimeZoneConfig.getZoneId()` dynamically bound to `spring.jpa.properties.hibernate.jdbc.time_zone` with zero hardcoded literals.
 - **Constraints**:
-  - Direct native SQL queries bypassing JPA entity mapping (e.g. raw `Object[]` results) must continue to use explicit constructor conversion (as in `LastDoneHabitEntry`).
+  - Direct native SQL queries bypassing JPA entity mapping (e.g. raw `Object[]` results) must continue to use explicit constructor conversion (as in `LastDoneHabitEntry`).## ADR 033: Universal Null-Safety Architecture via JSpecify (@NullMarked, @Nullable) and Uber NullAway Static Enforcement
 
+### Status
+Accepted (v0.0.3-rc16)
 
+### Context
+Prior to this architectural migration, the codebase lacked a unified nullability contract. In standard Java, all object references are nullable by default, which frequently hid potential `NullPointerException` (NPE) bugs, unsafe map retrievals (e.g., auto-unboxing `null` values into primitives or durations), and inconsistent entity lifecycle assumptions (e.g., whether JPA entity IDs or optional foreign keys could be passed as `null` to repository finders or setters).
 
+Furthermore, while some parts of the framework utilized Spring's `@Nullable`, there was no static analysis tooling in the compiler toolchain to enforce null safety at build time.
 
+### Decision
+We introduce a comprehensive, static compile-time null-safety architecture based on **JSpecify** and **Uber NullAway**:
+
+1. **JSpecify as the Standard Annotation Platform (`org.jspecify:jspecify:1.0.0`)**:
+   - Adopted JSpecify (`org.jspecify.annotations.Nullable`, `@org.jspecify.annotations.NullMarked`) as the single authoritative nullability specification across the entire codebase, superseding Spring's or other third-party annotations.
+   - Configured `@NullMarked` at the root package level in [`package-info.java`](src/main/java/de/oberamsystems/slm/package-info.java) (`package de.oberamsystems.slm;`). This establishes **non-null by default** semantics across all classes, methods, return values, parameters, and fields within the application.
+
+2. **Explicit Nullability on Domain Entities & Accessors**:
+   - All auto-generated surrogate keys (`@Nullable Long id`, `@Nullable UUID id`) and optional domain attributes (e.g. `end` timestamp on active sessions, `calculatedConsumption`, `notes`, optional relations) are explicitly marked with `@Nullable`.
+   - All corresponding getters, setters, and constructors across all 40+ domain entities are updated to accept and return `@Nullable` types where appropriate.
+
+3. **Compiler Integration with Uber NullAway (`0.14.3`)**:
+   - Added `com.uber.nullaway:nullaway:0.14.3` annotation processor and ErrorProne `2.51.0` compiler options in [`build.gradle`](build.gradle):
+     ```groovy
+     options.errorprone {
+       check("NullAway", CheckSeverity.WARN)
+       option("NullAway:AnnotatedPackages", "de.oberamsystems")
+       option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
+       option("NullAway:CustomNullableAnnotations", "org.jspecify.annotations.Nullable")
+     }
+     ```
+   - Targeted ErrorProne specifically to production compilation (`compileJava`) while disabling it on test suites (`compileTestJava`) to permit intentional assertion testing of `null` and boundary conditions.
+
+4. **Defensive Logic & Actual Bug Remediation**:
+   - Remediated actual NPE bugs discovered by static analysis:
+     - Map lookup null safety in [`AcademicController.java`](src/main/java/de/oberamsystems/slm/controller/AcademicController.java) (`getOrDefault(type, Duration.ZERO)`) and [`CarExpenseController.java`](src/main/java/de/oberamsystems/slm/controller/CarExpenseController.java) (`getOrDefault(exp.getExpenseType(), BigDecimal.ZERO)`).
+     - Guarded `startLongitude` and `landingLongitude` null checks in [`DroneFlight.java`](src/main/java/de/oberamsystems/slm/model/DroneFlight.java#L184) prior to coordinate unboxing.
+     - Safe String-to-OffsetDateTime parsing and fallback resolution across all Spring AI MCP tools ([`McpDroneTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpDroneTools.java), [`McpMedicalTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpMedicalTools.java), [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java), [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java), [`McpWellnessTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java)).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - **Zero NullAway Warnings**: The entire production codebase compiles cleanly with 0 NullAway warnings.
+  - **Compile-Time NPE Elimination**: Any attempt to dereference a potentially null expression or pass `null` into a non-null contract is immediately flagged by the compiler before runtime.
+  - **Industry Standard**: Conforms to the official JSpecify standard endorsed by Java ecosystem leaders.
+- **Constraints**:
+  - Developers and AI agents must annotate any new optional entity fields or method parameters with `@Nullable`, as `@NullMarked` assumes non-null by default throughout `de.oberamsystems.slm`.
 
 
 

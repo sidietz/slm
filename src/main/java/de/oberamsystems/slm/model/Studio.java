@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -13,12 +14,12 @@ public class Studio {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
-	private String hq;
+	private @Nullable String hq;
 	@Column(name = "founding_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate foundingDate;
+	private @Nullable LocalDate foundingDate;
 	
 	@OneToMany
 	private Set<Game> games = new HashSet<Game>();
@@ -26,7 +27,7 @@ public class Studio {
 	public Studio() {
 	}
 
-	public Studio(Long id, String name, String hq, LocalDate foundingDate, Set<Game> games) {
+	public Studio(@Nullable Long id, String name, @Nullable String hq, @Nullable LocalDate foundingDate, Set<Game> games) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -43,19 +44,19 @@ public class Studio {
 		this.name = name;
 	}
 
-	public String getHq() {
+	public @Nullable String getHq() {
 		return hq;
 	}
 
-	public void setHq(String hq) {
+	public void setHq(@Nullable String hq) {
 		this.hq = hq;
 	}
 
-	public LocalDate getFoundingDate() {
+	public @Nullable LocalDate getFoundingDate() {
 		return foundingDate;
 	}
 
-	public void setFoundingDate(LocalDate foundingDate) {
+	public void setFoundingDate(@Nullable LocalDate foundingDate) {
 		this.foundingDate = foundingDate;
 	}
 
@@ -67,11 +68,11 @@ public class Studio {
 		this.games = games;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

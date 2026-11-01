@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -11,13 +12,13 @@ public class Device {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
 	private String modelName;
 	private String serialNumber;
 	@Column(name = "purchase_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate purchaseDate;
+	private @Nullable LocalDate purchaseDate;
 	private float price;
 	@ManyToOne
 	@JoinColumn(name="type", referencedColumnName = "id")
@@ -32,8 +33,8 @@ public class Device {
 	public Device() {
 	}
 
-	public Device(Long id, String name, String modelName, String serialNumber, DeviceType deviceType,
-			LocalDate purchaseDate, float price, Vendor vendor, Manufacturer manufacturer) {
+	public Device(@Nullable Long id, String name, String modelName, String serialNumber, DeviceType deviceType,
+			@Nullable LocalDate purchaseDate, float price, Vendor vendor, Manufacturer manufacturer) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -78,11 +79,11 @@ public class Device {
 		this.deviceType = deviceType;
 	}
 
-	public LocalDate getPurchaseDate() {
+	public @Nullable LocalDate getPurchaseDate() {
 		return purchaseDate;
 	}
 
-	public void setPurchaseDate(LocalDate purchaseDate) {
+	public void setPurchaseDate(@Nullable LocalDate purchaseDate) {
 		this.purchaseDate = purchaseDate;
 	}
 
@@ -110,11 +111,11 @@ public class Device {
 		this.manufacturer = manufacturer;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

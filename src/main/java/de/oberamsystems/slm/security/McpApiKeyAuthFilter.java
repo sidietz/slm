@@ -3,6 +3,7 @@ package de.oberamsystems.slm.security;
 import java.io.IOException;
 import java.util.Collections;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,7 +60,7 @@ public class McpApiKeyAuthFilter extends OncePerRequestFilter {
 		return path != null && (path.startsWith("/mcp") || path.equals("/sse") || path.startsWith("/sse/"));
 	}
 
-	private String extractApiKey(HttpServletRequest request) {
+	private @Nullable String extractApiKey(HttpServletRequest request) {
 		// 1. Check X-API-KEY header
 		String key = request.getHeader("X-API-KEY");
 		if (key != null && !key.trim().isEmpty()) {

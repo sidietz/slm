@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Type;
 import org.hibernate.generator.EventType;
@@ -16,7 +18,7 @@ public class CarTrip {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	
 	@ManyToOne
 	@JoinColumn(name = "car_id", referencedColumnName = "id")
@@ -35,14 +37,15 @@ public class CarTrip {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 	
 	public CarTrip() {
 	}
 
-	public CarTrip(Long id, Route route, boolean isWayBack, OffsetDateTime start, OffsetDateTime end, Duration duration) {
+	public CarTrip(@Nullable Long id, Car car, Route route, boolean isWayBack, OffsetDateTime start, OffsetDateTime end, @Nullable Duration duration) {
 		super();
 		this.id = id;
+		this.car = car;
 		this.route = route;
 		this.isWayBack = isWayBack;
 		this.start = start;
@@ -98,19 +101,19 @@ public class CarTrip {
 		this.end = end;
 	}
 
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setDuration(Duration duration) {
+	public void setDuration(@Nullable Duration duration) {
 		this.duration = duration;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

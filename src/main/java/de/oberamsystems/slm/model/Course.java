@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
@@ -15,7 +16,7 @@ public class Course {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 
 	@Column(name = "title", nullable = false, columnDefinition = "TEXT")
 	private String title;
@@ -27,33 +28,33 @@ public class Course {
 	private String semester;
 
 	@Column(name = "ects_credits", precision = 3, scale = 1)
-	private BigDecimal ectsCredits;
+	private @Nullable BigDecimal ectsCredits;
 
 	@ManyToOne
 	@JoinColumn(name = "lecturer_id")
-	private Human lecturer;
+	private @Nullable Human lecturer;
 
 	@Column(name = "default_room", columnDefinition = "TEXT")
-	private String defaultRoom;
+	private @Nullable String defaultRoom;
 
 	@Column(name = "meeting_link", columnDefinition = "TEXT")
-	private String meetingLink;
+	private @Nullable String meetingLink;
 
 	@Column(name = "syllabus", columnDefinition = "TEXT")
-	private String syllabus;
+	private @Nullable String syllabus;
 
 	@Column(name = "exam_date", columnDefinition = "TIMESTAMPTZ")
 	@DateTimeFormat(pattern = "yyyy-MM-dd'T'HH:mm")
-	private OffsetDateTime examDate;
+	private @Nullable OffsetDateTime examDate;
 
 	@Column(name = "exam_location", columnDefinition = "TEXT")
-	private String examLocation;
+	private @Nullable String examLocation;
 
 	@Column(name = "grade", precision = 3, scale = 2)
-	private BigDecimal grade;
+	private @Nullable BigDecimal grade;
 
 	@Column(name = "exam_passed")
-	private Boolean examPassed;
+	private @Nullable Boolean examPassed;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
@@ -61,15 +62,15 @@ public class Course {
 	private StatusEnum status = StatusEnum.IN_PROGRESS;
 
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime createdAt;
+	private @Nullable OffsetDateTime createdAt;
 
 	@Column(name = "last_updated", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime lastUpdated;
+	private @Nullable OffsetDateTime lastUpdated;
 
 	public Course() {
 	}
 
-	public Course(String title, String code, String semester, BigDecimal ectsCredits, Human lecturer) {
+	public Course(String title, String code, String semester, @Nullable BigDecimal ectsCredits, @Nullable Human lecturer) {
 		this.title = title;
 		this.code = code;
 		this.semester = semester;
@@ -91,11 +92,11 @@ public class Course {
 		this.lastUpdated = OffsetDateTime.now(TimeZoneConfig.getZoneId());
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 
@@ -123,75 +124,75 @@ public class Course {
 		this.semester = semester;
 	}
 
-	public BigDecimal getEctsCredits() {
+	public @Nullable BigDecimal getEctsCredits() {
 		return ectsCredits;
 	}
 
-	public void setEctsCredits(BigDecimal ectsCredits) {
+	public void setEctsCredits(@Nullable BigDecimal ectsCredits) {
 		this.ectsCredits = ectsCredits;
 	}
 
-	public Human getLecturer() {
+	public @Nullable Human getLecturer() {
 		return lecturer;
 	}
 
-	public void setLecturer(Human lecturer) {
+	public void setLecturer(@Nullable Human lecturer) {
 		this.lecturer = lecturer;
 	}
 
-	public String getDefaultRoom() {
+	public @Nullable String getDefaultRoom() {
 		return defaultRoom;
 	}
 
-	public void setDefaultRoom(String defaultRoom) {
+	public void setDefaultRoom(@Nullable String defaultRoom) {
 		this.defaultRoom = defaultRoom;
 	}
 
-	public String getMeetingLink() {
+	public @Nullable String getMeetingLink() {
 		return meetingLink;
 	}
 
-	public void setMeetingLink(String meetingLink) {
+	public void setMeetingLink(@Nullable String meetingLink) {
 		this.meetingLink = meetingLink;
 	}
 
-	public String getSyllabus() {
+	public @Nullable String getSyllabus() {
 		return syllabus;
 	}
 
-	public void setSyllabus(String syllabus) {
+	public void setSyllabus(@Nullable String syllabus) {
 		this.syllabus = syllabus;
 	}
 
-	public OffsetDateTime getExamDate() {
+	public @Nullable OffsetDateTime getExamDate() {
 		return examDate;
 	}
 
-	public void setExamDate(OffsetDateTime examDate) {
+	public void setExamDate(@Nullable OffsetDateTime examDate) {
 		this.examDate = examDate;
 	}
 
-	public String getExamLocation() {
+	public @Nullable String getExamLocation() {
 		return examLocation;
 	}
 
-	public void setExamLocation(String examLocation) {
+	public void setExamLocation(@Nullable String examLocation) {
 		this.examLocation = examLocation;
 	}
 
-	public BigDecimal getGrade() {
+	public @Nullable BigDecimal getGrade() {
 		return grade;
 	}
 
-	public void setGrade(BigDecimal grade) {
+	public void setGrade(@Nullable BigDecimal grade) {
 		this.grade = grade;
 	}
 
-	public Boolean getExamPassed() {
+	public @Nullable Boolean getExamPassed() {
 		return examPassed;
 	}
 
-	public void setExamPassed(Boolean examPassed) {
+	public void setExamPassed(@Nullable Boolean examPassed) {
 		this.examPassed = examPassed;
 	}
 
@@ -203,23 +204,23 @@ public class Course {
 		this.status = status;
 	}
 
-	public OffsetDateTime getCreatedAt() {
+	public @Nullable OffsetDateTime getCreatedAt() {
 		return createdAt;
 	}
 
-	public void setCreatedAt(OffsetDateTime createdAt) {
+	public void setCreatedAt(@Nullable OffsetDateTime createdAt) {
 		this.createdAt = createdAt;
 	}
 
-	public OffsetDateTime getLastUpdated() {
+	public @Nullable OffsetDateTime getLastUpdated() {
 		return lastUpdated;
 	}
 
-	public void setLastUpdated(OffsetDateTime lastUpdated) {
+	public void setLastUpdated(@Nullable OffsetDateTime lastUpdated) {
 		this.lastUpdated = lastUpdated;
 	}
 
-	public BigDecimal getTargetWorkloadHours() {
+	public @Nullable BigDecimal getTargetWorkloadHours() {
 		return ectsCredits != null ? ectsCredits.multiply(BigDecimal.valueOf(30)) : null;
 	}
 

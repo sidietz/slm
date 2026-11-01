@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -8,23 +10,23 @@ public class Route {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
-	private String description;
+	private @Nullable String description;
 	@ManyToOne
 	@JoinColumn(name="start_point", referencedColumnName="id")
 	private Point start;
 	@JoinColumn(name="end_point", referencedColumnName="id")
 	@ManyToOne
 	private Point end;
-	private Double airDistance;
-	private Double driveDistance;
+	private @Nullable Double airDistance;
+	private @Nullable Double driveDistance;
 	
 	public Route() {
 	}
 
-	public Route(Long id, String name, String description, Point start, Point end, Double airDistance,
-			Double driveDistance) {
+	public Route(@Nullable Long id, String name, @Nullable String description, Point start, Point end, @Nullable Double airDistance,
+			@Nullable Double driveDistance) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -35,8 +37,6 @@ public class Route {
 		this.driveDistance = driveDistance;
 	}
 
-
-
 	public String getName() {
 		return name;
 	}
@@ -45,11 +45,11 @@ public class Route {
 		this.name = name;
 	}
 
-	public String getDescription() {
+	public @Nullable String getDescription() {
 		return description;
 	}
 
-	public void setDescription(String description) {
+	public void setDescription(@Nullable String description) {
 		this.description = description;
 	}
 
@@ -69,27 +69,27 @@ public class Route {
 		this.end = end;
 	}
 
-	public Double getAirDistance() {
+	public @Nullable Double getAirDistance() {
 		return airDistance;
 	}
 
-	public void setAirDistance(Double airDistance) {
+	public void setAirDistance(@Nullable Double airDistance) {
 		this.airDistance = airDistance;
 	}
 
-	public Double getDriveDistance() {
+	public @Nullable Double getDriveDistance() {
 		return driveDistance;
 	}
 
-	public void setDriveDistance(Double driveDistance) {
+	public void setDriveDistance(@Nullable Double driveDistance) {
 		this.driveDistance = driveDistance;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

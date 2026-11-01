@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.Column;
@@ -25,7 +26,7 @@ public class HumanEvent {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 
 	@ManyToOne(fetch = FetchType.EAGER)
 	@JoinColumn(name = "human_id", nullable = false)
@@ -33,7 +34,7 @@ public class HumanEvent {
 
 	@ManyToOne(fetch = FetchType.EAGER)
 	@JoinColumn(name = "secondary_human_id")
-	private Human secondaryHuman;
+	private @Nullable Human secondaryHuman;
 
 	@Column(nullable = false)
 	private String title;
@@ -50,16 +51,16 @@ public class HumanEvent {
 	@Column(name = "annual_recurrence", nullable = false)
 	private boolean annualRecurrence = true;
 
-	private String notes;
+	private @Nullable String notes;
 
 	@Formula(value = "days_until_annual_occurrence(event_date)")
-	private Integer daysUntilNext;
+	private @Nullable Integer daysUntilNext;
 
 	@Formula(value = "next_annual_occurrence(event_date)")
-	private LocalDate nextOccurrence;
+	private @Nullable LocalDate nextOccurrence;
 
 	@Formula(value = "EXTRACT(YEAR FROM next_annual_occurrence(event_date)) - EXTRACT(YEAR FROM event_date)")
-	private Integer yearsElapsed;
+	private @Nullable Integer yearsElapsed;
 
 	public HumanEvent() {
 	}
@@ -71,11 +72,11 @@ public class HumanEvent {
 		this.eventDate = eventDate;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 
@@ -87,11 +88,11 @@ public class HumanEvent {
 		this.human = human;
 	}
 
-	public Human getSecondaryHuman() {
+	public @Nullable Human getSecondaryHuman() {
 		return secondaryHuman;
 	}
 
-	public void setSecondaryHuman(Human secondaryHuman) {
+	public void setSecondaryHuman(@Nullable Human secondaryHuman) {
 		this.secondaryHuman = secondaryHuman;
 	}
 
@@ -127,23 +128,23 @@ public class HumanEvent {
 		this.annualRecurrence = annualRecurrence;
 	}
 
-	public String getNotes() {
+	public @Nullable String getNotes() {
 		return notes;
 	}
 
-	public void setNotes(String notes) {
+	public void setNotes(@Nullable String notes) {
 		this.notes = notes;
 	}
 
-	public Integer getDaysUntilNext() {
+	public @Nullable Integer getDaysUntilNext() {
 		return daysUntilNext;
 	}
 
-	public LocalDate getNextOccurrence() {
+	public @Nullable LocalDate getNextOccurrence() {
 		return nextOccurrence;
 	}
 
-	public Integer getYearsElapsed() {
+	public @Nullable Integer getYearsElapsed() {
 		return yearsElapsed;
 	}
 }

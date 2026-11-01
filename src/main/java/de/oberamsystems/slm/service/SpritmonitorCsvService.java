@@ -14,7 +14,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,7 +92,7 @@ public class SpritmonitorCsvService {
 		return refuelings;
 	}
 
-	private Refueling parseRefuelingRow(List<String> tokens, Car targetCar, int rowIndex) {
+	private @Nullable Refueling parseRefuelingRow(List<String> tokens, Car targetCar, int rowIndex) {
 		// Expected Headers:
 		// 0: Datum, 1: Km-Stand, 2: Teil-Km, 3: Spritmenge, 4: Kosten, 5: Währung,
 		// 6: Tankart, 7: Reifen, 8: Strecken, 9: Fahrweise, 10: Kraftstoff, 11: Bemerkung,
@@ -176,7 +179,7 @@ public class SpritmonitorCsvService {
 		return refueling;
 	}
 
-	private GasStation resolveGasStation(String name, String city, String country) {
+	private GasStation resolveGasStation(String name, @Nullable String city, String country) {
 		if (city != null && !city.isEmpty()) {
 			var existing = gasStationRepository.findByNameIgnoreCaseAndCityIgnoreCase(name, city);
 			if (existing.isPresent()) {
@@ -208,13 +211,14 @@ public class SpritmonitorCsvService {
 		return gasStationRepository.save(newStation);
 	}
 
-	public String mapToIsoCountry(String rawCountry) {
+	public String mapToIsoCountry(@Nullable String rawCountry) {
 		if (rawCountry == null || rawCountry.trim().isEmpty()) {
 			return "DE";
 		}
-		String clean = rawCountry.trim().toUpperCase();
-		if (COUNTRY_CODE_MAP.containsKey(clean)) {
-			return COUNTRY_CODE_MAP.get(clean);
+		String clean = rawCountry.trim().toUpperCase(Locale.ROOT);
+		String mapped = COUNTRY_CODE_MAP.get(clean);
+		if (mapped != null) {
+			return mapped;
 		}
 		if (clean.matches("^[A-Z]{2}$")) {
 			return clean;
@@ -244,14 +248,14 @@ public class SpritmonitorCsvService {
 		return tokens;
 	}
 
-	private static String getToken(List<String> tokens, int index) {
+	private static @Nullable String getToken(List<String> tokens, int index) {
 		if (index >= 0 && index < tokens.size()) {
 			return tokens.get(index);
 		}
 		return null;
 	}
 
-	private static String cleanString(String val) {
+	private static @Nullable String cleanString(@Nullable String val) {
 		if (val == null) return null;
 		String clean = val.trim();
 		if (clean.startsWith("\"") && clean.endsWith("\"") && clean.length() >= 2) {
@@ -260,7 +264,7 @@ public class SpritmonitorCsvService {
 		return clean.isEmpty() ? null : clean;
 	}
 
-	private static BigDecimal parseGermanDecimal(String val) {
+	private static @Nullable BigDecimal parseGermanDecimal(@Nullable String val) {
 		String clean = cleanString(val);
 		if (clean == null || clean.isEmpty()) return null;
 		try {
@@ -271,7 +275,7 @@ public class SpritmonitorCsvService {
 		}
 	}
 
-	private static Integer parseInteger(String val) {
+	private static @Nullable Integer parseInteger(@Nullable String val) {
 		String clean = cleanString(val);
 		if (clean == null || clean.isEmpty()) return null;
 		try {

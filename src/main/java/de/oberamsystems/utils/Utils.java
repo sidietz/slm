@@ -10,6 +10,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Date;
 
+import org.jspecify.annotations.Nullable;
+
 import de.oberamsystems.slm.config.TimeZoneConfig;
 
 public class Utils {
@@ -61,7 +63,7 @@ public class Utils {
 		return String.format("%s day(s) %s hour(s) and %s minute(s)",dur.toDaysPart(), dur.toHoursPart(), dur.toMinutesPart());
 	}
 
-	public static LocalDate dateToLocalDate(Date date) {
+	public static @Nullable LocalDate dateToLocalDate(@Nullable Date date) {
 		if (date == null) {
 			return null;
 		}

@@ -63,31 +63,35 @@ public class HumanController {
 
 		if (human.getBirthday() != null) {
 			LocalDate bDate = Utils.dateToLocalDate(human.getBirthday());
-			List<HumanEvent> existingBirthdays = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
-					.stream().filter(e -> e.getEventType() == EventType.BIRTHDAY).toList();
-			if (existingBirthdays.isEmpty()) {
-				HumanEvent bEvent = new HumanEvent(human, "Birthday – " + human.getFullName(), EventType.BIRTHDAY, bDate);
-				eventRepo.save(bEvent);
-			} else {
-				HumanEvent bEvent = existingBirthdays.get(0);
-				bEvent.setEventDate(bDate);
-				bEvent.setTitle("Birthday – " + human.getFullName());
-				eventRepo.save(bEvent);
+			if (bDate != null) {
+				List<HumanEvent> existingBirthdays = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
+						.stream().filter(e -> e.getEventType() == EventType.BIRTHDAY).toList();
+				if (existingBirthdays.isEmpty()) {
+					HumanEvent bEvent = new HumanEvent(human, "Birthday – " + human.getFullName(), EventType.BIRTHDAY, bDate);
+					eventRepo.save(bEvent);
+				} else {
+					HumanEvent bEvent = existingBirthdays.get(0);
+					bEvent.setEventDate(bDate);
+					bEvent.setTitle("Birthday – " + human.getFullName());
+					eventRepo.save(bEvent);
+				}
 			}
 		}
 
 		if (human.getDeathDate() != null) {
 			LocalDate dDate = Utils.dateToLocalDate(human.getDeathDate());
-			List<HumanEvent> existingMemorials = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
-					.stream().filter(e -> e.getEventType() == EventType.MEMORIAL).toList();
-			if (existingMemorials.isEmpty()) {
-				HumanEvent mEvent = new HumanEvent(human, "Memorial – " + human.getFullName(), EventType.MEMORIAL, dDate);
-				eventRepo.save(mEvent);
-			} else {
-				HumanEvent mEvent = existingMemorials.get(0);
-				mEvent.setEventDate(dDate);
-				mEvent.setTitle("Memorial – " + human.getFullName());
-				eventRepo.save(mEvent);
+			if (dDate != null) {
+				List<HumanEvent> existingMemorials = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
+						.stream().filter(e -> e.getEventType() == EventType.MEMORIAL).toList();
+				if (existingMemorials.isEmpty()) {
+					HumanEvent mEvent = new HumanEvent(human, "Memorial – " + human.getFullName(), EventType.MEMORIAL, dDate);
+					eventRepo.save(mEvent);
+				} else {
+					HumanEvent mEvent = existingMemorials.get(0);
+					mEvent.setEventDate(dDate);
+					mEvent.setTitle("Memorial – " + human.getFullName());
+					eventRepo.save(mEvent);
+				}
 			}
 		}
 	}

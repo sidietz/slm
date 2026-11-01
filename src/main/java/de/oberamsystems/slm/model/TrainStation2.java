@@ -3,6 +3,8 @@ package de.oberamsystems.slm.model;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -11,7 +13,7 @@ public class TrainStation2 {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String ds100;
 	private String name;
 	@ManyToMany(mappedBy = "stations")
@@ -25,7 +27,7 @@ public class TrainStation2 {
 		this.name = name;
 	}
 
-	public TrainStation2(Long id, String ds100, String name) {
+	public TrainStation2(@Nullable Long id, String ds100, String name) {
 		this.id = id;
 		this.ds100 = ds100;
 		this.name = name;
@@ -47,11 +49,11 @@ public class TrainStation2 {
 		this.name = name;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

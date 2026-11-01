@@ -45,7 +45,7 @@ public class McpDroneTools {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Drone d : drones) {
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("id", d.getId().toString());
+            map.put("id", String.valueOf(d.getId()));
             map.put("name", d.getName());
             map.put("modelName", d.getModelName());
             map.put("category", d.getCategory() != null ? d.getCategory().name() : null);
@@ -92,7 +92,7 @@ public class McpDroneTools {
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("status", "SUCCESS");
-        res.put("id", saved.getId().toString());
+        res.put("id", String.valueOf(saved.getId()));
         res.put("name", saved.getName());
         res.put("category", saved.getCategory().name());
         return res;
@@ -115,6 +115,9 @@ public class McpDroneTools {
 
         OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startDateTime);
         OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endDateTime);
+        if (start == null || end == null) {
+            throw new IllegalArgumentException("Invalid takeoff start or landing end datetime: " + startDateTime + ", " + endDateTime);
+        }
 
         DroneFlight flight = new DroneFlight();
         flight.setDrone(drone);
@@ -131,10 +134,10 @@ public class McpDroneTools {
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("status", "SUCCESS");
-        res.put("flightId", saved.getId().toString());
+        res.put("flightId", String.valueOf(saved.getId()));
         res.put("droneName", drone.getName());
-        res.put("start", saved.getStart().toString());
-        res.put("end", saved.getEnd().toString());
+        res.put("start", saved.getStart() != null ? saved.getStart().toString() : "");
+        res.put("end", saved.getEnd() != null ? saved.getEnd().toString() : "");
         return res;
     }
 
@@ -154,12 +157,12 @@ public class McpDroneTools {
         for (int i = 0; i < max; i++) {
             DroneFlight f = flights.get(i);
             Map<String, Object> map = new LinkedHashMap<>();
-            map.put("flightId", f.getId().toString());
-            map.put("droneId", f.getDrone().getId().toString());
+            map.put("flightId", String.valueOf(f.getId()));
+            map.put("droneId", String.valueOf(f.getDrone().getId()));
             map.put("droneName", f.getDrone().getName());
             map.put("category", f.getDrone().getCategory().name());
-            map.put("start", f.getStart().toString());
-            map.put("end", f.getEnd().toString());
+            map.put("start", f.getStart() != null ? f.getStart().toString() : "");
+            map.put("end", f.getEnd() != null ? f.getEnd().toString() : "");
             map.put("startLatitude", f.getStartLatitude());
             map.put("startLongitude", f.getStartLongitude());
             map.put("landingLatitude", f.getLandingLatitude());

@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 public enum TireType {
 	SUMMER("Summer Tires", "bi-sun-fill", "text-warning"),
 	WINTER("Winter Tires", "bi-snow", "text-info"),
@@ -27,7 +29,7 @@ public enum TireType {
 		return colorClass;
 	}
 
-	public static TireType fromSpritmonitorCode(Integer code) {
+	public static @Nullable TireType fromSpritmonitorCode(@Nullable Integer code) {
 		if (code == null) return null;
 		return switch (code) {
 			case 1 -> SUMMER;

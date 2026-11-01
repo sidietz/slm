@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
@@ -18,7 +19,7 @@ public class LectureNote {
 	@GeneratedValue
 	@UuidGenerator(style = Style.VERSION_7)
 	@Column(name = "id", columnDefinition = "uuid")
-	private UUID id;
+	private @Nullable UUID id;
 
 	@ManyToOne
 	@JoinColumn(name = "course_id", nullable = false)
@@ -26,46 +27,46 @@ public class LectureNote {
 
 	@OneToOne(optional = true)
 	@JoinColumn(name = "lecture_session_id")
-	private LectureSession lectureSession;
+	private @Nullable LectureSession lectureSession;
 
 	@Column(name = "title", nullable = false, columnDefinition = "TEXT")
 	private String title;
 
 	@Column(name = "lecture_number")
-	private Integer lectureNumber;
+	private @Nullable Integer lectureNumber;
 
 	@Column(name = "lecture_date")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate lectureDate;
+	private @Nullable LocalDate lectureDate;
 
 	@Column(name = "content_markdown", columnDefinition = "TEXT")
-	private String contentMarkdown;
+	private @Nullable String contentMarkdown;
 
 	@Column(name = "key_concepts", columnDefinition = "TEXT")
-	private String keyConcepts;
+	private @Nullable String keyConcepts;
 
 	@Column(name = "summary", columnDefinition = "TEXT")
-	private String summary;
+	private @Nullable String summary;
 
 	@Column(name = "has_homework")
 	private Boolean hasHomework = false;
 
 	@Column(name = "homework_todo", columnDefinition = "TEXT")
-	private String homeworkTodo;
+	private @Nullable String homeworkTodo;
 
 	@Column(name = "exam_relevance_rating")
-	private Integer examRelevanceRating;
+	private @Nullable Integer examRelevanceRating;
 
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime createdAt;
+	private @Nullable OffsetDateTime createdAt;
 
 	@Column(name = "last_updated", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime lastUpdated;
+	private @Nullable OffsetDateTime lastUpdated;
 
 	public LectureNote() {
 	}
 
-	public LectureNote(Course course, String title, Integer lectureNumber, LocalDate lectureDate, String contentMarkdown) {
+	public LectureNote(Course course, String title, @Nullable Integer lectureNumber, @Nullable LocalDate lectureDate, @Nullable String contentMarkdown) {
 		this.course = course;
 		this.title = title;
 		this.lectureNumber = lectureNumber;
@@ -87,11 +88,11 @@ public class LectureNote {
 		this.lastUpdated = OffsetDateTime.now(TimeZoneConfig.getZoneId());
 	}
 
-	public UUID getId() {
+	public @Nullable UUID getId() {
 		return id;
 	}
 
-	public void setId(UUID id) {
+	public void setId(@Nullable UUID id) {
 		this.id = id;
 	}
 
@@ -103,11 +104,11 @@ public class LectureNote {
 		this.course = course;
 	}
 
-	public LectureSession getLectureSession() {
+	public @Nullable LectureSession getLectureSession() {
 		return lectureSession;
 	}
 
-	public void setLectureSession(LectureSession lectureSession) {
+	public void setLectureSession(@Nullable LectureSession lectureSession) {
 		this.lectureSession = lectureSession;
 	}
 
@@ -119,43 +120,43 @@ public class LectureNote {
 		this.title = title;
 	}
 
-	public Integer getLectureNumber() {
+	public @Nullable Integer getLectureNumber() {
 		return lectureNumber;
 	}
 
-	public void setLectureNumber(Integer lectureNumber) {
+	public void setLectureNumber(@Nullable Integer lectureNumber) {
 		this.lectureNumber = lectureNumber;
 	}
 
-	public LocalDate getLectureDate() {
+	public @Nullable LocalDate getLectureDate() {
 		return lectureDate;
 	}
 
-	public void setLectureDate(LocalDate lectureDate) {
+	public void setLectureDate(@Nullable LocalDate lectureDate) {
 		this.lectureDate = lectureDate;
 	}
 
-	public String getContentMarkdown() {
+	public @Nullable String getContentMarkdown() {
 		return contentMarkdown;
 	}
 
-	public void setContentMarkdown(String contentMarkdown) {
+	public void setContentMarkdown(@Nullable String contentMarkdown) {
 		this.contentMarkdown = contentMarkdown;
 	}
 
-	public String getKeyConcepts() {
+	public @Nullable String getKeyConcepts() {
 		return keyConcepts;
 	}
 
-	public void setKeyConcepts(String keyConcepts) {
+	public void setKeyConcepts(@Nullable String keyConcepts) {
 		this.keyConcepts = keyConcepts;
 	}
 
-	public String getSummary() {
+	public @Nullable String getSummary() {
 		return summary;
 	}
 
-	public void setSummary(String summary) {
+	public void setSummary(@Nullable String summary) {
 		this.summary = summary;
 	}
 
@@ -167,35 +168,35 @@ public class LectureNote {
 		this.hasHomework = hasHomework;
 	}
 
-	public String getHomeworkTodo() {
+	public @Nullable String getHomeworkTodo() {
 		return homeworkTodo;
 	}
 
-	public void setHomeworkTodo(String homeworkTodo) {
+	public void setHomeworkTodo(@Nullable String homeworkTodo) {
 		this.homeworkTodo = homeworkTodo;
 	}
 
-	public Integer getExamRelevanceRating() {
+	public @Nullable Integer getExamRelevanceRating() {
 		return examRelevanceRating;
 	}
 
-	public void setExamRelevanceRating(Integer examRelevanceRating) {
+	public void setExamRelevanceRating(@Nullable Integer examRelevanceRating) {
 		this.examRelevanceRating = examRelevanceRating;
 	}
 
-	public OffsetDateTime getCreatedAt() {
+	public @Nullable OffsetDateTime getCreatedAt() {
 		return createdAt;
 	}
 
-	public void setCreatedAt(OffsetDateTime createdAt) {
+	public void setCreatedAt(@Nullable OffsetDateTime createdAt) {
 		this.createdAt = createdAt;
 	}
 
-	public OffsetDateTime getLastUpdated() {
+	public @Nullable OffsetDateTime getLastUpdated() {
 		return lastUpdated;
 	}
 
-	public void setLastUpdated(OffsetDateTime lastUpdated) {
+	public void setLastUpdated(@Nullable OffsetDateTime lastUpdated) {
 		this.lastUpdated = lastUpdated;
 	}
 

@@ -7,6 +7,7 @@ import org.hibernate.annotations.Type;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
 import org.hibernate.generator.EventType;
+import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -20,62 +21,62 @@ public class DroneFlight {
     @GeneratedValue
     @UuidGenerator(style = Style.VERSION_7)
     @Column(name = "id", columnDefinition = "uuid")
-    private UUID id;
+    private @Nullable UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "drone_id", nullable = false)
     private Drone drone;
 
     @Column(name = "starttime", columnDefinition = "TIMESTAMPTZ", nullable = false)
-    private OffsetDateTime start;
+    private @Nullable OffsetDateTime start;
 
     @Column(name = "endtime", columnDefinition = "TIMESTAMPTZ", nullable = false)
-    private OffsetDateTime end;
+    private @Nullable OffsetDateTime end;
 
     @Type(PostgreSQLIntervalType.class)
     @Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
     @Generated(event = { EventType.INSERT, EventType.UPDATE })
-    private Duration duration;
+    private @Nullable Duration duration;
 
     @Column(name = "start_latitude")
-    private Double startLatitude;
+    private @Nullable Double startLatitude;
 
     @Column(name = "start_longitude")
-    private Double startLongitude;
+    private @Nullable Double startLongitude;
 
     @Column(name = "landing_latitude")
-    private Double landingLatitude;
+    private @Nullable Double landingLatitude;
 
     @Column(name = "landing_longitude")
-    private Double landingLongitude;
+    private @Nullable Double landingLongitude;
 
     @Column(name = "air_distance", insertable = false, updatable = false)
     @Generated(event = { EventType.INSERT, EventType.UPDATE })
-    private Double airDistance;
+    private @Nullable Double airDistance;
 
     @Column(name = "max_altitude_meters")
-    private Double maxAltitudeMeters;
+    private @Nullable Double maxAltitudeMeters;
 
     @Column(name = "notes", columnDefinition = "TEXT")
-    private String notes;
+    private @Nullable String notes;
 
     @Column(name = "created_at", columnDefinition = "TIMESTAMPTZ", insertable = false, updatable = false)
-    private OffsetDateTime createdAt;
+    private @Nullable OffsetDateTime createdAt;
 
     public DroneFlight() {
     }
 
-    public DroneFlight(Drone drone, OffsetDateTime start, OffsetDateTime end) {
+    public DroneFlight(Drone drone, @Nullable OffsetDateTime start, @Nullable OffsetDateTime end) {
         this.drone = drone;
         this.start = start;
         this.end = end;
     }
 
-    public UUID getId() {
+    public @Nullable UUID getId() {
         return id;
     }
 
-    public void setId(UUID id) {
+    public void setId(@Nullable UUID id) {
         this.id = id;
     }
 
@@ -87,91 +88,91 @@ public class DroneFlight {
         this.drone = drone;
     }
 
-    public OffsetDateTime getStart() {
+    public @Nullable OffsetDateTime getStart() {
         return start;
     }
 
-    public void setStart(OffsetDateTime start) {
+    public void setStart(@Nullable OffsetDateTime start) {
         this.start = start;
     }
 
-    public OffsetDateTime getEnd() {
+    public @Nullable OffsetDateTime getEnd() {
         return end;
     }
 
-    public void setEnd(OffsetDateTime end) {
+    public void setEnd(@Nullable OffsetDateTime end) {
         this.end = end;
     }
 
-    public Duration getDuration() {
+    public @Nullable Duration getDuration() {
         return duration;
     }
 
-    public void setDuration(Duration duration) {
+    public void setDuration(@Nullable Duration duration) {
         this.duration = duration;
     }
 
-    public Double getStartLatitude() {
+    public @Nullable Double getStartLatitude() {
         return startLatitude;
     }
 
-    public void setStartLatitude(Double startLatitude) {
+    public void setStartLatitude(@Nullable Double startLatitude) {
         this.startLatitude = startLatitude;
     }
 
-    public Double getStartLongitude() {
+    public @Nullable Double getStartLongitude() {
         return startLongitude;
     }
 
-    public void setStartLongitude(Double startLongitude) {
+    public void setStartLongitude(@Nullable Double startLongitude) {
         this.startLongitude = startLongitude;
     }
 
-    public Double getLandingLatitude() {
+    public @Nullable Double getLandingLatitude() {
         return landingLatitude;
     }
 
-    public void setLandingLatitude(Double landingLatitude) {
+    public void setLandingLatitude(@Nullable Double landingLatitude) {
         this.landingLatitude = landingLatitude;
     }
 
-    public Double getLandingLongitude() {
+    public @Nullable Double getLandingLongitude() {
         return landingLongitude;
     }
 
-    public void setLandingLongitude(Double landingLongitude) {
+    public void setLandingLongitude(@Nullable Double landingLongitude) {
         this.landingLongitude = landingLongitude;
     }
 
-    public Double getAirDistance() {
+    public @Nullable Double getAirDistance() {
         return airDistance;
     }
 
-    public void setAirDistance(Double airDistance) {
+    public void setAirDistance(@Nullable Double airDistance) {
         this.airDistance = airDistance;
     }
 
-    public Double getMaxAltitudeMeters() {
+    public @Nullable Double getMaxAltitudeMeters() {
         return maxAltitudeMeters;
     }
 
-    public void setMaxAltitudeMeters(Double maxAltitudeMeters) {
+    public void setMaxAltitudeMeters(@Nullable Double maxAltitudeMeters) {
         this.maxAltitudeMeters = maxAltitudeMeters;
     }
 
-    public String getNotes() {
+    public @Nullable String getNotes() {
         return notes;
     }
 
-    public void setNotes(String notes) {
+    public void setNotes(@Nullable String notes) {
         this.notes = notes;
     }
 
-    public OffsetDateTime getCreatedAt() {
+    public @Nullable OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(OffsetDateTime createdAt) {
+    public void setCreatedAt(@Nullable OffsetDateTime createdAt) {
         this.createdAt = createdAt;
     }
 
@@ -180,7 +181,7 @@ public class DroneFlight {
     }
 
     public boolean isRoundTrip() {
-        if (startLatitude == null || landingLatitude == null) return false;
+        if (startLatitude == null || landingLatitude == null || startLongitude == null || landingLongitude == null) return false;
         return Math.abs(startLatitude - landingLatitude) < 0.0001 &&
                Math.abs(startLongitude - landingLongitude) < 0.0001;
     }

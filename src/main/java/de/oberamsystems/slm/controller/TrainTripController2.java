@@ -7,6 +7,7 @@ import java.util.List;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -71,13 +72,13 @@ public class TrainTripController2 {
 	}
 	
 	@PostMapping("/train-trips")
-	public String submitTrainTrips(@RequestParam(required = false) Long id,
-								   @RequestParam(required = false) Long lineId,
-								   @RequestParam(required = false) Long line,
+	public String submitTrainTrips(@RequestParam(required = false) @Nullable Long id,
+								   @RequestParam(required = false) @Nullable Long lineId,
+								   @RequestParam(required = false) @Nullable Long line,
 								   @ModelAttribute TrainTrip2 tt,
 								   Model model,
-								   RedirectAttributes redirectAttributes) {
-		Long effectiveLineId = null;
+								   @Nullable RedirectAttributes redirectAttributes) {
+		@Nullable Long effectiveLineId = null;
 		if (lineId != null && lineId > 0) {
 			effectiveLineId = lineId;
 		} else if (line != null && line > 0) {
@@ -118,11 +119,11 @@ public class TrainTripController2 {
 		return "train-trips";
 	}
 
-	public String submitTrainTrips(Long id, TrainTrip2 tt, Model model) {
+	public String submitTrainTrips(@Nullable Long id, TrainTrip2 tt, Model model) {
 		return submitTrainTrips(id, null, null, tt, model, null);
 	}
 
-	private void populateModel(Model model, Long effectiveLineId, TrainTrip2 tt) {
+	private void populateModel(Model model, @Nullable Long effectiveLineId, TrainTrip2 tt) {
 		model.addAttribute("traintrips2", repo.findAll(Sort.by(Sort.Direction.DESC, "start")));
 		model.addAttribute("lineId", effectiveLineId);
 		model.addAttribute("traintrip", tt);
@@ -145,11 +146,13 @@ public class TrainTripController2 {
 		model.addAttribute("stations", stationRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
 		model.addAttribute("lines", getSortedLines());
 		log.warn(String.format("lineId: %d", tsdto.getLineId()));
+		String ds100 = (tsdto.getDs100() != null) ? tsdto.getDs100().trim() : "";
+		String name = (tsdto.getName() != null) ? tsdto.getName().trim() : "";
 		TrainStation2 ts = (tsdto.getId() != null && tsdto.getId() > 0 && stationRepo.existsById(tsdto.getId()))
-				? stationRepo.findById(tsdto.getId()).orElseGet(() -> new TrainStation2(tsdto.getDs100(), tsdto.getName()))
-				: new TrainStation2(tsdto.getDs100(), tsdto.getName());
-		ts.setDs100(tsdto.getDs100());
-		ts.setName(tsdto.getName());
+				? stationRepo.findById(tsdto.getId()).orElseGet(() -> new TrainStation2(ds100, name))
+				: new TrainStation2(ds100, name);
+		ts.setDs100(ds100);
+		ts.setName(name);
 		if (tsdto.getLineId() != null && tsdto.getLineId() > 0) {
 			ts.addLine(lineRepo.getReferenceById(tsdto.getLineId()));
 		}

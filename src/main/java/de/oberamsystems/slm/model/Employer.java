@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -8,7 +10,7 @@ public class Employer {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 
 	@Column(name = "name", columnDefinition = "TEXT", nullable = false)
 	private String name;
@@ -16,7 +18,7 @@ public class Employer {
 	public Employer() {
 	}
 
-	public Employer(Long id, String name) {
+	public Employer(@Nullable Long id, String name) {
 		this.id = id;
 		this.name = name;
 	}
@@ -25,11 +27,11 @@ public class Employer {
 		this.name = name;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

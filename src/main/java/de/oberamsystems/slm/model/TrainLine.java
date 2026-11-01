@@ -3,6 +3,8 @@ package de.oberamsystems.slm.model;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -11,9 +13,9 @@ public class TrainLine {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
-	private String description;
+	private @Nullable String description;
 	@ManyToMany
 	@JoinTable(name = "line_station", joinColumns = @JoinColumn(name = "line_id"), inverseJoinColumns = @JoinColumn(name = "station_id"))
 	private Set<TrainStation2> stations = new HashSet<>();
@@ -21,7 +23,7 @@ public class TrainLine {
 	public TrainLine() {
 	}
 
-	public TrainLine(Long id, String name, String description, Set<TrainStation2> stations) {
+	public TrainLine(@Nullable Long id, String name, @Nullable String description, Set<TrainStation2> stations) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -37,11 +39,11 @@ public class TrainLine {
 		this.name = name;
 	}
 
-	public String getDescription() {
+	public @Nullable String getDescription() {
 		return description;
 	}
 
-	public void setDescription(String description) {
+	public void setDescription(@Nullable String description) {
 		this.description = description;
 	}
 
@@ -53,11 +55,11 @@ public class TrainLine {
 		this.stations = stations;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
@@ -76,7 +77,7 @@ public class CarExpenseController {
 
 		// Tab 1: Expense Log
 		List<CarExpense> expenses;
-		if (selectedCar != null) {
+		if (selectedCar != null && selectedCar.getId() != null) {
 			expenses = expenseRepository.findByCarIdOrderByExpenseDateDesc(selectedCar.getId());
 		} else {
 			expenses = expenseRepository.findAllByOrderByExpenseDateDesc();
@@ -159,8 +160,13 @@ public class CarExpenseController {
 	}
 
 	private void populateAnalytics(Car car, Model model) {
-		List<CarExpense> carExpenses = expenseRepository.findByCarIdOrderByExpenseDateAsc(car.getId());
-		List<Refueling> refuelings = refuelingRepository.findByCarIdOrderByFuelingDateAsc(car.getId());
+		Long carId = car.getId();
+		List<CarExpense> carExpenses = carId != null
+				? expenseRepository.findByCarIdOrderByExpenseDateAsc(carId)
+				: List.of();
+		List<Refueling> refuelings = carId != null
+				? refuelingRepository.findByCarIdOrderByFuelingDateAsc(carId)
+				: List.of();
 
 		BigDecimal totalOperatingDebits = BigDecimal.ZERO;
 		BigDecimal totalOperatingCredits = BigDecimal.ZERO;
@@ -176,7 +182,7 @@ public class CarExpenseController {
 			} else {
 				totalOperatingDebits = totalOperatingDebits.add(exp.getAmount());
 			}
-			categoryTotals.put(exp.getExpenseType(), categoryTotals.get(exp.getExpenseType()).add(exp.getAmount()));
+			categoryTotals.put(exp.getExpenseType(), categoryTotals.getOrDefault(exp.getExpenseType(), BigDecimal.ZERO).add(exp.getAmount()));
 			if (exp.getOdometer() != null && exp.getOdometer().compareTo(maxExpenseOdometer) > 0) {
 				maxExpenseOdometer = exp.getOdometer();
 			}
@@ -280,6 +286,11 @@ public class CarExpenseController {
 			carB = cars.get(1);
 		} else if (carB == null) {
 			carB = carA;
+		}
+
+		if (carA == null || carB == null) {
+			model.addAttribute("comparisonEnabled", false);
+			return;
 		}
 
 		int distPerYear = (annualDistanceKm != null && annualDistanceKm > 0) ? annualDistanceKm : 10000;
@@ -413,7 +424,9 @@ public class CarExpenseController {
 		avgPricePerUnit = Math.round(avgPricePerUnit * 1000.0) / 1000.0;
 
 		// 2. Operating expenses analysis
-		List<CarExpense> expenses = expenseRepository.findByCarIdOrderByExpenseDateAsc(car.getId());
+		List<CarExpense> expenses = car.getId() != null
+				? expenseRepository.findByCarIdOrderByExpenseDateAsc(car.getId())
+				: List.of();
 		double annualFixedCosts = 0.0;
 		double variableExpenseCostPerKm = 0.0;
 		double annualCredits = 0.0;
@@ -440,8 +453,11 @@ public class CarExpenseController {
 
 		// If historical distance exists, compute variable maintenance cost per km
 		double totalRecordedKm = 0.0;
-		if (!refuelings.isEmpty() && refuelings.get(refuelings.size() - 1).getOdometer() != null) {
-			totalRecordedKm = Math.max(0.0, refuelings.get(refuelings.size() - 1).getOdometer().doubleValue() - car.getPurchaseKilometers());
+		if (!refuelings.isEmpty()) {
+			BigDecimal lastOdo = refuelings.get(refuelings.size() - 1).getOdometer();
+			if (lastOdo != null) {
+				totalRecordedKm = Math.max(0.0, lastOdo.doubleValue() - car.getPurchaseKilometers());
+			}
 		}
 		if (totalRecordedKm > 500.0) {
 			variableExpenseCostPerKm = variableExpensesSum / totalRecordedKm;
@@ -459,7 +475,7 @@ public class CarExpenseController {
 				fuelCostPer100Km, variableExpenseCostPerKm, hasRefuelings);
 	}
 
-	private Double calculateBreakEven(CarCoefficients a, CarCoefficients b, int annualDistance) {
+	private @Nullable Double calculateBreakEven(CarCoefficients a, CarCoefficients b, int annualDistance) {
 		// Cost_A(t) = Dep_A(t) + t * (Var_A * dist + Fixed_A - Cred_A)
 		// Cost_B(t) = Dep_B(t) + t * (Var_B * dist + Fixed_B - Cred_B)
 		// Dep_i(t) = t * ( (Pur_i - Res_i) / Horizon_i )
