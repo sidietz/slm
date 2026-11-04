@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.3-rc17] - 2026-11-04
+
+### Added
+- **Modal Train Trip Line Association & Inlined Reactive Station Filtering** ([ADR 034](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-034-modal-train-trip-line-association-inlined-reactive-station-filtering--post-redirect-get-lifecycle)):
+  - **Inlined Reactive Station Dictionary**: Configured [`TrainTripController2.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java) to construct and supply `lineStationsMap` containing station lists mapped per train line, sorted alphabetically by station name (`name ASC`, adhering to `AGENTS.md` Rule 8.4).
+  - **Client-Side Reactive Filtering**: Updated [`train-trips.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/train-trips.html) with JavaScript function `updateStationDropdowns(...)` filtering origin and destination dropdowns dynamically on line change and modal opening with 0 network latency.
+  - **Post-Redirect-Get (PRG) Architecture**: Refactored train trip submission to redirect to `/train-trips` upon successful save, preventing duplicate form submissions.
+
+### Fixed
+- **Train Trip Form Binding & Validation Failure**:
+  - Aligned train line select input name (`name="line"`) and added multi-param resolution (`line`, `lineId`, `tt.line`) with `lineRepo.findById(...)` in [`TrainTripController2.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java), resolving the `"Train line is required."` error.
+  - Implemented managed entity update for existing trips (`id > 0`), ensuring proper persistence without detached entity conflicts or PostgreSQL interval duration overwrites.
+
 ## [0.0.3-rc16] - 2026-10-26
 
 ### Added
@@ -634,7 +647,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc9...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...HEAD
+[0.0.3-rc17]: https://github.com/sidietz/slm/compare/v0.0.3-rc16...v0.0.3-rc17
+[0.0.3-rc16]: https://github.com/sidietz/slm/compare/v0.0.3-rc15...v0.0.3-rc16
+[0.0.3-rc15]: https://github.com/sidietz/slm/compare/v0.0.3-rc14...v0.0.3-rc15
+[0.0.3-rc14]: https://github.com/sidietz/slm/compare/v0.0.3-rc13...v0.0.3-rc14
+[0.0.3-rc13]: https://github.com/sidietz/slm/compare/v0.0.3-rc12...v0.0.3-rc13
+[0.0.3-rc12]: https://github.com/sidietz/slm/compare/v0.0.3-rc11...v0.0.3-rc12
+[0.0.3-rc11]: https://github.com/sidietz/slm/compare/v0.0.3-rc10...v0.0.3-rc11
+[0.0.3-rc10]: https://github.com/sidietz/slm/compare/v0.0.3-rc9...v0.0.3-rc10
 [0.0.3-rc9]: https://github.com/sidietz/slm/compare/v0.0.3-rc8...v0.0.3-rc9
 [0.0.3-rc8]: https://github.com/sidietz/slm/compare/v0.0.3-rc7...v0.0.3-rc8
 [0.0.3-rc7]: https://github.com/sidietz/slm/compare/v0.0.3-rc6...v0.0.3-rc7

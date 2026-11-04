@@ -1329,7 +1329,9 @@ We implement a **Global JPA AttributeConverter paired with defensive utility for
   - **Database & Trigger Invariant**: Preserves standard PostgreSQL `TIMESTAMPTZ` UTC storage and native database duration interval triggers `(endtime - starttime)`.
   - **Dynamic Configuration**: Fully respects `TimeZoneConfig.getZoneId()` dynamically bound to `spring.jpa.properties.hibernate.jdbc.time_zone` with zero hardcoded literals.
 - **Constraints**:
-  - Direct native SQL queries bypassing JPA entity mapping (e.g. raw `Object[]` results) must continue to use explicit constructor conversion (as in `LastDoneHabitEntry`).## ADR 033: Universal Null-Safety Architecture via JSpecify (@NullMarked, @Nullable) and Uber NullAway Static Enforcement
+  - Direct native SQL queries bypassing JPA entity mapping (e.g. raw `Object[]` results) must continue to use explicit constructor conversion (as in `LastDoneHabitEntry`).
+
+## ADR 033: Universal Null-Safety Architecture via JSpecify (@NullMarked, @Nullable) and Uber NullAway Static Enforcement
 
 ### Status
 Accepted (v0.0.3-rc16)
@@ -1375,6 +1377,43 @@ We introduce a comprehensive, static compile-time null-safety architecture based
   - **Industry Standard**: Conforms to the official JSpecify standard endorsed by Java ecosystem leaders.
 - **Constraints**:
   - Developers and AI agents must annotate any new optional entity fields or method parameters with `@Nullable`, as `@NullMarked` assumes non-null by default throughout `de.oberamsystems.slm`.
+
+## ADR 034: Modal Train Trip Line Association, Inlined Reactive Station Filtering & Post-Redirect-Get Lifecycle
+
+### Status
+Accepted (v0.0.3-rc17)
+
+### Context
+When logging rail journeys (`TrainTrip2`) via the modal interface on `/train-trips`:
+1. **Form-Binding Disconnect & Validation Failure**:
+   - The modal line dropdown used `name="lineId"`, whereas `TrainTrip2` binds to `private TrainLine line;` without a scalar `lineId` setter.
+   - When submitted, `tt.getLine()` was left `null`. Furthermore, retrieving the line via `lineRepo.getReferenceById(effectiveLineId)` outside a transaction produced an uninitialized proxy that failed validation checks (`"Train line is required."`).
+   - Saving an update for an existing trip (`id > 0`) called `repo.save(tt)` on a detached transient model, risking data loss or issues with generated PostgreSQL `interval` duration columns.
+   - The controller returned the view `"train-trips"` directly on POST rather than redirecting, breaking the Post-Redirect-Get (PRG) pattern.
+2. **Unfiltered Station Selection**:
+   - The origin and destination station dropdowns showed all global stations in the database rather than only stations belonging to the selected train line (`line_station`).
+   - Changing the train line did not dynamically update or filter the available station options.
+
+### Decision
+1. **Inlined Reactive Station Dictionary (`lineStationsMap`)**:
+   - In [`TrainTripController2.java`](src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java), assemble a `Map<String, List<Map<String, Object>>>` where keys are line IDs and values are station dictionaries (`id`, `ds100`, `name`), sorted alphabetically by station name (`name ASC`, following `AGENTS.md` Rule 8.4).
+   - In [`train-trips.html`](src/main/resources/templates/train-trips.html), safely inline this dictionary using Thymeleaf JavaScript inlining (`const lineStationsMap = /*[[${lineStationsMap}]]*/ {};`).
+   - On line selection change or modal opening, `updateStationDropdowns(lineId, originId, destId)` dynamically updates the origin and destination `<select>` elements instantly with zero network round trips and no layout flicker.
+2. **Robust Multi-Parameter Binding & Entity Resolution**:
+   - Updated the form input to `name="line"` and configured `submitTrainTrips` to resolve the line and stations defensively via `lineRepo.findById(effectiveLineId)` and `stationRepo.findById(...)`.
+3. **Managed Entity Update Pattern**:
+   - When updating an existing trip (`id > 0 && repo.existsById(id)`), the controller loads the managed persistent entity, updates its attributes, and saves it. For new trips, `id` is cleared and saved cleanly.
+4. **Post-Redirect-Get (PRG) Pattern**:
+   - On successful save, the controller redirects to `"redirect:/train-trips"`, preventing double-submission warnings and aligning with the rest of the application.
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Instantaneous client-side filtering without network lag or asynchronous spinners.
+  - Strict domain integrity: users can only select origin and destination stations that belong to the chosen train line.
+  - Reliable persistence: train trips are saved with their line, origin, and destination properly associated.
+  - Clean PRG browser lifecycle.
+- **Constraints**:
+  - When associating new stations with a line in `/train-stations`, the line-station relationship in `line_station` must be established so the station appears in the filtered dropdown for that line.
 
 
 
