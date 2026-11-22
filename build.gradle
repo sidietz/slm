@@ -2,7 +2,7 @@ import net.ltgt.gradle.errorprone.CheckSeverity
 
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '4.2.0-RC1'
+	id 'org.springframework.boot' version '4.2.0'
 	id 'io.spring.dependency-management' version '1.1.7'
 	//id 'org.graalvm.buildtools.native' version '1.1.14'
 	id 'jacoco'
@@ -51,12 +51,10 @@ dependencies {
 	implementation 'jakarta.mail:jakarta.mail-api'
 	implementation 'org.webjars:bootstrap:5.3.8'
 	implementation 'io.hypersistence:hypersistence-utils-hibernate-73:3.16.0'
-	implementation 'org.apache.tomcat.embed:tomcat-embed-core:11.0.26' // fixes a CVE
 	implementation enforcedPlatform('tools.jackson:jackson-bom:3.2.3')
 	implementation 'tools.jackson.core:jackson-databind'
 	implementation 'tools.jackson.core:jackson-core'
 	implementation 'com.fasterxml.jackson.core:jackson-annotations'
-	implementation 'org.apache.commons:commons-lang3:3.21.0' // fixes a CVE
 	implementation 'org.jspecify:jspecify:1.0.0'
 	runtimeOnly 'org.postgresql:postgresql'
 	testImplementation enforcedPlatform('org.junit:junit-bom:6.1.3')
