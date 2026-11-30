@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.3-rc18] - 2026-11-30
+
+### Changed
+- **Spring Boot 4.2.0 GA Upgrade & Dependency Cleanup**:
+  - Upgraded `org.springframework.boot` from `4.2.0-RC1` to `4.2.0` in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle) and removed redundant manual CVE override pins (`tomcat-embed-core:11.0.26`, `commons-lang3:3.21.0`).
+
+### Fixed
+- **Universal Session Edit Modal Data Population (All 9 Session Types & Sports Page)**:
+  - Added SpEL-guarded subtype `data-*` attributes across all polymorphic session types (`CodingSession`, `WorkingSession`, `LearningSession`, `GamingSession`, `ReadingSession`, `SportSession`, `SleepSession`, and `LectureSession`) on the Edit Session button in [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) and updated `th:data-start`/`th:data-end` in both [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) and [`sports.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sports.html) to use Spring's `OffsetDateTimeToStringConverter` (`${{...}}`) so HTML5 `datetime-local` inputs populate reliably without timezone offset rejection.
+  - Updated the `#newSessionModal` `show.bs.modal` handler in [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) to reset stale values, populate `focusRating` and all subtype-specific fields (including recalculating sleep stages after populating `#form-sleep`), and added missing `1` and `2` rating options to the Reading, Meditation, and Sport rating selects.
+  - Added integration tests in [`SessionHubIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/SessionHubIT.java) verifying edit modal `data-*` attributes across all session types and in-place `LectureSession` updates.
+
 ## [0.0.3-rc17] - 2026-11-04
 
 ### Added
@@ -647,7 +659,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...HEAD
+[0.0.3-rc18]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...v0.0.3-rc18
 [0.0.3-rc17]: https://github.com/sidietz/slm/compare/v0.0.3-rc16...v0.0.3-rc17
 [0.0.3-rc16]: https://github.com/sidietz/slm/compare/v0.0.3-rc15...v0.0.3-rc16
 [0.0.3-rc15]: https://github.com/sidietz/slm/compare/v0.0.3-rc14...v0.0.3-rc15
