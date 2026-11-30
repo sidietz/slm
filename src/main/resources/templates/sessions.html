@@ -712,12 +712,42 @@
                                                                                 title="Edit Session"
                                                                                 th:data-session-id="${s.id}"
                                                                                 th:data-session-type="${#strings.toLowerCase(#strings.replace(s.getClass().getSimpleName(), 'Session', ''))}"
-                                                                                th:data-start="${s.start}"
-                                                                                th:data-end="${s.end}"
+                                                                                th:data-start="${{s.start}}"
+                                                                                th:data-end="${{s.end}}"
                                                                                 th:data-break="${s.breakDuration != null ? s.breakDuration.toMinutes() : 0}"
                                                                                 th:data-comment="${s.comment}"
                                                                                 th:data-focus="${s.focusRating}"
-                                                                                th:data-outcome="${s.outcomeSummary}">
+                                                                                th:data-outcome="${s.outcomeSummary}"
+                                                                                th:data-project="${(#strings.contains(s.getClass().getSimpleName(), 'Coding') or #strings.contains(s.getClass().getSimpleName(), 'Working')) and s.project != null ? s.project : ''}"
+                                                                                th:data-repository="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.repository != null ? s.repository : ''}"
+                                                                                th:data-branch="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.branch != null ? s.branch : ''}"
+                                                                                th:data-ticket="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.ticket != null ? s.ticket : ''}"
+                                                                                th:data-language="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.language != null ? s.language : ''}"
+                                                                                th:data-employer-id="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.employer != null ? s.employer.id : ''}"
+                                                                                th:data-hourly-rate="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.hourlyRate != null ? s.hourlyRate : ''}"
+                                                                                th:data-task-category="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.taskCategory != null ? s.taskCategory : ''}"
+                                                                                th:data-billable="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.billable != null ? s.billable : ''}"
+                                                                                th:data-learning-item-id="${#strings.contains(s.getClass().getSimpleName(), 'Learning') and s.learningItem != null ? s.learningItem.id : ''}"
+                                                                                th:data-units-completed="${#strings.contains(s.getClass().getSimpleName(), 'Learning') and s.unitsCompleted != null ? s.unitsCompleted : ''}"
+                                                                                th:data-game-id="${#strings.contains(s.getClass().getSimpleName(), 'Gaming') and s.game != null ? s.game.id : ''}"
+                                                                                th:data-device-id="${#strings.contains(s.getClass().getSimpleName(), 'Gaming') and s.device != null ? s.device.id : ''}"
+                                                                                th:data-game-mode="${#strings.contains(s.getClass().getSimpleName(), 'Gaming') and s.gameMode != null ? s.gameMode : ''}"
+                                                                                th:data-book-id="${#strings.contains(s.getClass().getSimpleName(), 'Reading') and s.book != null ? s.book.id : ''}"
+                                                                                th:data-start-page="${#strings.contains(s.getClass().getSimpleName(), 'Reading') ? s.startPageCount : ''}"
+                                                                                th:data-end-page="${#strings.contains(s.getClass().getSimpleName(), 'Reading') ? s.endPageCount : ''}"
+                                                                                th:data-sport-type-id="${#strings.contains(s.getClass().getSimpleName(), 'Sport') and s.type != null ? s.type.id : ''}"
+                                                                                th:data-is-nap="${#strings.contains(s.getClass().getSimpleName(), 'Sleep') and s.isNap != null ? s.isNap : ''}"
+                                                                                th:data-awake-count="${#strings.contains(s.getClass().getSimpleName(), 'Sleep') and s.awakeCount != null ? s.awakeCount : ''}"
+                                                                                th:data-deep-sleep="${#strings.contains(s.getClass().getSimpleName(), 'Sleep') and s.deepSleepDuration != null ? s.deepSleepDuration.toMinutes() : ''}"
+                                                                                th:data-rem-sleep="${#strings.contains(s.getClass().getSimpleName(), 'Sleep') and s.remSleepDuration != null ? s.remSleepDuration.toMinutes() : ''}"
+                                                                                th:data-light-sleep="${#strings.contains(s.getClass().getSimpleName(), 'Sleep') and s.lightSleepDuration != null ? s.lightSleepDuration.toMinutes() : ''}"
+                                                                                th:data-course-id="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.course != null ? s.course.id : ''}"
+                                                                                th:data-activity-type="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.activityType != null ? s.activityType.name() : ''}"
+                                                                                th:data-lecture-number="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.lectureNumber != null ? s.lectureNumber : ''}"
+                                                                                th:data-topic="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.topic != null ? s.topic : ''}"
+                                                                                th:data-room="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.room != null ? s.room : ''}"
+                                                                                th:data-recording-url="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.recordingUrl != null ? s.recordingUrl : ''}"
+                                                                                th:data-slides-url="${#strings.contains(s.getClass().getSimpleName(), 'Lecture') and s.slidesUrl != null ? s.slidesUrl : ''}">
                                                                                 <i class="bi bi-pencil"></i>
                                                                         </button>
                                                                         <form th:action="@{/sessions/delete/{id}(id=${s.id})}"
@@ -1249,6 +1279,8 @@
                                                                         <option value="5">★★★★★ (5)</option>
                                                                         <option value="4">★★★★☆ (4)</option>
                                                                         <option value="3" selected>★★★☆☆ (3)</option>
+                                                                        <option value="2">★★☆☆☆ (2)</option>
+                                                                        <option value="1">★☆☆☆☆ (1)</option>
                                                                 </select>
                                                         </div>
                                                 </div>
@@ -1285,6 +1317,8 @@
                                                                         <option value="4">★★★★☆ (Calm)</option>
                                                                         <option value="3" selected>★★★☆☆ (Normal)
                                                                         </option>
+                                                                        <option value="2">★★☆☆☆ (Restless)</option>
+                                                                        <option value="1">★☆☆☆☆ (Distracted)</option>
                                                                 </select>
                                                         </div>
                                                         <div class="col-md-6">
@@ -1346,6 +1380,8 @@
                                                                         <option value="4">★★★★☆ (Strong)</option>
                                                                         <option value="3" selected>★★★☆☆ (Moderate)
                                                                         </option>
+                                                                        <option value="2">★★☆☆☆ (Light)</option>
+                                                                        <option value="1">★☆☆☆☆ (Recovery)</option>
                                                                 </select>
                                                         </div>
                                                         <div class="col-12">
@@ -1784,16 +1820,94 @@
 
                                                 const form = document.getElementById('form-' + type);
                                                 if (form) {
+                                                        form.reset();
+                                                        if (idInput) idInput.value = id;
+
                                                         const startInput = form.querySelector('input[name="start"]');
-                                                        if (startInput && button.getAttribute('data-start')) startInput.value = button.getAttribute('data-start');
+                                                        if (startInput) startInput.value = button.getAttribute('data-start') || '';
                                                         const endInput = form.querySelector('input[name="end"]');
-                                                        if (endInput && button.getAttribute('data-end')) endInput.value = button.getAttribute('data-end');
+                                                        if (endInput) endInput.value = button.getAttribute('data-end') || '';
                                                         const breakInput = form.querySelector('input[name="breakMinutes"]');
-                                                        if (breakInput && button.getAttribute('data-break')) breakInput.value = button.getAttribute('data-break');
+                                                        if (breakInput) breakInput.value = button.getAttribute('data-break') || '0';
+                                                        const focusInput = form.querySelector('select[name="focusRating"], input[name="focusRating"]');
+                                                        if (focusInput && button.getAttribute('data-focus')) focusInput.value = button.getAttribute('data-focus');
                                                         const commentInput = form.querySelector('input[name="comment"], textarea[name="comment"]');
-                                                        if (commentInput && button.getAttribute('data-comment')) commentInput.value = button.getAttribute('data-comment');
+                                                        if (commentInput) commentInput.value = button.getAttribute('data-comment') || '';
                                                         const outcomeInput = form.querySelector('input[name="outcomeSummary"], textarea[name="outcomeSummary"]');
-                                                        if (outcomeInput && button.getAttribute('data-outcome')) outcomeInput.value = button.getAttribute('data-outcome');
+                                                        if (outcomeInput) outcomeInput.value = button.getAttribute('data-outcome') || '';
+
+                                                        if (type === 'coding') {
+                                                                const projectInput = form.querySelector('input[name="project"]');
+                                                                if (projectInput) projectInput.value = button.getAttribute('data-project') || '';
+                                                                const repoInput = form.querySelector('input[name="repository"]');
+                                                                if (repoInput) repoInput.value = button.getAttribute('data-repository') || '';
+                                                                const branchInput = form.querySelector('input[name="branch"]');
+                                                                if (branchInput) branchInput.value = button.getAttribute('data-branch') || '';
+                                                                const ticketInput = form.querySelector('input[name="ticket"]');
+                                                                if (ticketInput) ticketInput.value = button.getAttribute('data-ticket') || '';
+                                                                const langInput = form.querySelector('input[name="language"]');
+                                                                if (langInput) langInput.value = button.getAttribute('data-language') || '';
+                                                        } else if (type === 'working') {
+                                                                const employerSelect = form.querySelector('select[name="employer"]');
+                                                                if (employerSelect) employerSelect.value = button.getAttribute('data-employer-id') || '';
+                                                                const projectInput = form.querySelector('input[name="project"]');
+                                                                if (projectInput) projectInput.value = button.getAttribute('data-project') || '';
+                                                                const rateInput = form.querySelector('input[name="hourlyRate"]');
+                                                                if (rateInput) rateInput.value = button.getAttribute('data-hourly-rate') || '';
+                                                                const taskInput = form.querySelector('input[name="taskCategory"]');
+                                                                if (taskInput) taskInput.value = button.getAttribute('data-task-category') || '';
+                                                                const billableInput = form.querySelector('input[name="billable"][type="checkbox"]');
+                                                                if (billableInput) billableInput.checked = (button.getAttribute('data-billable') === 'true');
+                                                        } else if (type === 'learning') {
+                                                                const itemSelect = form.querySelector('select[name="learningItem"]');
+                                                                if (itemSelect) itemSelect.value = button.getAttribute('data-learning-item-id') || '';
+                                                                const unitsInput = form.querySelector('input[name="unitsCompleted"]');
+                                                                if (unitsInput) unitsInput.value = button.getAttribute('data-units-completed') || '';
+                                                        } else if (type === 'gaming') {
+                                                                const gameSelect = form.querySelector('select[name="game"]');
+                                                                if (gameSelect) gameSelect.value = button.getAttribute('data-game-id') || '';
+                                                                const deviceSelect = form.querySelector('select[name="device"]');
+                                                                if (deviceSelect) deviceSelect.value = button.getAttribute('data-device-id') || '';
+                                                                const modeInput = form.querySelector('input[name="gameMode"]');
+                                                                if (modeInput) modeInput.value = button.getAttribute('data-game-mode') || '';
+                                                        } else if (type === 'reading') {
+                                                                const bookSelect = form.querySelector('select[name="book"]');
+                                                                if (bookSelect) bookSelect.value = button.getAttribute('data-book-id') || '';
+                                                                const startPageInput = form.querySelector('input[name="startPageCount"]');
+                                                                if (startPageInput) startPageInput.value = button.getAttribute('data-start-page') || '';
+                                                                const endPageInput = form.querySelector('input[name="endPageCount"]');
+                                                                if (endPageInput) endPageInput.value = button.getAttribute('data-end-page') || '';
+                                                        } else if (type === 'sport') {
+                                                                const sportTypeSelect = form.querySelector('select[name="type"]');
+                                                                if (sportTypeSelect) sportTypeSelect.value = button.getAttribute('data-sport-type-id') || '';
+                                                        } else if (type === 'sleep') {
+                                                                const napSelect = form.querySelector('select[name="isNap"]');
+                                                                if (napSelect) napSelect.value = (button.getAttribute('data-is-nap') === 'true') ? 'true' : 'false';
+                                                                const awakeInput = form.querySelector('input[name="awakeCount"]');
+                                                                if (awakeInput) awakeInput.value = button.getAttribute('data-awake-count') || '0';
+                                                                const deepInput = form.querySelector('input[name="deepSleepMinutes"]');
+                                                                if (deepInput) deepInput.value = button.getAttribute('data-deep-sleep') || '';
+                                                                const remInput = form.querySelector('input[name="remSleepMinutes"]');
+                                                                if (remInput) remInput.value = button.getAttribute('data-rem-sleep') || '';
+                                                                const lightInput = form.querySelector('input[name="lightSleepMinutes"]');
+                                                                if (lightInput) lightInput.value = button.getAttribute('data-light-sleep') || '';
+                                                                updateSleepStagesCalculation();
+                                                        } else if (type === 'lecture') {
+                                                                const courseSelect = form.querySelector('select[name="courseId"]');
+                                                                if (courseSelect) courseSelect.value = button.getAttribute('data-course-id') || '';
+                                                                const activityTypeSelect = form.querySelector('select[name="activityType"]');
+                                                                if (activityTypeSelect) activityTypeSelect.value = button.getAttribute('data-activity-type') || 'LECTURE';
+                                                                const lectureNumberInput = form.querySelector('input[name="lectureNumber"]');
+                                                                if (lectureNumberInput) lectureNumberInput.value = button.getAttribute('data-lecture-number') || '';
+                                                                const topicInput = form.querySelector('input[name="topic"]');
+                                                                if (topicInput) topicInput.value = button.getAttribute('data-topic') || '';
+                                                                const roomInput = form.querySelector('input[name="room"]');
+                                                                if (roomInput) roomInput.value = button.getAttribute('data-room') || '';
+                                                                const recordingUrlInput = form.querySelector('input[name="recordingUrl"]');
+                                                                if (recordingUrlInput) recordingUrlInput.value = button.getAttribute('data-recording-url') || '';
+                                                                const slidesUrlInput = form.querySelector('input[name="slidesUrl"]');
+                                                                if (slidesUrlInput) slidesUrlInput.value = button.getAttribute('data-slides-url') || '';
+                                                        }
                                                 }
                                         } else {
                                                 modalLabel.innerHTML = '<i class="bi bi-stopwatch-fill me-2"></i> Log New Session';
