@@ -65,7 +65,7 @@ jobs:
     - name: Set up JDK 27
       uses: actions/setup-java@v6
       with:
-        java-version: '21'
+        java-version: '27'
         distribution: 'temurin'
 
     # Generates and submits a dependency graph, enabling Dependabot Alerts for all project dependencies.
