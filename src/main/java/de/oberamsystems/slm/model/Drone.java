@@ -5,6 +5,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import java.math.BigDecimal;
@@ -23,13 +24,13 @@ public class Drone {
     @GeneratedValue
     @UuidGenerator(style = Style.VERSION_7)
     @Column(name = "id", columnDefinition = "uuid")
-    private UUID id;
+    private @Nullable UUID id;
 
     @Column(name = "name", nullable = false)
     private String name;
 
     @Column(name = "model_name")
-    private String modelName;
+    private @Nullable String modelName;
 
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
@@ -41,33 +42,33 @@ public class Drone {
 
     @Column(name = "buy_date", columnDefinition = "DATE")
     @DateTimeFormat(pattern = "yyyy-MM-dd")
-    private LocalDate buyDate;
+    private @Nullable LocalDate buyDate;
 
     @Column(name = "serial_number")
-    private String serialNumber;
+    private @Nullable String serialNumber;
 
     @Column(name = "uas_operator_id")
-    private String uasOperatorId;
+    private @Nullable String uasOperatorId;
 
     @Column(name = "purchase_price")
-    private BigDecimal purchasePrice;
+    private @Nullable BigDecimal purchasePrice;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "manufacturer_id")
-    private Manufacturer manufacturer;
+    private @Nullable Manufacturer manufacturer;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "vendor_id")
-    private Vendor vendor;
+    private @Nullable Vendor vendor;
 
     @Column(name = "notes", columnDefinition = "TEXT")
-    private String notes;
+    private @Nullable String notes;
 
     @Column(name = "active")
     private Boolean active = true;
 
     @Column(name = "created_at", columnDefinition = "TIMESTAMPTZ", insertable = false, updatable = false)
-    private OffsetDateTime createdAt;
+    private @Nullable OffsetDateTime createdAt;
 
     @OneToMany(mappedBy = "drone", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<DroneFlight> flights = new ArrayList<>();
@@ -75,7 +76,7 @@ public class Drone {
     public Drone() {
     }
 
-    public Drone(String name, String modelName, DroneCategory category, Integer weightGrams, LocalDate buyDate) {
+    public Drone(String name, @Nullable String modelName, DroneCategory category, Integer weightGrams, @Nullable LocalDate buyDate) {
         this.name = name;
         this.modelName = modelName;
         this.category = category;
@@ -83,11 +84,11 @@ public class Drone {
         this.buyDate = buyDate;
     }
 
-    public UUID getId() {
+    public @Nullable UUID getId() {
         return id;
     }
 
-    public void setId(UUID id) {
+    public void setId(@Nullable UUID id) {
         this.id = id;
     }
 
@@ -99,11 +100,11 @@ public class Drone {
         this.name = name;
     }
 
-    public String getModelName() {
+    public @Nullable String getModelName() {
         return modelName;
     }
 
-    public void setModelName(String modelName) {
+    public void setModelName(@Nullable String modelName) {
         this.modelName = modelName;
     }
 
@@ -123,59 +124,59 @@ public class Drone {
         this.weightGrams = weightGrams;
     }
 
-    public LocalDate getBuyDate() {
+    public @Nullable LocalDate getBuyDate() {
         return buyDate;
     }
 
-    public void setBuyDate(LocalDate buyDate) {
+    public void setBuyDate(@Nullable LocalDate buyDate) {
         this.buyDate = buyDate;
     }
 
-    public String getSerialNumber() {
+    public @Nullable String getSerialNumber() {
         return serialNumber;
     }
 
-    public void setSerialNumber(String serialNumber) {
+    public void setSerialNumber(@Nullable String serialNumber) {
         this.serialNumber = serialNumber;
     }
 
-    public String getUasOperatorId() {
+    public @Nullable String getUasOperatorId() {
         return uasOperatorId;
     }
 
-    public void setUasOperatorId(String uasOperatorId) {
+    public void setUasOperatorId(@Nullable String uasOperatorId) {
         this.uasOperatorId = uasOperatorId;
     }
 
-    public BigDecimal getPurchasePrice() {
+    public @Nullable BigDecimal getPurchasePrice() {
         return purchasePrice;
     }
 
-    public void setPurchasePrice(BigDecimal purchasePrice) {
+    public void setPurchasePrice(@Nullable BigDecimal purchasePrice) {
         this.purchasePrice = purchasePrice;
     }
 
-    public Manufacturer getManufacturer() {
+    public @Nullable Manufacturer getManufacturer() {
         return manufacturer;
     }
 
-    public void setManufacturer(Manufacturer manufacturer) {
+    public void setManufacturer(@Nullable Manufacturer manufacturer) {
         this.manufacturer = manufacturer;
     }
 
-    public Vendor getVendor() {
+    public @Nullable Vendor getVendor() {
         return vendor;
     }
 
-    public void setVendor(Vendor vendor) {
+    public void setVendor(@Nullable Vendor vendor) {
         this.vendor = vendor;
     }
 
-    public String getNotes() {
+    public @Nullable String getNotes() {
         return notes;
     }
 
-    public void setNotes(String notes) {
+    public void setNotes(@Nullable String notes) {
         this.notes = notes;
     }
 
@@ -187,11 +188,11 @@ public class Drone {
         this.active = active;
     }
 
-    public OffsetDateTime getCreatedAt() {
+    public @Nullable OffsetDateTime getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(OffsetDateTime createdAt) {
+    public void setCreatedAt(@Nullable OffsetDateTime createdAt) {
         this.createdAt = createdAt;
     }
 

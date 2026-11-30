@@ -145,6 +145,9 @@ public class McpSessionTools {
 
 		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
 		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null) {
+			throw new IllegalArgumentException("Invalid start datetime format: " + startStr);
+		}
 		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
 
 		CodingSession cs = new CodingSession();
@@ -179,6 +182,9 @@ public class McpSessionTools {
 
 		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(bedtimeStr);
 		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(wakeStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid bedtime or wakeup datetime: " + bedtimeStr + ", " + wakeStr);
+		}
 		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
 
 		long totalMinutes = Duration.between(start, end).toMinutes();
@@ -201,7 +207,7 @@ public class McpSessionTools {
 		Map<String, Object> res = new HashMap<>();
 		res.put("id", ss.getId());
 		res.put("start", ss.getStart().toString());
-		res.put("end", ss.getEnd().toString());
+		res.put("end", ss.getEnd() != null ? ss.getEnd().toString() : "");
 		res.put("status", "SUCCESS");
 		return res;
 	}
@@ -214,7 +220,7 @@ public class McpSessionTools {
 
 		for (Session s : active) {
 			Map<String, Object> map = new HashMap<>();
-			map.put("id", s.getId().toString());
+			map.put("id", String.valueOf(s.getId()));
 			map.put("type", getSessionTypeName(s));
 			map.put("start", s.getStart() != null ? s.getStart().toString() : null);
 			if (s.getStart() != null) {
@@ -302,7 +308,7 @@ public class McpSessionTools {
 		sessionRepo.save(s);
 
 		Map<String, Object> res = new HashMap<>();
-		res.put("id", s.getId().toString());
+		res.put("id", String.valueOf(s.getId()));
 		res.put("type", getSessionTypeName(s));
 		res.put("start", s.getStart().toString());
 		res.put("status", "IN_PROGRESS");
@@ -348,10 +354,10 @@ public class McpSessionTools {
 		sessionRepo.save(session);
 
 		Map<String, Object> res = new HashMap<>();
-		res.put("id", session.getId().toString());
+		res.put("id", String.valueOf(session.getId()));
 		res.put("type", getSessionTypeName(session));
 		res.put("start", session.getStart().toString());
-		res.put("end", session.getEnd().toString());
+		res.put("end", session.getEnd() != null ? session.getEnd().toString() : "");
 		res.put("status", "COMPLETED");
 		return res;
 	}

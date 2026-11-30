@@ -2,6 +2,8 @@ package de.oberamsystems.slm.model;
 
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -10,7 +12,7 @@ public class HabitEntry {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	@ManyToOne
 	@JoinColumn(name="habit", referencedColumnName = "id")
 	private Habit habit;
@@ -20,17 +22,17 @@ public class HabitEntry {
 	public HabitEntry() {
 	}	
 
-	public HabitEntry(Long id, Habit habit, OffsetDateTime lastDone) {
+	public HabitEntry(@Nullable Long id, Habit habit, OffsetDateTime lastDone) {
 		this.id = id;
 		this.habit = habit;
 		this.lastDone = lastDone;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

@@ -102,7 +102,7 @@
                         <div class="row g-3">
                             <div class="col-12">
                                 <label for="modalSelectLine" class="form-label fw-semibold">Train Line <span class="text-danger">*</span></label>
-                                <select id="modalSelectLine" class="form-select" name="lineId">
+                                <select id="modalSelectLine" class="form-select" name="line" required>
                                     <option th:each="l : ${lines}" th:value="${l.id}"
                                             th:text="${l.name + ' - ' + l.description}" 
                                             th:selected="(${lineId} == ${l.id})"></option>
@@ -145,19 +145,84 @@
 
     <footer th:replace="~{fragments/layout :: footer}"></footer>
 
-    <script>
-    function updateLine(event) {
-        var searchParams = new URLSearchParams(window.location.search);
-        searchParams.set("id", event.target.value);
-        window.location.search = searchParams.toString();
+    <script th:inline="javascript">
+    /*<![CDATA[*/
+    const lineStationsMap = /*[[${lineStationsMap}]]*/ {};
+    /*]]>*/
+
+    function updateStationDropdowns(lineId, selectedOriginId, selectedDestinationId) {
+        const originSelect = document.getElementById('modalSelectOrigin');
+        const destSelect = document.getElementById('modalSelectDestination');
+        if (!originSelect || !destSelect) return;
+
+        const stations = (lineStationsMap && lineStationsMap[String(lineId)]) ? lineStationsMap[String(lineId)] : [];
+
+        originSelect.innerHTML = '';
+        destSelect.innerHTML = '';
+
+        if (!stations || stations.length === 0) {
+            const emptyOptionOrigin = document.createElement('option');
+            emptyOptionOrigin.value = '';
+            emptyOptionOrigin.textContent = 'No stations on this line';
+            emptyOptionOrigin.disabled = true;
+            emptyOptionOrigin.selected = true;
+            originSelect.appendChild(emptyOptionOrigin);
+
+            const emptyOptionDest = document.createElement('option');
+            emptyOptionDest.value = '';
+            emptyOptionDest.textContent = 'No stations on this line';
+            emptyOptionDest.disabled = true;
+            emptyOptionDest.selected = true;
+            destSelect.appendChild(emptyOptionDest);
+            return;
+        }
+
+        stations.forEach(s => {
+            const label = (s.ds100 ? s.ds100 + ' - ' : '') + s.name;
+
+            const optOrigin = document.createElement('option');
+            optOrigin.value = s.id;
+            optOrigin.textContent = label;
+            if (selectedOriginId && String(s.id) === String(selectedOriginId)) {
+                optOrigin.selected = true;
+            }
+            originSelect.appendChild(optOrigin);
+
+            const optDest = document.createElement('option');
+            optDest.value = s.id;
+            optDest.textContent = label;
+            if (selectedDestinationId && String(s.id) === String(selectedDestinationId)) {
+                optDest.selected = true;
+            }
+            destSelect.appendChild(optDest);
+        });
+
+        if (!selectedOriginId && originSelect.options.length > 0) {
+            originSelect.selectedIndex = 0;
+        }
+        if (!selectedDestinationId && destSelect.options.length > 0) {
+            destSelect.selectedIndex = (destSelect.options.length > 1) ? 1 : 0;
+        }
     }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const lineSelect = document.getElementById('modalSelectLine');
+        if (lineSelect) {
+            lineSelect.addEventListener('change', function(e) {
+                updateStationDropdowns(e.target.value);
+            });
+        }
+    });
 
     function openCreateTrainTripModal() {
         document.getElementById('trainTripForm').reset();
         document.getElementById('modalTrainTripId').value = '';
         const lineSelect = document.getElementById('modalSelectLine');
-        if (lineSelect && lineSelect.options.length > 0 && lineSelect.selectedIndex < 0) {
-            lineSelect.selectedIndex = 0;
+        if (lineSelect && lineSelect.options.length > 0) {
+            if (lineSelect.selectedIndex < 0) {
+                lineSelect.selectedIndex = 0;
+            }
+            updateStationDropdowns(lineSelect.value);
         }
         document.getElementById('trainTripModalLabel').innerHTML = '<i class="bi bi-train-front me-2 text-primary"></i>Add Train Trip';
         document.getElementById('modalTrainTripSubmitBtn').innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Train Trip';
@@ -176,9 +241,13 @@
     function populateEditTrainTripModal(btn) {
         const ds = btn.dataset;
         document.getElementById('modalTrainTripId').value = ds.id || '';
-        if (ds.lineId) document.getElementById('modalSelectLine').value = ds.lineId;
-        if (ds.originId) document.getElementById('modalSelectOrigin').value = ds.originId;
-        if (ds.destinationId) document.getElementById('modalSelectDestination').value = ds.destinationId;
+        const lineSelect = document.getElementById('modalSelectLine');
+        if (ds.lineId && lineSelect) {
+            lineSelect.value = ds.lineId;
+        }
+        const activeLineId = lineSelect ? lineSelect.value : (ds.lineId || '');
+        updateStationDropdowns(activeLineId, ds.originId, ds.destinationId);
+
         document.getElementById('modalTrainTripStart').value = ds.start || '';
         document.getElementById('modalTrainTripEnd').value = ds.end || '';
 

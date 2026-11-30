@@ -3,6 +3,8 @@ package de.oberamsystems.slm.model;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.*;
 
 @Entity
@@ -11,11 +13,11 @@ public class Point {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
-	private String description;
-	private Double latitude;
-	private Double longitude;
+	private @Nullable String description;
+	private @Nullable Double latitude;
+	private @Nullable Double longitude;
 	private Boolean isHome = false;
 	@OneToMany(mappedBy="start")
 	private List<Route> starts = new ArrayList<Route>();
@@ -27,7 +29,7 @@ public class Point {
 	public Point() {
 	}
 
-	public Point(Long id, String name, String description, Double latitude, Double longitude) {
+	public Point(@Nullable Long id, String name, @Nullable String description, @Nullable Double latitude, @Nullable Double longitude) {
 		this.id = id;
 		this.name = name;
 		this.description = description;
@@ -36,7 +38,7 @@ public class Point {
 		this.isHome = false;
 	}
 
-	public Point(Long id, String name, String description, Double latitude, Double longitude, Boolean isHome) {
+	public Point(@Nullable Long id, String name, @Nullable String description, @Nullable Double latitude, @Nullable Double longitude, Boolean isHome) {
 		this.id = id;
 		this.name = name;
 		this.description = description;
@@ -53,27 +55,27 @@ public class Point {
 		this.name = name;
 	}
 
-	public String getDescription() {
+	public @Nullable String getDescription() {
 		return description;
 	}
 
-	public void setDescription(String description) {
+	public void setDescription(@Nullable String description) {
 		this.description = description;
 	}
 
-	public Double getLatitude() {
+	public @Nullable Double getLatitude() {
 		return latitude;
 	}
 
-	public void setLatitude(Double latitude) {
+	public void setLatitude(@Nullable Double latitude) {
 		this.latitude = latitude;
 	}
 
-	public Double getLongitude() {
+	public @Nullable Double getLongitude() {
 		return longitude;
 	}
 
-	public void setLongitude(Double longitude) {
+	public void setLongitude(@Nullable Double longitude) {
 		this.longitude = longitude;
 	}
 
@@ -109,11 +111,11 @@ public class Point {
 		this.doctors = doctors;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

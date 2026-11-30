@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -11,7 +12,7 @@ public class Car {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String vin;
 	private String name;
 	private String modelName;
@@ -39,14 +40,14 @@ public class Car {
 	private Double pricePer100km;
 	@Column(name = "target_sell_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate targetSellDate;
+	private @Nullable LocalDate targetSellDate;
 	@Column(name = "residual_value")
-	private Double residualValue;
+	private @Nullable Double residualValue;
 
 	public Car() {
 	}
 
-	public Car(Long id, String vin, String name, String modelName, String keyNumber, Manufacturer manufacturer,
+	public Car(@Nullable Long id, String vin, String name, String modelName, String keyNumber, Manufacturer manufacturer,
 			Vendor vendor, LocalDate purchaseDate, LocalDate approvalDate, LocalDate manufacturingDate,
 			Double purchasePrice, Double sellPrice, Long purchaseKilometers, Long sellKilometers,
 			Double pricePer100km) {
@@ -68,7 +69,7 @@ public class Car {
 		this.pricePer100km = pricePer100km;
 	}
 
-	public Car(Long id, String vin, String name, String modelName, String keyNumber, Manufacturer manufacturer,
+	public Car(@Nullable Long id, String vin, String name, String modelName, String keyNumber, Manufacturer manufacturer,
 			Vendor vendor, LocalDate purchaseDate, LocalDate approvalDate, LocalDate manufacturingDate,
 			double purchasePrice, double sellPrice, long purchaseKilometers, long sellKilometers,
 			double pricePer100km) {
@@ -209,27 +210,27 @@ public class Car {
 		this.pricePer100km = pricePer100km;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 
-	public LocalDate getTargetSellDate() {
+	public @Nullable LocalDate getTargetSellDate() {
 		return targetSellDate;
 	}
 
-	public void setTargetSellDate(LocalDate targetSellDate) {
+	public void setTargetSellDate(@Nullable LocalDate targetSellDate) {
 		this.targetSellDate = targetSellDate;
 	}
 
-	public Double getResidualValue() {
+	public @Nullable Double getResidualValue() {
 		return residualValue;
 	}
 
-	public void setResidualValue(Double residualValue) {
+	public void setResidualValue(@Nullable Double residualValue) {
 		this.residualValue = residualValue;
 	}
 

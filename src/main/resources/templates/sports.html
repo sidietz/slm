@@ -59,8 +59,8 @@
                                         data-bs-target="#sportModal"
                                         th:data-id="${sport.id}"
                                         th:data-type="${sport.type != null ? sport.type.id : ''}"
-                                        th:data-start="${sport.start}"
-                                        th:data-end="${sport.end}">
+                                        th:data-start="${{sport.start}}"
+                                        th:data-end="${{sport.end}}">
                                     <i class="bi bi-pencil me-1"></i>Edit
                                 </button>
                             </td>

@@ -5,6 +5,8 @@ import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
+
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
@@ -25,7 +27,7 @@ public abstract class Session {
 	@GeneratedValue
 	@UuidGenerator(style = Style.VERSION_7)
 	@Column(name = "id", columnDefinition = "uuid")
-	private UUID id;
+	private @Nullable UUID id;
 
 	@Column(name = "status", columnDefinition = "TEXT")
 	private String status = "COMPLETED";
@@ -34,7 +36,7 @@ public abstract class Session {
 	private OffsetDateTime start = OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES);
 
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime end;
+	private @Nullable OffsetDateTime end;
 
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "break_duration", columnDefinition = "interval")
@@ -43,27 +45,27 @@ public abstract class Session {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "net_duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration netDuration;
+	private @Nullable Duration netDuration;
 
 	@Column(name = "focus_rating")
-	private Integer focusRating;
+	private @Nullable Integer focusRating;
 
 	@Column(name = "comment", columnDefinition = "TEXT")
-	private String comment;
+	private @Nullable String comment;
 
 	@Column(name = "outcome_summary", columnDefinition = "TEXT")
-	private String outcomeSummary;
+	private @Nullable String outcomeSummary;
 
 	public Session() {
 	}
 
-	public Session(UUID id, String status, OffsetDateTime start, OffsetDateTime end, Duration breakDuration,
-			Duration duration, Duration netDuration, Integer focusRating, String comment, String outcomeSummary) {
+	public Session(@Nullable UUID id, String status, OffsetDateTime start, @Nullable OffsetDateTime end, Duration breakDuration,
+			@Nullable Duration duration, @Nullable Duration netDuration, @Nullable Integer focusRating, @Nullable String comment, @Nullable String outcomeSummary) {
 		this.id = id;
 		this.status = status;
 		this.start = start;
@@ -83,11 +85,11 @@ public abstract class Session {
 		}
 	}
 
-	public UUID getId() {
+	public @Nullable UUID getId() {
 		return id;
 	}
 
-	public void setId(UUID id) {
+	public void setId(@Nullable UUID id) {
 		this.id = id;
 	}
 
@@ -107,11 +109,11 @@ public abstract class Session {
 		this.start = start;
 	}
 
-	public OffsetDateTime getEnd() {
+	public @Nullable OffsetDateTime getEnd() {
 		return end;
 	}
 
-	public void setEnd(OffsetDateTime end) {
+	public void setEnd(@Nullable OffsetDateTime end) {
 		this.end = end;
 	}
 
@@ -123,43 +125,43 @@ public abstract class Session {
 		this.breakDuration = breakDuration;
 	}
 
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setDuration(Duration duration) {
+	public void setDuration(@Nullable Duration duration) {
 		this.duration = duration;
 	}
 
-	public Duration getNetDuration() {
+	public @Nullable Duration getNetDuration() {
 		return netDuration;
 	}
 
-	public void setNetDuration(Duration netDuration) {
+	public void setNetDuration(@Nullable Duration netDuration) {
 		this.netDuration = netDuration;
 	}
 
-	public Integer getFocusRating() {
+	public @Nullable Integer getFocusRating() {
 		return focusRating;
 	}
 
-	public void setFocusRating(Integer focusRating) {
+	public void setFocusRating(@Nullable Integer focusRating) {
 		this.focusRating = focusRating;
 	}
 
-	public String getComment() {
+	public @Nullable String getComment() {
 		return comment;
 	}
 
-	public void setComment(String comment) {
+	public void setComment(@Nullable String comment) {
 		this.comment = comment;
 	}
 
-	public String getOutcomeSummary() {
+	public @Nullable String getOutcomeSummary() {
 		return outcomeSummary;
 	}
 
-	public void setOutcomeSummary(String outcomeSummary) {
+	public void setOutcomeSummary(@Nullable String outcomeSummary) {
 		this.outcomeSummary = outcomeSummary;
 	}
 
@@ -167,7 +169,7 @@ public abstract class Session {
 		return "IN_PROGRESS".equalsIgnoreCase(this.status) || this.end == null;
 	}
 
-	public void stop(OffsetDateTime stopTime, Duration breakDuration, Integer focusRating, String outcomeSummary, String comment) {
+	public void stop(@Nullable OffsetDateTime stopTime, @Nullable Duration breakDuration, @Nullable Integer focusRating, @Nullable String outcomeSummary, @Nullable String comment) {
 		this.end = stopTime != null ? stopTime : OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES);
 		this.status = "COMPLETED";
 		if (breakDuration != null) {

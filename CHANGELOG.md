@@ -5,9 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.3-rc16] - 2026-10-26
+## [0.0.3-rc18] - 2026-11-30
+
+### Changed
+- **Spring Boot 4.2.0 GA Upgrade & Dependency Cleanup**:
+  - Upgraded `org.springframework.boot` from `4.2.0-RC1` to `4.2.0` in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle) and removed redundant manual CVE override pins (`tomcat-embed-core:11.0.26`, `commons-lang3:3.21.0`).
 
 ### Fixed
+- **Universal Session Edit Modal Data Population (All 9 Session Types & Sports Page)**:
+  - Added SpEL-guarded subtype `data-*` attributes across all polymorphic session types (`CodingSession`, `WorkingSession`, `LearningSession`, `GamingSession`, `ReadingSession`, `SportSession`, `SleepSession`, and `LectureSession`) on the Edit Session button in [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) and updated `th:data-start`/`th:data-end` in both [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) and [`sports.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sports.html) to use Spring's `OffsetDateTimeToStringConverter` (`${{...}}`) so HTML5 `datetime-local` inputs populate reliably without timezone offset rejection.
+  - Updated the `#newSessionModal` `show.bs.modal` handler in [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) to reset stale values, populate `focusRating` and all subtype-specific fields (including recalculating sleep stages after populating `#form-sleep`), and added missing `1` and `2` rating options to the Reading, Meditation, and Sport rating selects.
+  - Added integration tests in [`SessionHubIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/SessionHubIT.java) verifying edit modal `data-*` attributes across all session types and in-place `LectureSession` updates.
+
+## [0.0.3-rc17] - 2026-11-04
+
+### Added
+- **Modal Train Trip Line Association & Inlined Reactive Station Filtering** ([ADR 034](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-034-modal-train-trip-line-association-inlined-reactive-station-filtering--post-redirect-get-lifecycle)):
+  - **Inlined Reactive Station Dictionary**: Configured [`TrainTripController2.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java) to construct and supply `lineStationsMap` containing station lists mapped per train line, sorted alphabetically by station name (`name ASC`, adhering to `AGENTS.md` Rule 8.4).
+  - **Client-Side Reactive Filtering**: Updated [`train-trips.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/train-trips.html) with JavaScript function `updateStationDropdowns(...)` filtering origin and destination dropdowns dynamically on line change and modal opening with 0 network latency.
+  - **Post-Redirect-Get (PRG) Architecture**: Refactored train trip submission to redirect to `/train-trips` upon successful save, preventing duplicate form submissions.
+
+### Fixed
+- **Train Trip Form Binding & Validation Failure**:
+  - Aligned train line select input name (`name="line"`) and added multi-param resolution (`line`, `lineId`, `tt.line`) with `lineRepo.findById(...)` in [`TrainTripController2.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java), resolving the `"Train line is required."` error.
+  - Implemented managed entity update for existing trips (`id > 0`), ensuring proper persistence without detached entity conflicts or PostgreSQL interval duration overwrites.
+
+## [0.0.3-rc16] - 2026-10-26
+
+### Added
+- **Universal Null-Safety Architecture via JSpecify & Uber NullAway Static Enforcement** ([ADR 033](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-033-universal-null-safety-architecture-via-jspecify-nullmarked-nullable-and-uber-nullaway-static-enforcement)):
+  - **Standardized on JSpecify (`org.jspecify:jspecify:1.0.0`)**: Adopted JSpecify annotations across the entire repository, applying `@NullMarked` at the root package level in [`package-info.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/package-info.java) to enforce non-null by default semantics throughout all classes, methods, parameters, and return types.
+  - **Compile-Time Static Enforcement via Uber NullAway**: Integrated `com.uber.nullaway:nullaway:0.14.3` and ErrorProne `2.51.0` compiler options in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle), driving all NullAway compiler warnings down from 121 to exactly 0 across the entire production codebase.
+  - **Explicit Nullability on Domain Entities & Accessors**: Annotated all surrogate keys (`@Nullable Long id`, `@Nullable UUID id`), optional fields, relations, and corresponding getters/setters with `org.jspecify.annotations.Nullable` across 40+ domain entities, models, converters, and DTOs.
+
+### Fixed
+- **Null Safety Bug Remediation Across Services, Controllers & MCP Tools**:
+  - Remediated NPE vulnerability on map lookups in [`AcademicController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/AcademicController.java) and [`CarExpenseController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/CarExpenseController.java) via `getOrDefault(...)`.
+  - Added coordinate boundary checks in [`DroneFlight.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/DroneFlight.java) preventing unboxing NPEs during round-trip flight calculations.
+  - Enforced safe datetime parsing fallbacks and non-null guarantees in [`McpDroneTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpDroneTools.java), [`McpMedicalTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpMedicalTools.java), [`McpSessionTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java), [`McpVehicleTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java), and [`McpWellnessTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java).
 - **PostgreSQL TIMESTAMPTZ to Local OffsetDateTime Projection (Daylight Saving Time 1-Hour Shift Fix)** ([ADR 032](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-032-global-jpa-attributeconverter-for-postgresql-timestamptz-to-local-offsetdatetime-projection)):
   - **Global JPA AttributeConverter (`autoApply = true`)**: Authored [`OffsetDateTimeAttributeConverter.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/converter/OffsetDateTimeAttributeConverter.java) automatically projecting UTC `OffsetDateTime` instances returned by `pgjdbc` and Hibernate 7 from PostgreSQL `TIMESTAMPTZ` columns into the active seasonal application timezone (`TimeZoneConfig.getZoneId()`).
   - **Seasonal Offset & Wall-Clock Hour Preservation**: Eliminates the 1-hour time lag observed after the October 25, 2026 European DST transition (03:00 CEST -> 02:00 CET), ensuring all entity getters, Thymeleaf `#temporals.format(...)` expressions, and MCP tools render exact local wall-clock hours with correct seasonal offsets (`+01:00` in winter, `+02:00` in summer) without template modifications.
@@ -624,7 +659,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc9...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...HEAD
+[0.0.3-rc18]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...v0.0.3-rc18
+[0.0.3-rc17]: https://github.com/sidietz/slm/compare/v0.0.3-rc16...v0.0.3-rc17
+[0.0.3-rc16]: https://github.com/sidietz/slm/compare/v0.0.3-rc15...v0.0.3-rc16
+[0.0.3-rc15]: https://github.com/sidietz/slm/compare/v0.0.3-rc14...v0.0.3-rc15
+[0.0.3-rc14]: https://github.com/sidietz/slm/compare/v0.0.3-rc13...v0.0.3-rc14
+[0.0.3-rc13]: https://github.com/sidietz/slm/compare/v0.0.3-rc12...v0.0.3-rc13
+[0.0.3-rc12]: https://github.com/sidietz/slm/compare/v0.0.3-rc11...v0.0.3-rc12
+[0.0.3-rc11]: https://github.com/sidietz/slm/compare/v0.0.3-rc10...v0.0.3-rc11
+[0.0.3-rc10]: https://github.com/sidietz/slm/compare/v0.0.3-rc9...v0.0.3-rc10
 [0.0.3-rc9]: https://github.com/sidietz/slm/compare/v0.0.3-rc8...v0.0.3-rc9
 [0.0.3-rc8]: https://github.com/sidietz/slm/compare/v0.0.3-rc7...v0.0.3-rc8
 [0.0.3-rc7]: https://github.com/sidietz/slm/compare/v0.0.3-rc6...v0.0.3-rc7

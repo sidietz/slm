@@ -116,7 +116,8 @@ public class McpVehicleTools {
 		Refueling r = new Refueling();
 		r.setCar(car);
 		if (dateTime != null) {
-			r.setFuelingDate(StringToOffsetDateTimeConverter.parse(dateTime));
+			OffsetDateTime parsed = StringToOffsetDateTimeConverter.parse(dateTime);
+			r.setFuelingDate(parsed != null ? parsed : OffsetDateTime.now(TimeZoneConfig.getZoneId()));
 		} else {
 			r.setFuelingDate(OffsetDateTime.now(TimeZoneConfig.getZoneId()));
 		}
@@ -168,7 +169,7 @@ public class McpVehicleTools {
 		r.autoCalculateMetrics();
 		Refueling saved = refuelingRepository.save(r);
 
-		resp.put("id", saved.getId().toString());
+		resp.put("id", String.valueOf(saved.getId()));
 		resp.put("carName", car.getName());
 		resp.put("fuelingDate", saved.getFuelingDate().toString());
 		resp.put("liters", saved.getLiters());
@@ -200,7 +201,7 @@ public class McpVehicleTools {
 		List<Map<String, Object>> result = new ArrayList<>();
 		for (Station s : stations) {
 			Map<String, Object> m = new HashMap<>();
-			m.put("id", s.getId().toString());
+			m.put("id", String.valueOf(s.getId()));
 			m.put("name", s.getName());
 			m.put("brand", s.getBrand());
 			m.put("stationType", s.getStationType() != null ? s.getStationType().name() : null);
@@ -253,7 +254,7 @@ public class McpVehicleTools {
 			saved = gasStationRepository.save(gs);
 		}
 
-		resp.put("id", saved.getId().toString());
+		resp.put("id", String.valueOf(saved.getId()));
 		resp.put("name", saved.getName());
 		resp.put("stationType", saved.getStationType().name());
 		resp.put("status", "SUCCESS");
@@ -335,7 +336,7 @@ public class McpVehicleTools {
 		CarExpense exp = new CarExpense(carOpt.get(), type, date, odoBd, amountBd, t, note);
 		CarExpense saved = carExpenseRepository.save(exp);
 
-		resp.put("id", saved.getId().toString());
+		resp.put("id", String.valueOf(saved.getId()));
 		resp.put("carId", carId);
 		resp.put("expenseType", saved.getExpenseType().name());
 		resp.put("amount", saved.getAmount());

@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -11,28 +12,28 @@ public class Game {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String title;
-	private String series;
+	private @Nullable String series;
 	@ManyToOne
 	@JoinColumn(name = "publisher_id", referencedColumnName = "id")
-	private Publisher publisher;
+	private @Nullable Publisher publisher;
 	@ManyToOne
 	@JoinColumn(name = "studio_id", referencedColumnName = "id")
-	private Studio studio;
+	private @Nullable Studio studio;
 	private float price;
 	@Column(name = "release_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate releaseDate;
+	private @Nullable LocalDate releaseDate;
 	@Column(name = "last_played", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate lastPlayed;
+	private @Nullable LocalDate lastPlayed;
 
 	public Game() {
 	}
 
-	public Game(Long id, String title, String series, Studio studio, Publisher publisher, float price,
-			LocalDate releaseDate, LocalDate lastPlayed) {
+	public Game(@Nullable Long id, String title, @Nullable String series, @Nullable Studio studio, @Nullable Publisher publisher, float price,
+			@Nullable LocalDate releaseDate, @Nullable LocalDate lastPlayed) {
 		super();
 		this.id = id;
 		this.title = title;
@@ -52,27 +53,27 @@ public class Game {
 		this.title = title;
 	}
 
-	public String getSeries() {
+	public @Nullable String getSeries() {
 		return series;
 	}
 
-	public void setSeries(String series) {
+	public void setSeries(@Nullable String series) {
 		this.series = series;
 	}
 
-	public Studio getStudio() {
+	public @Nullable Studio getStudio() {
 		return studio;
 	}
 
-	public void setStudio(Studio studio) {
+	public void setStudio(@Nullable Studio studio) {
 		this.studio = studio;
 	}
 
-	public Publisher getPublisher() {
+	public @Nullable Publisher getPublisher() {
 		return publisher;
 	}
 
-	public void setPublisher(Publisher publisher) {
+	public void setPublisher(@Nullable Publisher publisher) {
 		this.publisher = publisher;
 	}
 
@@ -84,27 +85,27 @@ public class Game {
 		this.price = price;
 	}
 
-	public LocalDate getReleaseDate() {
+	public @Nullable LocalDate getReleaseDate() {
 		return releaseDate;
 	}
 
-	public void setReleaseDate(LocalDate releaseDate) {
+	public void setReleaseDate(@Nullable LocalDate releaseDate) {
 		this.releaseDate = releaseDate;
 	}
 
-	public LocalDate getLastPlayed() {
+	public @Nullable LocalDate getLastPlayed() {
 		return lastPlayed;
 	}
 
-	public void setLastPlayed(LocalDate lastPlayed) {
+	public void setLastPlayed(@Nullable LocalDate lastPlayed) {
 		this.lastPlayed = lastPlayed;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.Type;
+import org.jspecify.annotations.Nullable;
 
 import io.hypersistence.utils.hibernate.type.interval.PostgreSQLIntervalType;
 import jakarta.persistence.*;
@@ -13,12 +14,12 @@ public class Activity {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	@ManyToOne
 	@JoinColumn(name = "type", referencedColumnName = "id")
 	private ActivityType type;
 	private String title;
-	private String location;
+	private @Nullable String location;
 	@Column(name = "starttime", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime start;
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
@@ -26,12 +27,12 @@ public class Activity {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@org.hibernate.annotations.Generated(event = { org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 
 	public Activity() {
 	}
 
-	public Activity(Long id, ActivityType type, String title, String location, OffsetDateTime start, OffsetDateTime end, Duration duration) {
+	public Activity(@Nullable Long id, ActivityType type, String title, @Nullable String location, OffsetDateTime start, OffsetDateTime end, @Nullable Duration duration) {
 		this.id = id;
 		this.type = type;
 		this.title = title;
@@ -57,11 +58,11 @@ public class Activity {
 		this.title = title;
 	}
 
-	public String getLocation() {
+	public @Nullable String getLocation() {
 		return location;
 	}
 
-	public void setLocation(String location) {
+	public void setLocation(@Nullable String location) {
 		this.location = location;
 	}
 
@@ -81,19 +82,19 @@ public class Activity {
 		this.end = end;
 	}
 
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setDuration(Duration duration) {
+	public void setDuration(@Nullable Duration duration) {
 		this.duration = duration;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

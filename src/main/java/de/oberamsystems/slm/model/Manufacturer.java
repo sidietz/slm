@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -11,17 +12,17 @@ public class Manufacturer {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String name;
-	private String hq;
+	private @Nullable String hq;
 	@Column(name = "founding_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate foundingDate;
+	private @Nullable LocalDate foundingDate;
 
 	public Manufacturer() {
 	}
 
-	public Manufacturer(Long id, String name, String hq, LocalDate foundingDate) {
+	public Manufacturer(@Nullable Long id, String name, @Nullable String hq, @Nullable LocalDate foundingDate) {
 		super();
 		this.id = id;
 		this.name = name;
@@ -37,27 +38,27 @@ public class Manufacturer {
 		this.name = name;
 	}
 
-	public String getHq() {
+	public @Nullable String getHq() {
 		return hq;
 	}
 
-	public void setHq(String hq) {
+	public void setHq(@Nullable String hq) {
 		this.hq = hq;
 	}
 
-	public LocalDate getFoundingDate() {
+	public @Nullable LocalDate getFoundingDate() {
 		return foundingDate;
 	}
 
-	public void setFoundingDate(LocalDate foundingDate) {
+	public void setFoundingDate(@Nullable LocalDate foundingDate) {
 		this.foundingDate = foundingDate;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

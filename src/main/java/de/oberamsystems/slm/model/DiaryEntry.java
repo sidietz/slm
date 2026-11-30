@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -12,7 +13,7 @@ public class DiaryEntry {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	@Column(name = "created_at", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
 	private LocalDate date;
@@ -21,7 +22,7 @@ public class DiaryEntry {
 	public DiaryEntry() {
 	}
 
-	public DiaryEntry(Long id, LocalDate date, String description) {
+	public DiaryEntry(@Nullable Long id, LocalDate date, String description) {
 		super();
 		this.id = id;
 		this.date = date;
@@ -44,11 +45,11 @@ public class DiaryEntry {
 		this.description = description;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

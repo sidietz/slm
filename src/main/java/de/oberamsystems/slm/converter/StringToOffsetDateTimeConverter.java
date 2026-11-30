@@ -5,18 +5,20 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 
-public class StringToOffsetDateTimeConverter implements Converter<String, OffsetDateTime> {
+public class StringToOffsetDateTimeConverter implements Converter<String, @Nullable OffsetDateTime> {
 
 	@Override
-	public OffsetDateTime convert(String source) {
+	@SuppressWarnings("NullAway") // Spring Converter interface is from unannotated package
+	public @Nullable OffsetDateTime convert(@Nullable String source) {
 		return parse(source);
 	}
 
-	public static OffsetDateTime parse(String source) {
+	public static @Nullable OffsetDateTime parse(@Nullable String source) {
 		if (source == null || source.trim().isEmpty()) {
 			return null;
 		}

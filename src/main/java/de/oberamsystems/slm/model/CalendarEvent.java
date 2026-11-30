@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 
 import org.hibernate.annotations.Type;
+import org.jspecify.annotations.Nullable;
 
 import io.hypersistence.utils.hibernate.type.interval.PostgreSQLIntervalType;
 
@@ -15,10 +16,10 @@ public class CalendarEvent {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 
 	private String title;
-	private String description;
+	private @Nullable String description;
 	@Column(name = "starttime", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime start;
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
@@ -26,12 +27,12 @@ public class CalendarEvent {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@org.hibernate.annotations.Generated(event = { org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 	
 	public CalendarEvent() {
 	}
 
-	public CalendarEvent(Long id, String title, String description, OffsetDateTime start, OffsetDateTime end) {
+	public CalendarEvent(@Nullable Long id, String title, @Nullable String description, OffsetDateTime start, OffsetDateTime end) {
 		super();
 		this.id = id;
 		this.title = title;
@@ -40,7 +41,7 @@ public class CalendarEvent {
 		this.end = end;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
@@ -52,11 +53,11 @@ public class CalendarEvent {
 		this.title = title;
 	}
 
-	public String getDescription() {
+	public @Nullable String getDescription() {
 		return description;
 	}
 
-	public void setDescription(String description) {
+	public void setDescription(@Nullable String description) {
 		this.description = description;
 	}
 
@@ -76,11 +77,11 @@ public class CalendarEvent {
 		this.end = end;
 	}
 	
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

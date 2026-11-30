@@ -3,6 +3,7 @@ package de.oberamsystems.slm.model;
 import java.time.LocalDate;
 
 import org.hibernate.annotations.Formula;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -19,7 +20,7 @@ public class Contract {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String title;
 	@ManyToOne
 	@JoinColumn(name = "contractor_id", referencedColumnName = "id")
@@ -43,11 +44,11 @@ public class Contract {
 
 	@Column(name = "cancellation_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate cancellationDate;
+	private @Nullable LocalDate cancellationDate;
 
 	@Column(name = "termination_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate terminationDate;
+	private @Nullable LocalDate terminationDate;
 
 	@Formula(value = "CASE " +
 			"WHEN active = FALSE THEN 0 " +
@@ -57,7 +58,7 @@ public class Contract {
 			"WHEN initial_end_date IS NOT NULL AND initial_end_date < CURRENT_DATE AND auto_extension = TRUE THEN NULL " +
 			"WHEN initial_end_date IS NOT NULL AND initial_end_date < CURRENT_DATE AND auto_extension = FALSE THEN 0 " +
 			"ELSE NULL END")
-	private Integer daysRemaining;
+	private @Nullable Integer daysRemaining;
 
 	@Column(name = "active")
 	private boolean isActive = true;
@@ -65,8 +66,8 @@ public class Contract {
 	public Contract() {
 	}
 
-	public Contract(Long id, String title, Contractor contractor, float fee, LocalDate startDate, LocalDate initialEndDate,
-			Integer daysRemaining, boolean isActive) {
+	public Contract(@Nullable Long id, String title, Contractor contractor, float fee, LocalDate startDate, LocalDate initialEndDate,
+			@Nullable Integer daysRemaining, boolean isActive) {
 		super();
 		this.id = id;
 		this.title = title;
@@ -98,11 +99,11 @@ public class Contract {
 		return ContractStatus.ACTIVE_AUTO_EXTENDED;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 
@@ -187,27 +188,27 @@ public class Contract {
 		return isCanceled;
 	}
 
-	public LocalDate getCancellationDate() {
+	public @Nullable LocalDate getCancellationDate() {
 		return cancellationDate;
 	}
 
-	public void setCancellationDate(LocalDate cancellationDate) {
+	public void setCancellationDate(@Nullable LocalDate cancellationDate) {
 		this.cancellationDate = cancellationDate;
 	}
 
-	public LocalDate getTerminationDate() {
+	public @Nullable LocalDate getTerminationDate() {
 		return terminationDate;
 	}
 
-	public void setTerminationDate(LocalDate terminationDate) {
+	public void setTerminationDate(@Nullable LocalDate terminationDate) {
 		this.terminationDate = terminationDate;
 	}
 
-	public Integer getDaysRemaining() {
+	public @Nullable Integer getDaysRemaining() {
 		return daysRemaining;
 	}
 
-	public void setDaysRemaining(Integer daysRemaining) {
+	public void setDaysRemaining(@Nullable Integer daysRemaining) {
 		this.daysRemaining = daysRemaining;
 	}
 

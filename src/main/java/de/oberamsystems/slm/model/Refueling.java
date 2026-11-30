@@ -11,6 +11,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -31,7 +32,7 @@ public class Refueling {
 	@GeneratedValue
 	@UuidGenerator(style = Style.VERSION_7)
 	@Column(name = "id", columnDefinition = "uuid")
-	private UUID id;
+	private @Nullable UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "car_id", nullable = false)
@@ -39,26 +40,26 @@ public class Refueling {
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "station_id")
-	private Station station;
+	private @Nullable Station station;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "charging_point_id")
-	private ChargingPoint chargingPoint;
+	private @Nullable ChargingPoint chargingPoint;
 
 	@Column(name = "fueling_date", nullable = false, columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime fuelingDate;
 
 	@Column(name = "odometer", precision = 10, scale = 2)
-	private BigDecimal odometer;
+	private @Nullable BigDecimal odometer;
 
 	@Column(name = "trip_distance", precision = 10, scale = 2)
-	private BigDecimal tripDistance;
+	private @Nullable BigDecimal tripDistance;
 
 	@Column(name = "liters", precision = 8, scale = 2, nullable = false)
 	private BigDecimal liters;
 
 	@Column(name = "cost_per_liter", precision = 8, scale = 3)
-	private BigDecimal costPerLiter;
+	private @Nullable BigDecimal costPerLiter;
 
 	@Column(name = "total_cost", precision = 8, scale = 2, nullable = false)
 	private BigDecimal totalCost;
@@ -69,7 +70,7 @@ public class Refueling {
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
 	@Column(name = "fuel_type")
-	private FuelType fuelType;
+	private @Nullable FuelType fuelType;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
@@ -79,39 +80,39 @@ public class Refueling {
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
 	@Column(name = "driving_style")
-	private DrivingStyle drivingStyle;
+	private @Nullable DrivingStyle drivingStyle;
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
 	@Column(name = "tire_type")
-	private TireType tireType;
+	private @Nullable TireType tireType;
 
 	@Column(name = "country", length = 2)
-	private String country;
+	private @Nullable String country;
 
 	@Column(name = "location", columnDefinition = "TEXT")
-	private String location;
+	private @Nullable String location;
 
 	@Column(name = "routes", columnDefinition = "TEXT")
-	private String routes;
+	private @Nullable String routes;
 
 	@Column(name = "calculated_consumption", precision = 6, scale = 2)
-	private BigDecimal calculatedConsumption;
+	private @Nullable BigDecimal calculatedConsumption;
 
 	/** BC (Bordcomputer / Board Computer) estimated fuel consumption in L/100km */
 	@Column(name = "board_computer_consumption", precision = 6, scale = 2)
-	private BigDecimal boardComputerConsumption;
+	private @Nullable BigDecimal boardComputerConsumption;
 
 	/** BC (Bordcomputer / Board Computer) estimated consumed fuel volume in Liters */
 	@Column(name = "board_computer_quantity", precision = 8, scale = 2)
-	private BigDecimal boardComputerQuantity;
+	private @Nullable BigDecimal boardComputerQuantity;
 
 	/** BC (Bordcomputer / Board Computer) average trip speed in km/h */
 	@Column(name = "board_computer_speed", precision = 6, scale = 2)
-	private BigDecimal boardComputerSpeed;
+	private @Nullable BigDecimal boardComputerSpeed;
 
 	@Column(name = "note", columnDefinition = "TEXT")
-	private String note;
+	private @Nullable String note;
 
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime createdAt = OffsetDateTime.now(TimeZoneConfig.getZoneId());
@@ -130,11 +131,11 @@ public class Refueling {
 		}
 	}
 
-	public UUID getId() {
+	public @Nullable UUID getId() {
 		return id;
 	}
 
-	public void setId(UUID id) {
+	public void setId(@Nullable UUID id) {
 		this.id = id;
 	}
 
@@ -146,19 +147,19 @@ public class Refueling {
 		this.car = car;
 	}
 
-	public Station getStation() {
+	public @Nullable Station getStation() {
 		return station;
 	}
 
-	public void setStation(Station station) {
+	public void setStation(@Nullable Station station) {
 		this.station = station;
 	}
 
-	public ChargingPoint getChargingPoint() {
+	public @Nullable ChargingPoint getChargingPoint() {
 		return chargingPoint;
 	}
 
-	public void setChargingPoint(ChargingPoint chargingPoint) {
+	public void setChargingPoint(@Nullable ChargingPoint chargingPoint) {
 		this.chargingPoint = chargingPoint;
 	}
 
@@ -170,19 +171,19 @@ public class Refueling {
 		this.fuelingDate = fuelingDate;
 	}
 
-	public BigDecimal getOdometer() {
+	public @Nullable BigDecimal getOdometer() {
 		return odometer;
 	}
 
-	public void setOdometer(BigDecimal odometer) {
+	public void setOdometer(@Nullable BigDecimal odometer) {
 		this.odometer = odometer;
 	}
 
-	public BigDecimal getTripDistance() {
+	public @Nullable BigDecimal getTripDistance() {
 		return tripDistance;
 	}
 
-	public void setTripDistance(BigDecimal tripDistance) {
+	public void setTripDistance(@Nullable BigDecimal tripDistance) {
 		this.tripDistance = tripDistance;
 	}
 
@@ -194,11 +195,11 @@ public class Refueling {
 		this.liters = liters;
 	}
 
-	public BigDecimal getCostPerLiter() {
+	public @Nullable BigDecimal getCostPerLiter() {
 		return costPerLiter;
 	}
 
-	public void setCostPerLiter(BigDecimal costPerLiter) {
+	public void setCostPerLiter(@Nullable BigDecimal costPerLiter) {
 		this.costPerLiter = costPerLiter;
 	}
 
@@ -222,11 +223,11 @@ public class Refueling {
 		this.currency = currency != null ? currency : "EUR";
 	}
 
-	public FuelType getFuelType() {
+	public @Nullable FuelType getFuelType() {
 		return fuelType;
 	}
 
-	public void setFuelType(FuelType fuelType) {
+	public void setFuelType(@Nullable FuelType fuelType) {
 		this.fuelType = fuelType;
 	}
 
@@ -234,31 +235,31 @@ public class Refueling {
 		return fuelingType;
 	}
 
-	public void setFuelingType(FuelingType fuelingType) {
+	public void setFuelingType(@Nullable FuelingType fuelingType) {
 		this.fuelingType = fuelingType != null ? fuelingType : FuelingType.FULL;
 	}
 
-	public DrivingStyle getDrivingStyle() {
+	public @Nullable DrivingStyle getDrivingStyle() {
 		return drivingStyle;
 	}
 
-	public void setDrivingStyle(DrivingStyle drivingStyle) {
+	public void setDrivingStyle(@Nullable DrivingStyle drivingStyle) {
 		this.drivingStyle = drivingStyle;
 	}
 
-	public TireType getTireType() {
+	public @Nullable TireType getTireType() {
 		return tireType;
 	}
 
-	public void setTireType(TireType tireType) {
+	public void setTireType(@Nullable TireType tireType) {
 		this.tireType = tireType;
 	}
 
-	public String getCountry() {
+	public @Nullable String getCountry() {
 		return country;
 	}
 
-	public void setCountry(String country) {
+	public void setCountry(@Nullable String country) {
 		if (country != null) {
 			country = country.trim().toUpperCase();
 			if (!country.matches("^[A-Z]{2}$")) {
@@ -268,59 +269,59 @@ public class Refueling {
 		this.country = country;
 	}
 
-	public String getLocation() {
+	public @Nullable String getLocation() {
 		return location;
 	}
 
-	public void setLocation(String location) {
+	public void setLocation(@Nullable String location) {
 		this.location = location;
 	}
 
-	public String getRoutes() {
+	public @Nullable String getRoutes() {
 		return routes;
 	}
 
-	public void setRoutes(String routes) {
+	public void setRoutes(@Nullable String routes) {
 		this.routes = routes;
 	}
 
-	public BigDecimal getCalculatedConsumption() {
+	public @Nullable BigDecimal getCalculatedConsumption() {
 		return calculatedConsumption;
 	}
 
-	public void setCalculatedConsumption(BigDecimal calculatedConsumption) {
+	public void setCalculatedConsumption(@Nullable BigDecimal calculatedConsumption) {
 		this.calculatedConsumption = calculatedConsumption;
 	}
 
-	public BigDecimal getBoardComputerConsumption() {
+	public @Nullable BigDecimal getBoardComputerConsumption() {
 		return boardComputerConsumption;
 	}
 
-	public void setBoardComputerConsumption(BigDecimal boardComputerConsumption) {
+	public void setBoardComputerConsumption(@Nullable BigDecimal boardComputerConsumption) {
 		this.boardComputerConsumption = boardComputerConsumption;
 	}
 
-	public BigDecimal getBoardComputerQuantity() {
+	public @Nullable BigDecimal getBoardComputerQuantity() {
 		return boardComputerQuantity;
 	}
 
-	public void setBoardComputerQuantity(BigDecimal boardComputerQuantity) {
+	public void setBoardComputerQuantity(@Nullable BigDecimal boardComputerQuantity) {
 		this.boardComputerQuantity = boardComputerQuantity;
 	}
 
-	public BigDecimal getBoardComputerSpeed() {
+	public @Nullable BigDecimal getBoardComputerSpeed() {
 		return boardComputerSpeed;
 	}
 
-	public void setBoardComputerSpeed(BigDecimal boardComputerSpeed) {
+	public void setBoardComputerSpeed(@Nullable BigDecimal boardComputerSpeed) {
 		this.boardComputerSpeed = boardComputerSpeed;
 	}
 
-	public String getNote() {
+	public @Nullable String getNote() {
 		return note;
 	}
 
-	public void setNote(String note) {
+	public void setNote(@Nullable String note) {
 		this.note = note;
 	}
 

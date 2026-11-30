@@ -92,7 +92,7 @@ public class McpAcademicTools {
 
 		List<Map<String, Object>> notesSummary = notes.stream().map(n -> {
 			Map<String, Object> nm = new HashMap<>();
-			nm.put("id", n.getId().toString());
+			nm.put("id", String.valueOf(n.getId()));
 			nm.put("lectureNumber", n.getLectureNumber());
 			nm.put("title", n.getTitle());
 			nm.put("lectureDate", n.getLectureDate() != null ? n.getLectureDate().toString() : null);
@@ -140,7 +140,11 @@ public class McpAcademicTools {
 		ls.setLectureNumber(lectureNumber != null ? lectureNumber : 1);
 		ls.setTopic(topic);
 		ls.setRoom(room != null && !room.isBlank() ? room : course.getDefaultRoom());
-		ls.setStart(StringToOffsetDateTimeConverter.parse(startTime));
+		OffsetDateTime sTime = StringToOffsetDateTimeConverter.parse(startTime);
+		if (sTime == null) {
+			throw new IllegalArgumentException("Invalid startTime: " + startTime);
+		}
+		ls.setStart(sTime);
 		ls.setEnd(StringToOffsetDateTimeConverter.parse(endTime));
 		ls.setBreakDuration(DurationFormatter.fromMinutes(breakMinutes != null ? breakMinutes.longValue() : 0L));
 		ls.setFocusRating((focusRating != null && focusRating >= 1 && focusRating <= 5) ? focusRating : 4);
@@ -154,7 +158,7 @@ public class McpAcademicTools {
 		res.put("activityType", ls.getActivityType().name());
 		res.put("topic", ls.getTopic());
 		res.put("start", ls.getStart().toString());
-		res.put("end", ls.getEnd().toString());
+		res.put("end", ls.getEnd() != null ? ls.getEnd().toString() : "");
 		res.put("status", "SUCCESS");
 		return res;
 	}
@@ -194,7 +198,7 @@ public class McpAcademicTools {
 		LectureNote saved = lectureNoteRepo.save(note);
 
 		Map<String, Object> res = new HashMap<>();
-		res.put("id", saved.getId().toString());
+		res.put("id", String.valueOf(saved.getId()));
 		res.put("course", course.getTitle());
 		res.put("title", saved.getTitle());
 		res.put("lectureNumber", saved.getLectureNumber());
@@ -209,7 +213,7 @@ public class McpAcademicTools {
 		List<LectureNote> notes = lectureNoteRepo.searchNotes(query);
 		return notes.stream().map(n -> {
 			Map<String, Object> m = new HashMap<>();
-			m.put("id", n.getId().toString());
+			m.put("id", String.valueOf(n.getId()));
 			m.put("course", n.getCourse() != null ? n.getCourse().getTitle() : null);
 			m.put("title", n.getTitle());
 			m.put("lectureNumber", n.getLectureNumber());

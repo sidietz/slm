@@ -104,10 +104,16 @@ public class McpMedicalTools {
 		Doctor doctor = doctorRepo.findById(doctorId)
 				.orElseThrow(() -> new IllegalArgumentException("Doctor not found with ID: " + doctorId));
 
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime format: " + startStr + ", " + endStr);
+		}
+
 		Appointment app = new Appointment();
 		app.setDoctor(doctor);
-		app.setStart(StringToOffsetDateTimeConverter.parse(startStr));
-		app.setEnd(StringToOffsetDateTimeConverter.parse(endStr));
+		app.setStart(start);
+		app.setEnd(end);
 		app.setComment(comment);
 		app = appointmentRepo.save(app);
 

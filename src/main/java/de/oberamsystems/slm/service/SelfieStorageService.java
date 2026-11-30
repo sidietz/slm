@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.Locale;
+
+import org.jspecify.annotations.Nullable;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -94,7 +96,7 @@ public class SelfieStorageService {
     /**
      * Stores the raw byte contents of the selfie file as-is without any conversion.
      */
-    public Path storeSelfie(MultipartFile file, LocalDate date, String previousLocation) throws IOException {
+    public Path storeSelfie(MultipartFile file, LocalDate date, @Nullable String previousLocation) throws IOException {
         if (date == null) {
             throw new IllegalArgumentException("Selfie date cannot be null.");
         }

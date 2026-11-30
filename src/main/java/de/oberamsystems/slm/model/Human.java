@@ -5,6 +5,7 @@ import java.util.Date;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -14,7 +15,7 @@ public class Human {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String firstname;
 	private String lastname;
 	@Column(name = "birthday", columnDefinition = "DATE")
@@ -23,7 +24,7 @@ public class Human {
 	
 	@Column(name = "death_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private Date deathDate;
+	private @Nullable Date deathDate;
 	
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
@@ -33,10 +34,10 @@ public class Human {
 	private int age;
 	
 	@Formula(value = "CASE WHEN death_date IS NOT NULL THEN TRUE ELSE FALSE END")
-	private Boolean deceased;
+	private @Nullable Boolean deceased;
 	
 	@Formula(value = "CASE WHEN death_date IS NOT NULL THEN date_part('year', age(death_date, birthday)) ELSE NULL END")
-	private Integer ageAtDeath;
+	private @Nullable Integer ageAtDeath;
 	
 	@Formula(value = "CASE WHEN extract(day FROM this_years_birthday(birthday) - now()) <= 0 THEN extract(day FROM this_years_birthday(birthday) - now()) + 365 ELSE extract(day FROM this_years_birthday(birthday) - now()) END")
 	private int daysUntilBirthday;
@@ -47,7 +48,7 @@ public class Human {
 	public Human() {
 	}
 
-	public Human(Long id, String firstname, String lastname, Date birthday, HumanCategory category) {
+	public Human(@Nullable Long id, String firstname, String lastname, Date birthday, HumanCategory category) {
 		super();
 		this.id = id;
 		this.firstname = firstname;
@@ -56,11 +57,11 @@ public class Human {
 		this.category = category;
 	}
 	
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 
@@ -99,15 +100,15 @@ public class Human {
 		this.birthday = birthday;
 	}
 
-	public Date getDeathDate() {
+	public @Nullable Date getDeathDate() {
 		return deathDate;
 	}
 
-	public void setDeathDate(Date deathDate) {
+	public void setDeathDate(@Nullable Date deathDate) {
 		this.deathDate = deathDate;
 	}
 
-	public Boolean getDeceased() {
+	public @Nullable Boolean getDeceased() {
 		return deceased != null ? deceased : (deathDate != null);
 	}
 
@@ -115,8 +116,16 @@ public class Human {
 		return deceased != null ? deceased : (deathDate != null);
 	}
 
-	public Integer getAgeAtDeath() {
+	public @Nullable Integer getAgeAtDeath() {
 		return ageAtDeath;
+	}
+
+	public void setAgeAtDeath(@Nullable Integer ageAtDeath) {
+		this.ageAtDeath = ageAtDeath;
+	}
+
+	public void setDeceased(@Nullable Boolean deceased) {
+		this.deceased = deceased;
 	}
 
 	public int getAge() {

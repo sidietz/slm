@@ -3,6 +3,8 @@ package de.oberamsystems.slm.model;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Type;
 import org.hibernate.generator.EventType;
@@ -15,7 +17,7 @@ public class Appointment {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	@ManyToOne
 	@JoinColumn(name = "doctor_id", referencedColumnName = "id")
 	private Doctor doctor;
@@ -26,7 +28,7 @@ public class Appointment {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "travel_duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration travelDuration;
+	private @Nullable Duration travelDuration;
 	@Column(name = "starttime", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime start;
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
@@ -34,21 +36,21 @@ public class Appointment {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 	@Column(name = "arrival_home", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime arrivalHome;
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "complete_duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
-	private Duration completeDuration;
-	private String comment;
+	private @Nullable Duration completeDuration;
+	private @Nullable String comment;
 	
 	public Appointment() {
 	}
 	
-	public Appointment(Long id, Doctor doctor, OffsetDateTime departure, OffsetDateTime arrival, Duration travelDuration,
-			OffsetDateTime start, OffsetDateTime end, Duration duration, OffsetDateTime arrivalHome,
-			Duration completeDuration, String comment) {
+	public Appointment(@Nullable Long id, Doctor doctor, OffsetDateTime departure, OffsetDateTime arrival, @Nullable Duration travelDuration,
+			OffsetDateTime start, OffsetDateTime end, @Nullable Duration duration, OffsetDateTime arrivalHome,
+			@Nullable Duration completeDuration, @Nullable String comment) {
 		super();
 		this.id = id;
 		this.doctor = doctor;
@@ -87,11 +89,11 @@ public class Appointment {
 		this.arrival = arrival;
 	}
 
-	public Duration getTravelDuration() {
+	public @Nullable Duration getTravelDuration() {
 		return travelDuration;
 	}
 
-	public void setTravelDuration(Duration travelDuration) {
+	public void setTravelDuration(@Nullable Duration travelDuration) {
 		this.travelDuration = travelDuration;
 	}
 
@@ -111,11 +113,11 @@ public class Appointment {
 		this.end = end;
 	}
 
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setDuration(Duration duration) {
+	public void setDuration(@Nullable Duration duration) {
 		this.duration = duration;
 	}
 
@@ -127,27 +129,27 @@ public class Appointment {
 		this.arrivalHome = arrivalHome;
 	}
 
-	public Duration getCompleteDuration() {
+	public @Nullable Duration getCompleteDuration() {
 		return completeDuration;
 	}
 
-	public void setCompleteDuration(Duration completeDuration) {
+	public void setCompleteDuration(@Nullable Duration completeDuration) {
 		this.completeDuration = completeDuration;
 	}
 
-	public String getComment() {
+	public @Nullable String getComment() {
 		return comment;
 	}
 
-	public void setComment(String comment) {
+	public void setComment(@Nullable String comment) {
 		this.comment = comment;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

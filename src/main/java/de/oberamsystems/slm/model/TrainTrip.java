@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 
+import org.jspecify.annotations.Nullable;
+
 import org.hibernate.annotations.Type;
 
 import io.hypersistence.utils.hibernate.type.interval.PostgreSQLIntervalType;
@@ -14,7 +16,7 @@ public class TrainTrip {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	
 	private String line;
 
@@ -30,13 +32,13 @@ public class TrainTrip {
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@org.hibernate.annotations.Generated(event = { org.hibernate.generator.EventType.INSERT, org.hibernate.generator.EventType.UPDATE })
-	private Duration duration;
+	private @Nullable Duration duration;
 	
 	public TrainTrip() {
 	}
 	
-	public TrainTrip(Long id, String line, TrainStation origin, TrainStation destination, OffsetDateTime start, OffsetDateTime end,
-			Duration duration) {
+	public TrainTrip(@Nullable Long id, String line, TrainStation origin, TrainStation destination, OffsetDateTime start, OffsetDateTime end,
+			@Nullable Duration duration) {
 		this.id = id;
 		this.line = line;
 		this.origin = origin;
@@ -86,19 +88,19 @@ public class TrainTrip {
 		this.end = end;
 	}
 
-	public Duration getDuration() {
+	public @Nullable Duration getDuration() {
 		return duration;
 	}
 
-	public void setDuration(Duration duration) {
+	public void setDuration(@Nullable Duration duration) {
 		this.duration = duration;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

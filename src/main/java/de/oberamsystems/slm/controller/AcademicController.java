@@ -95,8 +95,8 @@ public class AcademicController {
 			totalNetDuration = totalNetDuration.plus(d);
 
 			LectureActivityType type = s.getActivityType() != null ? s.getActivityType() : LectureActivityType.LECTURE;
-			activityDurations.put(type, activityDurations.get(type).plus(d));
-			activityCounts.put(type, activityCounts.get(type) + 1);
+			activityDurations.put(type, activityDurations.getOrDefault(type, Duration.ZERO).plus(d));
+			activityCounts.put(type, activityCounts.getOrDefault(type, 0L) + 1);
 		}
 
 		model.addAttribute("course", course);
@@ -111,11 +111,11 @@ public class AcademicController {
 
 		if (course.getEctsCredits() != null && course.getEctsCredits().compareTo(BigDecimal.ZERO) > 0) {
 			BigDecimal targetHours = course.getTargetWorkloadHours();
-			long targetMinutes = targetHours.multiply(BigDecimal.valueOf(60)).longValue();
+			long targetMinutes = (targetHours != null) ? targetHours.multiply(BigDecimal.valueOf(60)).longValue() : 0L;
 			double progressPercent = targetMinutes > 0
 					? Math.min(100.0, (double) totalNetDuration.toMinutes() / targetMinutes * 100.0)
 					: 0.0;
-			model.addAttribute("targetWorkloadHours", String.format(Locale.US, "%.0f", targetHours.doubleValue()));
+			model.addAttribute("targetWorkloadHours", String.format(Locale.US, "%.0f", (targetHours != null) ? targetHours.doubleValue() : 0.0));
 			model.addAttribute("workloadProgressPercent", String.format(Locale.US, "%.1f", progressPercent));
 			model.addAttribute("hasEcts", true);
 		} else {
@@ -156,7 +156,7 @@ public class AcademicController {
 	@PostMapping("/courses")
 	public String saveCourse(@ModelAttribute Course course, @RequestParam(required = false) Long lecturerId) {
 		Long lid = (lecturerId != null && lecturerId > 0) ? lecturerId :
-				(course.getLecturer() != null && course.getLecturer().getId() > 0 ? course.getLecturer().getId() : null);
+				(course.getLecturer() != null && course.getLecturer().getId() != null && course.getLecturer().getId() > 0 ? course.getLecturer().getId() : null);
 		if (lid != null) {
 			humanRepo.findById(lid).ifPresent(course::setLecturer);
 		} else {
@@ -173,7 +173,7 @@ public class AcademicController {
 	public String updateCourse(@PathVariable Long id, @ModelAttribute Course course, @RequestParam(required = false) Long lecturerId) {
 		course.setId(id);
 		Long lid = (lecturerId != null && lecturerId > 0) ? lecturerId :
-				(course.getLecturer() != null && course.getLecturer().getId() > 0 ? course.getLecturer().getId() : null);
+				(course.getLecturer() != null && course.getLecturer().getId() != null && course.getLecturer().getId() > 0 ? course.getLecturer().getId() : null);
 		if (lid != null) {
 			humanRepo.findById(lid).ifPresent(course::setLecturer);
 		} else {
@@ -231,7 +231,10 @@ public class AcademicController {
 		LectureNote note = lectureNoteRepo.findById(id).orElseThrow(() -> new IllegalArgumentException("Note not found: " + id));
 		model.addAttribute("note", note);
 		model.addAttribute("course", note.getCourse());
-		model.addAttribute("sessions", lectureSessionRepo.findByCourseIdOrderByLectureNumberAsc(note.getCourse().getId()));
+		Long courseId = note.getCourse() != null ? note.getCourse().getId() : null;
+		model.addAttribute("sessions", courseId != null
+				? lectureSessionRepo.findByCourseIdOrderByLectureNumberAsc(courseId)
+				: java.util.Collections.emptyList());
 		return "lecture-note-edit";
 	}
 

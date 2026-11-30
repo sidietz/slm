@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import org.jspecify.annotations.Nullable;
+
 public enum DrivingStyle {
 	ECONOMICAL("Economical", "bi-leaf-fill", "text-success"),
 	NORMAL("Normal", "bi-speedometer", "text-primary"),
@@ -27,7 +29,7 @@ public enum DrivingStyle {
 		return colorClass;
 	}
 
-	public static DrivingStyle fromSpritmonitorCode(Integer code) {
+	public static @Nullable DrivingStyle fromSpritmonitorCode(@Nullable Integer code) {
 		if (code == null) return null;
 		return switch (code) {
 			case 1 -> ECONOMICAL;

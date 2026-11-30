@@ -214,8 +214,8 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
                         .param("destination", destStation.getId().toString())
                         .param("start", "2026-10-19T08:00")
                         .param("end", "2026-10-19T08:35"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("train-trips"));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/train-trips"));
 
         assertEquals(1, trainTrip2Repository.count());
     }
@@ -395,7 +395,8 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
                         .param("destination", dest.getId().toString())
                         .param("start", "2026-10-21T10:05")
                         .param("end", "2026-10-21T10:22"))
-                .andExpect(status().isOk());
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/train-trips"));
 
         assertEquals(1, trainTrip2Repository.count());
         entityManager.clear();
@@ -426,9 +427,8 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
                         .param("destination", dest.getId().toString())
                         .param("start", "2026-10-21T07:19")
                         .param("end", "2026-10-21T07:55"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("train-trips"))
-                .andExpect(model().attributeExists("traintrips2", "lineId", "lines", "stations"));
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/train-trips"));
 
         assertEquals(1, trainTrip2Repository.count());
         TrainTrip2 savedTrip = trainTrip2Repository.findAll().getFirst();

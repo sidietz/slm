@@ -3,6 +3,7 @@ package de.oberamsystems.slm.controller;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,12 +17,12 @@ public class ImprintController {
 	
 	Logger log = LoggerFactory.getLogger(ImprintController.class);
 	
-	private final BuildProperties buildProperties;
+	private final @Nullable BuildProperties buildProperties;
 	
-	public String version;
+	public @Nullable String version;
 
 	@Autowired
-	public ImprintController(@Autowired(required = false) BuildProperties buildProperties) {
+	public ImprintController(@Autowired(required = false) @Nullable BuildProperties buildProperties) {
 		this.buildProperties = buildProperties;
 	}
 

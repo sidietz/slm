@@ -4,6 +4,7 @@ import java.time.LocalDate;
 
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -13,37 +14,37 @@ public class Book {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	 @Column(nullable=false, unique=true, length=13) 
 	private String isbn;
 	private String title;
-	private String series;
+	private @Nullable String series;
 	private int pageCount;
 	private float price;
 	@Column(name = "buy_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate buyDate;
+	private @Nullable LocalDate buyDate;
 	@Column(name = "last_read", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate lastRead;
+	private @Nullable LocalDate lastRead;
 	@ManyToOne
 	@JoinColumn(name="author_id", referencedColumnName = "id")
-	private Author author;
+	private @Nullable Author author;
 	@ManyToOne
 	@JoinColumn(name="press_id", referencedColumnName = "id")
-	private Press press;
+	private @Nullable Press press;
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
-	private BookTypeEnum bookType; // fiction/non-fiction
+	private @Nullable BookTypeEnum bookType; // fiction/non-fiction
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
-	private BookGenreEnum bookGenre; // see compiled list
+	private @Nullable BookGenreEnum bookGenre; // see compiled list
 
 	public Book() {
 	}
 
-	public Book(Long id, String isbn, String title, String series, int pageCount, float price, LocalDate buyDate,
-			LocalDate lastRead, Author author, Press press, BookTypeEnum bookType, BookGenreEnum bookGenre) {
+	public Book(@Nullable Long id, String isbn, String title, @Nullable String series, int pageCount, float price, @Nullable LocalDate buyDate,
+			@Nullable LocalDate lastRead, @Nullable Author author, @Nullable Press press, @Nullable BookTypeEnum bookType, @Nullable BookGenreEnum bookGenre) {
 		super();
 		this.id = id;
 		this.isbn = isbn;
@@ -75,11 +76,11 @@ public class Book {
 		this.title = title;
 	}
 
-	public String getSeries() {
+	public @Nullable String getSeries() {
 		return series;
 	}
 
-	public void setSeries(String series) {
+	public void setSeries(@Nullable String series) {
 		this.series = series;
 	}
 
@@ -99,59 +100,59 @@ public class Book {
 		this.price = price;
 	}
 
-	public LocalDate getBuyDate() {
+	public @Nullable LocalDate getBuyDate() {
 		return buyDate;
 	}
 
-	public void setBuyDate(LocalDate buyDate) {
+	public void setBuyDate(@Nullable LocalDate buyDate) {
 		this.buyDate = buyDate;
 	}
 
-	public LocalDate getLastRead() {
+	public @Nullable LocalDate getLastRead() {
 		return lastRead;
 	}
 
-	public void setLastRead(LocalDate lastRead) {
+	public void setLastRead(@Nullable LocalDate lastRead) {
 		this.lastRead = lastRead;
 	}
 
-	public Author getAuthor() {
+	public @Nullable Author getAuthor() {
 		return author;
 	}
 
-	public void setAuthor(Author author) {
+	public void setAuthor(@Nullable Author author) {
 		this.author = author;
 	}
 
-	public Press getPress() {
+	public @Nullable Press getPress() {
 		return press;
 	}
 
-	public void setPress(Press press) {
+	public void setPress(@Nullable Press press) {
 		this.press = press;
 	}
 
-	public BookTypeEnum getBookType() {
+	public @Nullable BookTypeEnum getBookType() {
 		return bookType;
 	}
 
-	public void setBookType(BookTypeEnum bookType) {
+	public void setBookType(@Nullable BookTypeEnum bookType) {
 		this.bookType = bookType;
 	}
 
-	public BookGenreEnum getBookGenre() {
+	public @Nullable BookGenreEnum getBookGenre() {
 		return bookGenre;
 	}
 
-	public void setBookGenre(BookGenreEnum bookGenre) {
+	public void setBookGenre(@Nullable BookGenreEnum bookGenre) {
 		this.bookGenre = bookGenre;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 }

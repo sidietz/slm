@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.*;
@@ -11,7 +12,7 @@ public class Purchase {
 	
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
-	private Long id;
+	private @Nullable Long id;
 	private String title;
 	@ManyToOne
 	@JoinColumn(name = "vendor", referencedColumnName = "id")
@@ -25,7 +26,7 @@ public class Purchase {
 	public Purchase() {
 	}
 	
-	public Purchase(Long id, String title, Vendor vendor, float price, LocalDate purchaseDate) {
+	public Purchase(@Nullable Long id, String title, Vendor vendor, float price, LocalDate purchaseDate) {
 		super();
 		this.id = id;
 		this.title = title;
@@ -34,11 +35,11 @@ public class Purchase {
 		this.purchaseDate = purchaseDate;
 	}
 
-	public Long getId() {
+	public @Nullable Long getId() {
 		return id;
 	}
 
-	public void setId(Long id) {
+	public void setId(@Nullable Long id) {
 		this.id = id;
 	}
 

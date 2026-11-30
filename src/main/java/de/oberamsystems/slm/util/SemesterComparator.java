@@ -4,6 +4,8 @@ import java.util.Comparator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Compares academic semester strings chronologically in descending order (most recent first).
  * Supports German and European semester notations such as:
@@ -22,7 +24,7 @@ public class SemesterComparator implements Comparator<String> {
 	private static final Pattern SUMMER_PATTERN = Pattern.compile("(?i)\\b(sose|ss|sommer|sommersemester|summer)\\b");
 
 	@Override
-	public int compare(String s1, String s2) {
+	public int compare(@Nullable String s1, @Nullable String s2) {
 		if (s1 == null && s2 == null) return 0;
 		if (s1 == null || s1.isBlank()) return 1;
 		if (s2 == null || s2.isBlank()) return -1;
@@ -45,14 +47,14 @@ public class SemesterComparator implements Comparator<String> {
 		return s1.compareToIgnoreCase(s2);
 	}
 
-	public static Long parseSemesterRank(String raw) {
+	public static @Nullable Long parseSemesterRank(@Nullable String raw) {
 		if (raw == null || raw.isBlank()) {
 			return null;
 		}
 		String s = raw.trim();
 
 		// 1. Extract base year
-		Integer year = null;
+		@Nullable Integer year = null;
 		Matcher m4 = YEAR_4DIGIT_PATTERN.matcher(s);
 		if (m4.find()) {
 			year = Integer.parseInt(m4.group(1));

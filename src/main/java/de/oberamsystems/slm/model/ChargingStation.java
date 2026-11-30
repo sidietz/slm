@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import org.jspecify.annotations.Nullable;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
@@ -18,7 +20,7 @@ import jakarta.persistence.Table;
 public class ChargingStation extends Station {
 
 	@Column(name = "operator", columnDefinition = "TEXT")
-	private String operator;
+	private @Nullable String operator;
 
 	@OneToMany(mappedBy = "chargingStation", cascade = CascadeType.ALL, orphanRemoval = true)
 	private List<ChargingPoint> chargingPoints = new ArrayList<>();
@@ -28,11 +30,11 @@ public class ChargingStation extends Station {
 		setStationType(StationType.CHARGING_STATION);
 	}
 
-	public String getOperator() {
+	public @Nullable String getOperator() {
 		return operator;
 	}
 
-	public void setOperator(String operator) {
+	public void setOperator(@Nullable String operator) {
 		this.operator = operator;
 	}
 

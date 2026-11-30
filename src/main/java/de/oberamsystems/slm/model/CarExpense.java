@@ -11,6 +11,7 @@ import org.hibernate.annotations.JdbcType;
 import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.UuidGenerator.Style;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.persistence.Column;
@@ -33,7 +34,7 @@ public class CarExpense {
 	@GeneratedValue
 	@UuidGenerator(style = Style.VERSION_7)
 	@Column(name = "id", columnDefinition = "uuid")
-	private UUID id;
+	private @Nullable UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "car_id", nullable = false)
@@ -49,7 +50,7 @@ public class CarExpense {
 	private LocalDate expenseDate;
 
 	@Column(name = "odometer", precision = 10, scale = 2)
-	private BigDecimal odometer;
+	private @Nullable BigDecimal odometer;
 
 	@Column(name = "amount", precision = 10, scale = 2, nullable = false)
 	private BigDecimal amount;
@@ -58,15 +59,15 @@ public class CarExpense {
 	private String title;
 
 	@Column(name = "note")
-	private String note;
+	private @Nullable String note;
 
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
-	private OffsetDateTime createdAt;
+	private @Nullable OffsetDateTime createdAt;
 
 	public CarExpense() {
 	}
 
-	public CarExpense(Car car, CarExpenseType expenseType, LocalDate expenseDate, BigDecimal odometer, BigDecimal amount, String title, String note) {
+	public CarExpense(Car car, CarExpenseType expenseType, LocalDate expenseDate, @Nullable BigDecimal odometer, BigDecimal amount, String title, @Nullable String note) {
 		this.car = car;
 		this.expenseType = expenseType;
 		this.expenseDate = expenseDate;
@@ -83,11 +84,11 @@ public class CarExpense {
 		}
 	}
 
-	public UUID getId() {
+	public @Nullable UUID getId() {
 		return id;
 	}
 
-	public void setId(UUID id) {
+	public void setId(@Nullable UUID id) {
 		this.id = id;
 	}
 
@@ -115,11 +116,11 @@ public class CarExpense {
 		this.expenseDate = expenseDate;
 	}
 
-	public BigDecimal getOdometer() {
+	public @Nullable BigDecimal getOdometer() {
 		return odometer;
 	}
 
-	public void setOdometer(BigDecimal odometer) {
+	public void setOdometer(@Nullable BigDecimal odometer) {
 		this.odometer = odometer;
 	}
 
@@ -139,19 +140,19 @@ public class CarExpense {
 		this.title = title;
 	}
 
-	public String getNote() {
+	public @Nullable String getNote() {
 		return note;
 	}
 
-	public void setNote(String note) {
+	public void setNote(@Nullable String note) {
 		this.note = note;
 	}
 
-	public OffsetDateTime getCreatedAt() {
+	public @Nullable OffsetDateTime getCreatedAt() {
 		return createdAt;
 	}
 
-	public void setCreatedAt(OffsetDateTime createdAt) {
+	public void setCreatedAt(@Nullable OffsetDateTime createdAt) {
 		this.createdAt = createdAt;
 	}
 

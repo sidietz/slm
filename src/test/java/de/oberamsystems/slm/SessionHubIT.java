@@ -564,4 +564,217 @@ public class SessionHubIT extends AbstractIntegrationTest {
         assertNotNull(stoppedSleep.getEnd());
         assertEquals(Duration.ofMinutes(470), stoppedSleep.getLightSleepDuration()); // 480 gross - 10 awake = 470
     }
+
+    @Test
+    void testLectureSessionEditModalDataAttributesAndUpdate() throws Exception {
+        Course course = new Course();
+        course.setTitle("Database Systems");
+        course.setCode("CS301");
+        course.setSemester("WiSe 2026/27");
+        course = courseRepository.saveAndFlush(course);
+
+        LectureSession lecture = new LectureSession(course, 7, "Query Optimization", "Audimax II", LectureActivityType.LAB);
+        lecture.setStart(toOffset(2026, 10, 19, 10, 15));
+        lecture.setEnd(toOffset(2026, 10, 19, 11, 45));
+        lecture.setBreakDuration(Duration.ofMinutes(15));
+        lecture.setFocusRating(5);
+        lecture.setRecordingUrl("https://stream.university.edu/cs301/07");
+        lecture.setSlidesUrl("https://course.university.edu/cs301/slides07.pdf");
+        lecture.setComment("B+ tree cost model");
+        lecture.setStatus("COMPLETED");
+        lecture = lectureSessionRepository.saveAndFlush(lecture);
+
+        // Also persist a non-lecture session to verify polymorphic SpEL short-circuiting on /sessions?type=ALL
+        CodingSession coding = new CodingSession();
+        coding.setProject("slm");
+        coding.setStart(toOffset(2026, 10, 19, 8, 0));
+        coding.setEnd(toOffset(2026, 10, 19, 9, 0));
+        coding.setBreakDuration(Duration.ZERO);
+        coding.setStatus("COMPLETED");
+        codingSessionRepository.saveAndFlush(coding);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // 1. Verify GET /sessions?type=ALL renders without SpEL error across polymorphic rows
+        mockMvc.perform(get("/sessions").param("type", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("sessions"));
+
+        // 2. Verify GET /sessions?type=LECTURE renders all edit modal data-* attributes properly
+        mockMvc.perform(get("/sessions").param("type", "LECTURE"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-session-id=\"" + lecture.getId() + "\"")))
+                .andExpect(content().string(containsString("data-session-type=\"lecture\"")))
+                .andExpect(content().string(containsString("data-start=\"2026-10-19T10:15\"")))
+                .andExpect(content().string(containsString("data-end=\"2026-10-19T11:45\"")))
+                .andExpect(content().string(containsString("data-break=\"15\"")))
+                .andExpect(content().string(containsString("data-focus=\"5\"")))
+                .andExpect(content().string(containsString("data-comment=\"B+ tree cost model\"")))
+                .andExpect(content().string(containsString("data-course-id=\"" + course.getId() + "\"")))
+                .andExpect(content().string(containsString("data-activity-type=\"LAB\"")))
+                .andExpect(content().string(containsString("data-lecture-number=\"7\"")))
+                .andExpect(content().string(containsString("data-topic=\"Query Optimization\"")))
+                .andExpect(content().string(containsString("data-room=\"Audimax II\"")))
+                .andExpect(content().string(containsString("data-recording-url=\"https://stream.university.edu/cs301/07\"")))
+                .andExpect(content().string(containsString("data-slides-url=\"https://course.university.edu/cs301/slides07.pdf\"")));
+
+        // 3. Verify submitting the edited lecture session updates in place
+        mockMvc.perform(post("/sessions/lecture")
+                        .with(csrf())
+                        .param("id", lecture.getId().toString())
+                        .param("courseId", course.getId().toString())
+                        .param("activityType", "PRESENTATION")
+                        .param("lectureNumber", "8")
+                        .param("topic", "Hash Joins & Cost Estimation")
+                        .param("room", "Room 2.04")
+                        .param("recordingUrl", "https://stream.university.edu/cs301/08")
+                        .param("slidesUrl", "https://course.university.edu/cs301/slides08.pdf")
+                        .param("start", "2026-10-19T10:30")
+                        .param("end", "2026-10-19T12:00")
+                        .param("breakMinutes", "10")
+                        .param("focusRating", "4")
+                        .param("comment", "Updated notes"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/sessions?type=LECTURE"));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(1, lectureSessionRepository.count());
+        LectureSession updated = lectureSessionRepository.findById(lecture.getId()).orElseThrow();
+        assertEquals(LectureActivityType.PRESENTATION, updated.getActivityType());
+        assertEquals(8, updated.getLectureNumber());
+        assertEquals("Hash Joins & Cost Estimation", updated.getTopic());
+        assertEquals("Room 2.04", updated.getRoom());
+        assertEquals("https://stream.university.edu/cs301/08", updated.getRecordingUrl());
+        assertEquals("https://course.university.edu/cs301/slides08.pdf", updated.getSlidesUrl());
+        assertEquals(Duration.ofMinutes(10), updated.getBreakDuration());
+        assertEquals(4, updated.getFocusRating());
+        assertEquals("Updated notes", updated.getComment());
+    }
+
+    @Test
+    void testAllSessionTypesEditModalDataAttributes() throws Exception {
+        // CodingSession
+        CodingSession coding = new CodingSession("slm", "github.com/sidietz/slm", "develop", "SLM-42", "Java 27");
+        coding.setStart(toOffset(2026, 10, 19, 9, 0));
+        coding.setEnd(toOffset(2026, 10, 19, 10, 0));
+        coding.setBreakDuration(Duration.ofMinutes(5));
+        coding.setStatus("COMPLETED");
+        codingSessionRepository.saveAndFlush(coding);
+
+        // WorkingSession
+        Employer emp = new Employer();
+        emp.setName("Oberam Systems");
+        emp = employerRepository.saveAndFlush(emp);
+        WorkingSession working = new WorkingSession(emp, "Client Portal", false, new java.math.BigDecimal("120.50"), "Architecture");
+        working.setStart(toOffset(2026, 10, 19, 10, 30));
+        working.setEnd(toOffset(2026, 10, 19, 12, 0));
+        working.setBreakDuration(Duration.ZERO);
+        working.setStatus("COMPLETED");
+        workingSessionRepository.saveAndFlush(working);
+
+        // LearningSession
+        LearningItem item = new LearningItem();
+        item.setTitle("PostgreSQL Internals");
+        item = learningItemRepository.saveAndFlush(item);
+        LearningSession learning = new LearningSession(item, 4);
+        learning.setStart(toOffset(2026, 10, 19, 13, 0));
+        learning.setEnd(toOffset(2026, 10, 19, 14, 0));
+        learning.setBreakDuration(Duration.ZERO);
+        learning.setStatus("COMPLETED");
+        learningSessionRepository.saveAndFlush(learning);
+
+        // GamingSession
+        Game game = createGame("Zelda TOTK");
+        GamingSession gaming = new GamingSession(game, null, "Story Mode");
+        gaming.setStart(toOffset(2026, 10, 19, 20, 0));
+        gaming.setEnd(toOffset(2026, 10, 19, 21, 0));
+        gaming.setBreakDuration(Duration.ZERO);
+        gaming.setStatus("COMPLETED");
+        gamingSessionRepository.saveAndFlush(gaming);
+
+        // ReadingSession
+        Author author = new Author();
+        author.setFirstname("Martin");
+        author.setLastname("Kleppmann");
+        author.setBirthday(java.time.LocalDate.of(1985, 1, 1));
+        author = authorRepository.saveAndFlush(author);
+        Press press = new Press();
+        press.setName("OReilly");
+        press = pressRepository.saveAndFlush(press);
+        Book book = new Book();
+        book.setIsbn("9781449373320");
+        book.setTitle("DDIA");
+        book.setAuthor(author);
+        book.setPress(press);
+        book = bookRepository.saveAndFlush(book);
+        ReadingSession reading = new ReadingSession();
+        reading.setBook(book);
+        reading.setStartPageCount(10);
+        reading.setEndPageCount(45);
+        reading.setStart(toOffset(2026, 10, 19, 21, 15));
+        reading.setEnd(toOffset(2026, 10, 19, 22, 0));
+        reading.setBreakDuration(Duration.ZERO);
+        reading.setStatus("COMPLETED");
+        readingSessionRepository.saveAndFlush(reading);
+
+        // SportSession
+        SportType sportType = sportTypeRepository.saveAndFlush(new SportType(null, "Running"));
+        SportSession sport = new SportSession(sportType);
+        sport.setStart(toOffset(2026, 10, 19, 17, 0));
+        sport.setEnd(toOffset(2026, 10, 19, 18, 0));
+        sport.setBreakDuration(Duration.ZERO);
+        sport.setStatus("COMPLETED");
+        sportSessionRepository.saveAndFlush(sport);
+
+        // SleepSession
+        SleepSession sleep = new SleepSession();
+        sleep.setIsNap(true);
+        sleep.setAwakeCount(2);
+        sleep.setDeepSleepDuration(Duration.ofMinutes(15));
+        sleep.setRemSleepDuration(Duration.ofMinutes(10));
+        sleep.setLightSleepDuration(Duration.ofMinutes(20));
+        sleep.setStart(toOffset(2026, 10, 19, 14, 30));
+        sleep.setEnd(toOffset(2026, 10, 19, 15, 20));
+        sleep.setBreakDuration(Duration.ofMinutes(5));
+        sleep.setStatus("COMPLETED");
+        sleepSessionRepository.saveAndFlush(sleep);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // Verify /sessions?type=ALL renders all subtype data-* attributes cleanly without SpEL errors
+        mockMvc.perform(get("/sessions").param("type", "ALL"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-project=\"slm\"")))
+                .andExpect(content().string(containsString("data-repository=\"github.com/sidietz/slm\"")))
+                .andExpect(content().string(containsString("data-branch=\"develop\"")))
+                .andExpect(content().string(containsString("data-ticket=\"SLM-42\"")))
+                .andExpect(content().string(containsString("data-language=\"Java 27\"")))
+                .andExpect(content().string(containsString("data-employer-id=\"" + emp.getId() + "\"")))
+                .andExpect(content().string(containsString("data-hourly-rate=\"120.50\"")))
+                .andExpect(content().string(containsString("data-task-category=\"Architecture\"")))
+                .andExpect(content().string(containsString("data-billable=\"false\"")))
+                .andExpect(content().string(containsString("data-learning-item-id=\"" + item.getId() + "\"")))
+                .andExpect(content().string(containsString("data-units-completed=\"4\"")))
+                .andExpect(content().string(containsString("data-game-id=\"" + game.getId() + "\"")))
+                .andExpect(content().string(containsString("data-game-mode=\"Story Mode\"")))
+                .andExpect(content().string(containsString("data-book-id=\"" + book.getId() + "\"")))
+                .andExpect(content().string(containsString("data-start-page=\"10\"")))
+                .andExpect(content().string(containsString("data-end-page=\"45\"")))
+                .andExpect(content().string(containsString("data-sport-type-id=\"" + sportType.getId() + "\"")))
+                .andExpect(content().string(containsString("data-is-nap=\"true\"")))
+                .andExpect(content().string(containsString("data-awake-count=\"2\"")))
+                .andExpect(content().string(containsString("data-deep-sleep=\"15\"")))
+                .andExpect(content().string(containsString("data-rem-sleep=\"10\"")))
+                .andExpect(content().string(containsString("data-light-sleep=\"20\"")));
+
+        // Verify /sports also formats data-start and data-end without timezone offset
+        mockMvc.perform(get("/sports"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-start=\"2026-10-19T17:00\"")))
+                .andExpect(content().string(containsString("data-end=\"2026-10-19T18:00\"")));
+    }
 }

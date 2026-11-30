@@ -1331,9 +1331,89 @@ We implement a **Global JPA AttributeConverter paired with defensive utility for
 - **Constraints**:
   - Direct native SQL queries bypassing JPA entity mapping (e.g. raw `Object[]` results) must continue to use explicit constructor conversion (as in `LastDoneHabitEntry`).
 
+## ADR 033: Universal Null-Safety Architecture via JSpecify (@NullMarked, @Nullable) and Uber NullAway Static Enforcement
 
+### Status
+Accepted (v0.0.3-rc16)
 
+### Context
+Prior to this architectural migration, the codebase lacked a unified nullability contract. In standard Java, all object references are nullable by default, which frequently hid potential `NullPointerException` (NPE) bugs, unsafe map retrievals (e.g., auto-unboxing `null` values into primitives or durations), and inconsistent entity lifecycle assumptions (e.g., whether JPA entity IDs or optional foreign keys could be passed as `null` to repository finders or setters).
 
+Furthermore, while some parts of the framework utilized Spring's `@Nullable`, there was no static analysis tooling in the compiler toolchain to enforce null safety at build time.
+
+### Decision
+We introduce a comprehensive, static compile-time null-safety architecture based on **JSpecify** and **Uber NullAway**:
+
+1. **JSpecify as the Standard Annotation Platform (`org.jspecify:jspecify:1.0.0`)**:
+   - Adopted JSpecify (`org.jspecify.annotations.Nullable`, `@org.jspecify.annotations.NullMarked`) as the single authoritative nullability specification across the entire codebase, superseding Spring's or other third-party annotations.
+   - Configured `@NullMarked` at the root package level in [`package-info.java`](src/main/java/de/oberamsystems/slm/package-info.java) (`package de.oberamsystems.slm;`). This establishes **non-null by default** semantics across all classes, methods, return values, parameters, and fields within the application.
+
+2. **Explicit Nullability on Domain Entities & Accessors**:
+   - All auto-generated surrogate keys (`@Nullable Long id`, `@Nullable UUID id`) and optional domain attributes (e.g. `end` timestamp on active sessions, `calculatedConsumption`, `notes`, optional relations) are explicitly marked with `@Nullable`.
+   - All corresponding getters, setters, and constructors across all 40+ domain entities are updated to accept and return `@Nullable` types where appropriate.
+
+3. **Compiler Integration with Uber NullAway (`0.14.3`)**:
+   - Added `com.uber.nullaway:nullaway:0.14.3` annotation processor and ErrorProne `2.51.0` compiler options in [`build.gradle`](build.gradle):
+     ```groovy
+     options.errorprone {
+       check("NullAway", CheckSeverity.WARN)
+       option("NullAway:AnnotatedPackages", "de.oberamsystems")
+       option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
+       option("NullAway:CustomNullableAnnotations", "org.jspecify.annotations.Nullable")
+     }
+     ```
+   - Targeted ErrorProne specifically to production compilation (`compileJava`) while disabling it on test suites (`compileTestJava`) to permit intentional assertion testing of `null` and boundary conditions.
+
+4. **Defensive Logic & Actual Bug Remediation**:
+   - Remediated actual NPE bugs discovered by static analysis:
+     - Map lookup null safety in [`AcademicController.java`](src/main/java/de/oberamsystems/slm/controller/AcademicController.java) (`getOrDefault(type, Duration.ZERO)`) and [`CarExpenseController.java`](src/main/java/de/oberamsystems/slm/controller/CarExpenseController.java) (`getOrDefault(exp.getExpenseType(), BigDecimal.ZERO)`).
+     - Guarded `startLongitude` and `landingLongitude` null checks in [`DroneFlight.java`](src/main/java/de/oberamsystems/slm/model/DroneFlight.java#L184) prior to coordinate unboxing.
+     - Safe String-to-OffsetDateTime parsing and fallback resolution across all Spring AI MCP tools ([`McpDroneTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpDroneTools.java), [`McpMedicalTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpMedicalTools.java), [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java), [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java), [`McpWellnessTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java)).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - **Zero NullAway Warnings**: The entire production codebase compiles cleanly with 0 NullAway warnings.
+  - **Compile-Time NPE Elimination**: Any attempt to dereference a potentially null expression or pass `null` into a non-null contract is immediately flagged by the compiler before runtime.
+  - **Industry Standard**: Conforms to the official JSpecify standard endorsed by Java ecosystem leaders.
+- **Constraints**:
+  - Developers and AI agents must annotate any new optional entity fields or method parameters with `@Nullable`, as `@NullMarked` assumes non-null by default throughout `de.oberamsystems.slm`.
+
+## ADR 034: Modal Train Trip Line Association, Inlined Reactive Station Filtering & Post-Redirect-Get Lifecycle
+
+### Status
+Accepted (v0.0.3-rc17)
+
+### Context
+When logging rail journeys (`TrainTrip2`) via the modal interface on `/train-trips`:
+1. **Form-Binding Disconnect & Validation Failure**:
+   - The modal line dropdown used `name="lineId"`, whereas `TrainTrip2` binds to `private TrainLine line;` without a scalar `lineId` setter.
+   - When submitted, `tt.getLine()` was left `null`. Furthermore, retrieving the line via `lineRepo.getReferenceById(effectiveLineId)` outside a transaction produced an uninitialized proxy that failed validation checks (`"Train line is required."`).
+   - Saving an update for an existing trip (`id > 0`) called `repo.save(tt)` on a detached transient model, risking data loss or issues with generated PostgreSQL `interval` duration columns.
+   - The controller returned the view `"train-trips"` directly on POST rather than redirecting, breaking the Post-Redirect-Get (PRG) pattern.
+2. **Unfiltered Station Selection**:
+   - The origin and destination station dropdowns showed all global stations in the database rather than only stations belonging to the selected train line (`line_station`).
+   - Changing the train line did not dynamically update or filter the available station options.
+
+### Decision
+1. **Inlined Reactive Station Dictionary (`lineStationsMap`)**:
+   - In [`TrainTripController2.java`](src/main/java/de/oberamsystems/slm/controller/TrainTripController2.java), assemble a `Map<String, List<Map<String, Object>>>` where keys are line IDs and values are station dictionaries (`id`, `ds100`, `name`), sorted alphabetically by station name (`name ASC`, following `AGENTS.md` Rule 8.4).
+   - In [`train-trips.html`](src/main/resources/templates/train-trips.html), safely inline this dictionary using Thymeleaf JavaScript inlining (`const lineStationsMap = /*[[${lineStationsMap}]]*/ {};`).
+   - On line selection change or modal opening, `updateStationDropdowns(lineId, originId, destId)` dynamically updates the origin and destination `<select>` elements instantly with zero network round trips and no layout flicker.
+2. **Robust Multi-Parameter Binding & Entity Resolution**:
+   - Updated the form input to `name="line"` and configured `submitTrainTrips` to resolve the line and stations defensively via `lineRepo.findById(effectiveLineId)` and `stationRepo.findById(...)`.
+3. **Managed Entity Update Pattern**:
+   - When updating an existing trip (`id > 0 && repo.existsById(id)`), the controller loads the managed persistent entity, updates its attributes, and saves it. For new trips, `id` is cleared and saved cleanly.
+4. **Post-Redirect-Get (PRG) Pattern**:
+   - On successful save, the controller redirects to `"redirect:/train-trips"`, preventing double-submission warnings and aligning with the rest of the application.
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Instantaneous client-side filtering without network lag or asynchronous spinners.
+  - Strict domain integrity: users can only select origin and destination stations that belong to the chosen train line.
+  - Reliable persistence: train trips are saved with their line, origin, and destination properly associated.
+  - Clean PRG browser lifecycle.
+- **Constraints**:
+  - When associating new stations with a line in `/train-stations`, the line-station relationship in `line_station` must be established so the station appears in the filtered dropdown for that line.
 
 
 
