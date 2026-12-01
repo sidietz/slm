@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.0.3-rc18] - 2026-11-30
 
 ### Changed
+- **`HumanCategory` Taxonomy Refactoring & PostgreSQL ENUM Migration**:
+  - Updated [`HumanCategory.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/HumanCategory.java) and synchronized PostgreSQL `human_category` ENUM across [`enums.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/enums.sql), [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), and [`schema-init.sql`](file:///home/simon/code/eclipse/slm/src/test/resources/schema-init.sql): removed `SPD` and added `PARTNER`, `EX_PARTNER`, `RELATIVE`, `FORMER_FRIEND`, `ACQUAINTANCE`, `NEIGHBOR`, `COLLEAGUE`, `BUSINESS_CONTACT`, `CLUB_MEMBER`, and `HISTORICAL`.
+  - Added transactional legacy migration script [`migration_2026-12-01.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-01.sql) (`BEGIN;` ... `COMMIT;`) that migrates any legacy `SPD` records to `POLITICIAN` and atomically replaces the `human_category` PostgreSQL ENUM type.
 - **Spring Boot 4.2.0 GA Upgrade & Dependency Cleanup**:
   - Upgraded `org.springframework.boot` from `4.2.0-RC1` to `4.2.0` in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle) and removed redundant manual CVE override pins (`tomcat-embed-core:11.0.26`, `commons-lang3:3.21.0`).
 
