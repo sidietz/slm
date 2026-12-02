@@ -15,10 +15,11 @@ public class McpServerConfig {
 			McpWellnessTools wellnessTools,
 			McpMedicalTools medicalTools,
 			McpAcademicTools academicTools,
-			McpVehicleTools vehicleTools) {
+			McpVehicleTools vehicleTools,
+			McpGiftTools giftTools) {
 
 		return MethodToolCallbackProvider.builder()
-				.toolObjects(lifeEventTools, sessionTools, wellnessTools, medicalTools, academicTools, vehicleTools)
+				.toolObjects(lifeEventTools, sessionTools, wellnessTools, medicalTools, academicTools, vehicleTools, giftTools)
 				.build();
 	}
 }

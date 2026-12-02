@@ -248,4 +248,43 @@ public class SocialAndPeopleIT extends AbstractIntegrationTest {
         assertFalse(events.isEmpty(), "Birthday event must be automatically created for lecturer");
         assertEquals(EventType.BIRTHDAY, events.getFirst().getEventType());
     }
+
+    @Test
+    void testNewHumanCategoriesPersistenceAndDropdown() throws Exception {
+        // Verify GET /humans renders all new categories and no longer includes SPD
+        mockMvc.perform(get("/humans"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("PARTNER")))
+                .andExpect(content().string(containsString("EX_PARTNER")))
+                .andExpect(content().string(containsString("RELATIVE")))
+                .andExpect(content().string(containsString("FORMER_FRIEND")))
+                .andExpect(content().string(containsString("COLLEAGUE")))
+                .andExpect(content().string(containsString("BUSINESS_CONTACT")))
+                .andExpect(content().string(containsString("CLUB_MEMBER")))
+                .andExpect(content().string(containsString("HISTORICAL")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(containsString(">SPD<"))));
+
+        // Persist contacts across newly added categories against PostgreSQL ENUM
+        for (HumanCategory cat : List.of(
+                HumanCategory.PARTNER,
+                HumanCategory.EX_PARTNER,
+                HumanCategory.RELATIVE,
+                HumanCategory.FORMER_FRIEND,
+                HumanCategory.COLLEAGUE,
+                HumanCategory.HISTORICAL)) {
+            mockMvc.perform(post("/humans")
+                            .with(csrf())
+                            .param("id", "")
+                            .param("category", cat.name())
+                            .param("firstname", "Test")
+                            .param("lastname", cat.name())
+                            .param("birthday", "1990-05-15"))
+                    .andExpect(status().isOk())
+                    .andExpect(view().name("humans"));
+
+            List<Human> found = humanRepository.findByCategory(cat);
+            assertEquals(1, found.size(), "Expected 1 persisted human for category " + cat);
+            assertEquals(cat, found.getFirst().getCategory());
+        }
+    }
 }

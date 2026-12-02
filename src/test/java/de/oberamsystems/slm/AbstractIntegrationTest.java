@@ -16,26 +16,27 @@ import de.oberamsystems.utils.Utils;
 @ActiveProfiles("test")
 public abstract class AbstractIntegrationTest {
 
-    private static final DockerImageName POSTGIS_IMAGE = DockerImageName
-            .parse("postgis/postgis:18-3.6")
-            .asCompatibleSubstituteFor("postgres");
+        private static final DockerImageName POSTGIS_IMAGE = DockerImageName
+                        .parse("postgis/postgis:19-3.7-alpine")
+                        .asCompatibleSubstituteFor("postgres");
 
-    @ServiceConnection
-    protected static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(POSTGIS_IMAGE)
-            .withDatabaseName("slm_test")
-            .withUsername("test")
-            .withPassword("test")
-            .withCopyFileToContainer(MountableFile.forClasspathResource("schema-init.sql"), "/docker-entrypoint-initdb.d/01-init.sql");
+        @ServiceConnection
+        protected static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(POSTGIS_IMAGE)
+                        .withDatabaseName("slm_test")
+                        .withUsername("test")
+                        .withPassword("test")
+                        .withCopyFileToContainer(MountableFile.forClasspathResource("schema-init.sql"),
+                                        "/docker-entrypoint-initdb.d/01-init.sql");
 
-    static {
-        postgres.start();
-    }
+        static {
+                postgres.start();
+        }
 
-    protected OffsetDateTime toOffset(int year, int month, int day, int hour, int minute) {
-        return Utils.toOffset(year, month, day, hour, minute, TimeZoneConfig.getZoneId());
-    }
+        protected OffsetDateTime toOffset(int year, int month, int day, int hour, int minute) {
+                return Utils.toOffset(year, month, day, hour, minute, TimeZoneConfig.getZoneId());
+        }
 
-    protected OffsetDateTime toOffset(int year, int month, int day, int hour, int minute, int second) {
-        return Utils.toOffset(year, month, day, hour, minute, second, TimeZoneConfig.getZoneId());
-    }
+        protected OffsetDateTime toOffset(int year, int month, int day, int hour, int minute, int second) {
+                return Utils.toOffset(year, month, day, hour, minute, second, TimeZoneConfig.getZoneId());
+        }
 }

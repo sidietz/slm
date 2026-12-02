@@ -21,6 +21,9 @@
                             <a th:href="@{/human-events}" class="btn btn-outline-primary rounded-pill fw-semibold">
                                 <i class="bi bi-calendar2-heart me-1"></i> Life Events &amp; Anniversaries
                             </a>
+                            <a th:href="@{/gifts}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
+                                <i class="bi bi-gift me-1"></i> Gifts
+                            </a>
                             <button type="button" class="btn btn-primary fw-semibold" onclick="openCreateHumanModal()">
                                 <i class="bi bi-plus-circle me-1"></i> Add Contact
                             </button>
@@ -59,9 +62,14 @@
                                         <span class="badge bg-light text-dark border px-2 py-1" th:text="${human.category}"></span>
                                     </td>
                                     <td>
-                                        <a th:href="@{/human-events(humanId=${human.id})}" class="btn btn-sm btn-outline-secondary rounded-pill" title="View Events">
-                                            <i class="bi bi-calendar-event me-1"></i>Events
-                                        </a>
+                                        <div class="d-flex gap-1">
+                                            <a th:href="@{/human-events(humanId=${human.id})}" class="btn btn-sm btn-outline-secondary rounded-pill" title="View Events">
+                                                <i class="bi bi-calendar-event me-1"></i>Events
+                                            </a>
+                                            <a th:href="@{/gifts(humanId=${human.id})}" class="btn btn-sm btn-outline-warning text-dark rounded-pill" title="View Gifts">
+                                                <i class="bi bi-gift me-1"></i>Gifts
+                                            </a>
+                                        </div>
                                     </td>
                                     <td class="text-end pe-3">
                                         <button type="button" 

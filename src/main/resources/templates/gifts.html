@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Gifts & Ideas')}">
+    <title>Gifts &amp; Ideas</title>
+</head>
+<body class="bg-light">
+
+    <header th:replace="~{fragments/layout :: header('Gifts & Ideas', 'Plan Christmas, birthday, and anniversary gifts, track budgets, and remember received presents', 'bi bi-gift', 'theme-humans', '/human-management', 'Human Management')}"></header>
+
+    <main class="container my-5">
+        <!-- Flash Messages -->
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Open / To Buy</div>
+                        <div class="fs-3 fw-bold text-dark" th:text="${openCount}">0</div>
+                        <div class="small text-muted">Ideas, planned &amp; ordered</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Ready / Given</div>
+                        <div class="fs-3 fw-bold text-dark">
+                            <span th:text="${readyCount}">0</span>
+                            <span class="fs-6 fw-normal text-muted" th:text="'/ ' + ${givenCount} + ' given'">/ 0 given</span>
+                        </div>
+                        <div class="small text-muted">Bought &amp; wrapped</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Total Spend</div>
+                        <div class="fs-3 fw-bold text-dark" th:text="${#numbers.formatDecimal(totalSpend, 1, 2) + ' €'}">0.00 €</div>
+                        <div class="small text-muted" th:if="${totalBudget.compareTo(T(java.math.BigDecimal).ZERO) > 0}"
+                             th:text="'Budget: ' + ${#numbers.formatDecimal(totalBudget, 1, 2)} + ' €'">Budget: 0.00 €</div>
+                        <div class="small text-muted" th:unless="${totalBudget.compareTo(T(java.math.BigDecimal).ZERO) > 0}">No budget cap set</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Received</div>
+                        <div class="fs-3 fw-bold text-dark" th:text="${receivedCount}">0</div>
+                        <div class="small text-muted">Logged presents received</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body py-3">
+                <form th:action="@{/gifts}" method="get" class="row g-2 align-items-end">
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Direction</label>
+                        <select name="direction" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="ALL" th:selected="${selectedDirection == 'ALL'}">All Directions</option>
+                            <option th:each="d : ${directions}" th:value="${d.name()}" th:text="${d.displayName}"
+                                    th:selected="${selectedDirection == d.name()}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Occasion</label>
+                        <select name="occasion" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="ALL" th:selected="${selectedOccasion == 'ALL'}">All Occasions</option>
+                            <option th:each="o : ${occasions}" th:value="${o.name()}" th:text="${o.displayName}"
+                                    th:selected="${selectedOccasion == o.name()}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Year</label>
+                        <select name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" th:selected="${selectedYear == null}">All Years</option>
+                            <option th:each="y : ${distinctYears}" th:value="${y}" th:text="${y}"
+                                    th:selected="${selectedYear != null and selectedYear == y}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Status</label>
+                        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="ALL" th:selected="${selectedStatus == 'ALL'}">All Statuses</option>
+                            <option th:each="st : ${statuses}" th:value="${st.name()}" th:text="${st.displayName}"
+                                    th:selected="${selectedStatus == st.name()}"></option>
+                        </select>
+                    </div>
+                    <div class="col-8 col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Contact</label>
+                        <select name="humanId" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" th:selected="${selectedHumanId == null}">All Contacts</option>
+                            <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.fullName}"
+                                    th:selected="${selectedHumanId != null and selectedHumanId == h.id}"></option>
+                        </select>
+                    </div>
+                    <div class="col-4 col-md-1">
+                        <a th:href="@{/gifts}" class="btn btn-sm btn-outline-secondary w-100" title="Reset Filters">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Gifts Table Card -->
+        <div class="card slm-table-card shadow-sm">
+            <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="mb-0 fw-semibold text-dark"><i class="bi bi-gift-fill me-2 text-danger"></i>Gifts &amp; Ideas</h5>
+                    <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-1" th:text="${#lists.size(gifts)} + ' gifts'">0 gifts</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <a th:href="@{/humans}" class="btn btn-outline-secondary btn-sm fw-semibold">
+                        <i class="bi bi-people me-1"></i> Contacts
+                    </a>
+                    <button type="button" class="btn btn-primary fw-semibold" onclick="openCreateGiftModal()">
+                        <i class="bi bi-plus-circle me-1"></i> Add Gift
+                    </button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table slm-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Contact</th>
+                            <th>Gift</th>
+                            <th>Occasion</th>
+                            <th>Status</th>
+                            <th>Price / Budget</th>
+                            <th>Vendor / Date</th>
+                            <th class="text-end pe-3" style="width: 170px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="g : ${gifts}">
+                            <td class="ps-3">
+                                <div class="fw-semibold text-dark" th:text="${g.human != null ? g.human.fullName : '—'}">Contact</div>
+                                <span class="badge" th:classappend="${g.direction.badgeClass}">
+                                    <i th:class="${'bi ' + g.direction.iconClass + ' me-1'}"></i>
+                                    <span th:text="${g.direction.displayName}">Given</span>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">
+                                    <span th:text="${g.title}">Gift Title</span>
+                                    <a th:if="${g.url != null and !g.url.isEmpty()}" th:href="${g.url}" target="_blank" rel="noopener noreferrer"
+                                       class="ms-1 text-primary" title="Open Product Link">
+                                        <i class="bi bi-box-arrow-up-right small"></i>
+                                    </a>
+                                </div>
+                                <div class="small text-muted" th:if="${g.description != null and !g.description.isEmpty()}" th:text="${g.description}">Description</div>
+                                <div class="small text-muted fst-italic" th:if="${g.notes != null and !g.notes.isEmpty()}" th:text="${g.notes}">Notes</div>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${g.occasion.badgeClass}">
+                                    <i th:class="${'bi ' + g.occasion.iconClass + ' me-1'}"></i>
+                                    <span th:text="${g.occasion.displayName}">Christmas</span>
+                                </span>
+                                <span class="badge bg-light text-dark border ms-1" th:if="${g.occasionYear != null}" th:text="${g.occasionYear}">2026</span>
+                                <div class="small text-muted mt-1" th:if="${g.occasionDate != null}" th:text="${#temporals.format(g.occasionDate, 'dd.MM.yyyy')}">24.12.2026</div>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${g.status.badgeClass}">
+                                    <i th:class="${'bi ' + g.status.iconClass + ' me-1'}"></i>
+                                    <span th:text="${g.status.displayName}">Idea</span>
+                                </span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark" th:if="${g.price != null}" th:text="${#numbers.formatDecimal(g.price, 1, 2) + ' €'}">29.99 €</div>
+                                <div class="text-muted small" th:if="${g.price == null}">—</div>
+                                <div class="small text-muted" th:if="${g.budget != null}" th:text="'Budget: ' + ${#numbers.formatDecimal(g.budget, 1, 2)} + ' €'">Budget</div>
+                            </td>
+                            <td class="small text-muted">
+                                <div th:if="${g.vendor != null}" th:text="${g.vendor.name}">Vendor</div>
+                                <div th:if="${g.purchaseDate != null}" th:text="${#temporals.format(g.purchaseDate, 'dd.MM.yyyy')}">01.12.2026</div>
+                                <span th:if="${g.vendor == null and g.purchaseDate == null}">—</span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <div class="d-flex justify-content-end align-items-center gap-1">
+                                    <!-- One-Click Status Advance -->
+                                    <form th:if="${g.direction.name() == 'GIVEN' and g.status.nextStatus() != null}"
+                                          th:action="@{/gifts/{id}/status(id=${g.id})}" method="post" class="d-inline">
+                                        <input type="hidden" name="status" th:value="${g.status.nextStatus().name()}" />
+                                        <button type="submit" class="btn btn-sm btn-outline-success"
+                                                th:title="'Advance to ' + ${g.status.nextStatus().displayName}">
+                                            <i class="bi bi-arrow-right-circle"></i>
+                                        </button>
+                                    </form>
+                                    <!-- Edit Button -->
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            title="Edit Gift"
+                                            th:data-id="${g.id}"
+                                            th:data-title="${g.title}"
+                                            th:data-description="${g.description != null ? g.description : ''}"
+                                            th:data-direction="${g.direction.name()}"
+                                            th:data-human-id="${g.human != null ? g.human.id : ''}"
+                                            th:data-human-event-id="${g.humanEvent != null ? g.humanEvent.id : ''}"
+                                            th:data-occasion="${g.occasion.name()}"
+                                            th:data-occasion-year="${g.occasionYear != null ? g.occasionYear : ''}"
+                                            th:data-occasion-date="${g.occasionDate != null ? #temporals.format(g.occasionDate, 'yyyy-MM-dd') : ''}"
+                                            th:data-status="${g.status.name()}"
+                                            th:data-price="${g.price != null ? g.price : ''}"
+                                            th:data-budget="${g.budget != null ? g.budget : ''}"
+                                            th:data-vendor-id="${g.vendor != null ? g.vendor.id : ''}"
+                                            th:data-purchase-date="${g.purchaseDate != null ? #temporals.format(g.purchaseDate, 'yyyy-MM-dd') : ''}"
+                                            th:data-url="${g.url != null ? g.url : ''}"
+                                            th:data-notes="${g.notes != null ? g.notes : ''}"
+                                            onclick="populateEditGiftModal(this)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <!-- Delete Button -->
+                                    <form th:action="@{/gifts/{id}/delete(id=${g.id})}" method="post"
+                                          onsubmit="return confirm('Delete this gift entry?');" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Gift">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(gifts)}">
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                No gifts found for the current filters. Click "Add Gift" above to log an idea or present.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Dual-Purpose Modal for Adding and Editing Gifts -->
+    <div class="modal fade" id="giftModal" tabindex="-1" aria-labelledby="giftModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="giftModalLabel">
+                        <i class="bi bi-gift me-2 text-danger"></i>Add Gift
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="giftForm" th:action="@{/gifts}" method="post">
+                    <input type="hidden" id="modalGiftId" name="id" value="">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label for="modalGiftTitle" class="form-label fw-semibold">Gift Title <span class="text-danger">*</span></label>
+                                <input type="text" id="modalGiftTitle" name="title" class="form-control" placeholder="e.g. LEGO Botanicals Orchid, Espresso Grinder" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftDirection" class="form-label fw-semibold">Direction</label>
+                                <select id="modalGiftDirection" name="direction" class="form-select">
+                                    <option th:each="d : ${directions}" th:value="${d.name()}" th:text="${d.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalGiftHuman" class="form-label fw-semibold">Contact (Recipient / Giver) <span class="text-danger">*</span></label>
+                                <select id="modalGiftHuman" name="humanId" class="form-select" required>
+                                    <option value="">-- Select Contact --</option>
+                                    <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.fullName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalGiftEvent" class="form-label fw-semibold">Linked Milestone / Event</label>
+                                <select id="modalGiftEvent" name="humanEventId" class="form-select">
+                                    <option value="">-- Optional Event --</option>
+                                    <option th:each="ev : ${events}" th:value="${ev.id}"
+                                            th:text="${ev.title + (ev.human != null ? ' (' + ev.human.fullName + ')' : '')}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftOccasion" class="form-label fw-semibold">Occasion</label>
+                                <select id="modalGiftOccasion" name="occasion" class="form-select">
+                                    <option th:each="o : ${occasions}" th:value="${o.name()}" th:text="${o.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftYear" class="form-label fw-semibold">Year</label>
+                                <input type="number" id="modalGiftYear" name="occasionYear" class="form-control" min="1900" max="2100" th:value="${currentYear}">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftDate" class="form-label fw-semibold">Occasion Date</label>
+                                <input type="date" id="modalGiftDate" name="occasionDate" class="form-control">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftStatus" class="form-label fw-semibold">Status</label>
+                                <select id="modalGiftStatus" name="status" class="form-select">
+                                    <option th:each="st : ${statuses}" th:value="${st.name()}" th:text="${st.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftPrice" class="form-label fw-semibold">Price (€)</label>
+                                <input type="number" step="0.01" min="0" id="modalGiftPrice" name="price" class="form-control" placeholder="0.00">
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalGiftBudget" class="form-label fw-semibold">Budget Cap (€)</label>
+                                <input type="number" step="0.01" min="0" id="modalGiftBudget" name="budget" class="form-control" placeholder="Optional">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalGiftVendor" class="form-label fw-semibold">Vendor / Shop</label>
+                                <select id="modalGiftVendor" name="vendorId" class="form-select">
+                                    <option value="">-- Optional Vendor --</option>
+                                    <option th:each="v : ${vendors}" th:value="${v.id}" th:text="${v.name}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalGiftPurchaseDate" class="form-label fw-semibold">Purchase Date</label>
+                                <input type="date" id="modalGiftPurchaseDate" name="purchaseDate" class="form-control">
+                            </div>
+                            <div class="col-12">
+                                <label for="modalGiftUrl" class="form-label fw-semibold">Product / Shop URL</label>
+                                <input type="url" id="modalGiftUrl" name="url" class="form-control" placeholder="https://...">
+                            </div>
+                            <div class="col-12">
+                                <label for="modalGiftDescription" class="form-label fw-semibold">Description / Details</label>
+                                <input type="text" id="modalGiftDescription" name="description" class="form-control" placeholder="Size, color, edition, wishlist link...">
+                            </div>
+                            <div class="col-12">
+                                <label for="modalGiftNotes" class="form-label fw-semibold">Notes</label>
+                                <textarea id="modalGiftNotes" name="notes" class="form-control" rows="2" placeholder="Wrapping notes, reaction, receipt location..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-3">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="modalGiftSubmitBtn" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-plus-circle me-1"></i> Save Gift
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script th:inline="javascript">
+        /*<![CDATA[*/
+        const defaultGiftYear = /*[[${currentYear}]]*/ 2026;
+        /*]]>*/
+
+        function openCreateGiftModal() {
+            const form = document.getElementById('giftForm');
+            form.reset();
+            document.getElementById('modalGiftId').value = '';
+            document.getElementById('modalGiftDirection').value = 'GIVEN';
+            document.getElementById('modalGiftOccasion').value = 'CHRISTMAS';
+            document.getElementById('modalGiftYear').value = defaultGiftYear;
+            document.getElementById('modalGiftStatus').value = 'IDEA';
+
+            document.getElementById('giftModalLabel').innerHTML = '<i class="bi bi-gift me-2 text-danger"></i>Add Gift';
+            const submitBtn = document.getElementById('modalGiftSubmitBtn');
+            submitBtn.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Gift';
+            submitBtn.className = 'btn btn-primary fw-semibold px-4';
+
+            const modal = new bootstrap.Modal(document.getElementById('giftModal'));
+            modal.show();
+        }
+
+        function populateEditGiftModal(btn) {
+            const ds = btn.dataset;
+            const form = document.getElementById('giftForm');
+            form.reset();
+
+            document.getElementById('modalGiftId').value = ds.id || '';
+            document.getElementById('modalGiftTitle').value = ds.title || '';
+            document.getElementById('modalGiftDescription').value = ds.description || '';
+            document.getElementById('modalGiftDirection').value = ds.direction || 'GIVEN';
+            document.getElementById('modalGiftHuman').value = ds.humanId || '';
+            document.getElementById('modalGiftEvent').value = ds.humanEventId || '';
+            document.getElementById('modalGiftOccasion').value = ds.occasion || 'OTHER';
+            document.getElementById('modalGiftYear').value = ds.occasionYear || '';
+            document.getElementById('modalGiftDate').value = ds.occasionDate || '';
+            document.getElementById('modalGiftStatus').value = ds.status || 'IDEA';
+            document.getElementById('modalGiftPrice').value = ds.price || '';
+            document.getElementById('modalGiftBudget').value = ds.budget || '';
+            document.getElementById('modalGiftVendor').value = ds.vendorId || '';
+            document.getElementById('modalGiftPurchaseDate').value = ds.purchaseDate || '';
+            document.getElementById('modalGiftUrl').value = ds.url || '';
+            document.getElementById('modalGiftNotes').value = ds.notes || '';
+
+            document.getElementById('giftModalLabel').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Edit Gift';
+            const submitBtn = document.getElementById('modalGiftSubmitBtn');
+            submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Update Gift';
+            submitBtn.className = 'btn btn-warning fw-semibold px-4';
+
+            const modal = new bootstrap.Modal(document.getElementById('giftModal'));
+            modal.show();
+        }
+    </script>
+</body>
+</html>

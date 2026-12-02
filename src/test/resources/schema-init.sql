@@ -71,7 +71,27 @@ CREATE TYPE book_type AS ENUM ('FICTION', 'NONFICTION');
 CREATE TYPE source_type AS ENUM ('BOOK', 'COURSE', 'LECTURE', 'TUTORIAL', 'YOUTUBE');
 CREATE TYPE status_type AS ENUM('PLANNED', 'IN_PROGRESS', 'COMPLETED');
 CREATE TYPE academic_activity_type AS ENUM ('LECTURE', 'PREPARATION', 'LEARNING', 'HOMEWORK', 'LAB', 'PROJECT', 'PRESENTATION');
-CREATE TYPE human_category AS ENUM ('FAMILY', 'CLASSMATE', 'FRIEND', 'FRIEND_OF_FRIEND', 'TEACHER', 'LECTURER', 'CELEBRITY', 'POLITICIAN', 'SPD', 'OTHER');
+CREATE TYPE human_category AS ENUM (
+    'PARTNER',
+    'EX_PARTNER',
+    'FAMILY',
+    'RELATIVE',
+    'FRIEND',
+    'FORMER_FRIEND',
+    'FRIEND_OF_FRIEND',
+    'ACQUAINTANCE',
+    'NEIGHBOR',
+    'COLLEAGUE',
+    'BUSINESS_CONTACT',
+    'CLASSMATE',
+    'TEACHER',
+    'LECTURER',
+    'CLUB_MEMBER',
+    'POLITICIAN',
+    'CELEBRITY',
+    'HISTORICAL',
+    'OTHER'
+);
 CREATE TYPE event_type AS ENUM ('BIRTHDAY', 'MEMORIAL', 'WEDDING_ANNIVERSARY', 'RELATIONSHIP_ANNIVERSARY', 'WORK_ANNIVERSARY', 'CUSTOM');
 
 CREATE TYPE fuel_type AS ENUM (
@@ -155,6 +175,38 @@ CREATE TYPE drone_category AS ENUM (
     'C2',
     'C3',
     'C4'
+);
+
+CREATE TYPE gift_direction AS ENUM (
+    'GIVEN',
+    'RECEIVED'
+);
+
+CREATE TYPE gift_occasion AS ENUM (
+    'CHRISTMAS',
+    'BIRTHDAY',
+    'ANNIVERSARY',
+    'WEDDING',
+    'VALENTINES_DAY',
+    'MOTHERS_DAY',
+    'FATHERS_DAY',
+    'EASTER',
+    'GRADUATION',
+    'HOUSEWARMING',
+    'THANK_YOU',
+    'JUST_BECAUSE',
+    'OTHER'
+);
+
+CREATE TYPE gift_status AS ENUM (
+    'IDEA',
+    'PLANNED',
+    'ORDERED',
+    'BOUGHT',
+    'WRAPPED',
+    'GIVEN',
+    'RECEIVED',
+    'CANCELLED'
 );
 
 -- 2. Core Tables
@@ -606,5 +658,30 @@ CREATE INDEX idx_drone_flight_drone ON drone_flight(drone_id);
 CREATE INDEX idx_drone_flight_start ON drone_flight(starttime DESC);
 CREATE INDEX idx_drone_flight_start_geom ON drone_flight USING GIST (start_geom);
 CREATE INDEX idx_drone_flight_landing_geom ON drone_flight USING GIST (landing_geom);
+
+-- Gift Management (Native UUIDv7)
+CREATE TABLE gift (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    title TEXT NOT NULL,
+    description TEXT,
+    direction gift_direction NOT NULL DEFAULT 'GIVEN',
+    human_id BIGINT NOT NULL REFERENCES human(id) ON DELETE CASCADE,
+    human_event_id BIGINT REFERENCES human_event(id) ON DELETE SET NULL,
+    occasion gift_occasion NOT NULL DEFAULT 'OTHER',
+    occasion_year INTEGER,
+    occasion_date DATE,
+    status gift_status NOT NULL DEFAULT 'IDEA',
+    price NUMERIC(10, 2),
+    budget NUMERIC(10, 2),
+    vendor_id BIGINT REFERENCES vendor(id) ON DELETE SET NULL,
+    purchase_date DATE,
+    url TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_gift_human ON gift(human_id);
+CREATE INDEX idx_gift_occasion_year ON gift(occasion, occasion_year DESC);
+CREATE INDEX idx_gift_status ON gift(status);
 
 

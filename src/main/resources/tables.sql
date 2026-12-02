@@ -495,3 +495,28 @@ CREATE INDEX idx_drone_flight_start ON drone_flight(starttime DESC);
 CREATE INDEX idx_drone_flight_start_geom ON drone_flight USING GIST (start_geom);
 CREATE INDEX idx_drone_flight_landing_geom ON drone_flight USING GIST (landing_geom);
 
+-- Gift Management (Native UUIDv7)
+CREATE TABLE gift (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    title TEXT NOT NULL,
+    description TEXT,
+    direction gift_direction NOT NULL DEFAULT 'GIVEN',
+    human_id BIGINT NOT NULL REFERENCES human(id) ON DELETE CASCADE,
+    human_event_id BIGINT REFERENCES human_event(id) ON DELETE SET NULL,
+    occasion gift_occasion NOT NULL DEFAULT 'OTHER',
+    occasion_year INTEGER,
+    occasion_date DATE,
+    status gift_status NOT NULL DEFAULT 'IDEA',
+    price NUMERIC(10, 2),
+    budget NUMERIC(10, 2),
+    vendor_id BIGINT REFERENCES vendor(id) ON DELETE SET NULL,
+    purchase_date DATE,
+    url TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_gift_human ON gift(human_id);
+CREATE INDEX idx_gift_occasion_year ON gift(occasion, occasion_year DESC);
+CREATE INDEX idx_gift_status ON gift(status);
+
