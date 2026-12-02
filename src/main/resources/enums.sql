@@ -123,3 +123,35 @@ CREATE TYPE drone_category AS ENUM (
     'C3',
     'C4'
 );
+
+CREATE TYPE gift_direction AS ENUM (
+    'GIVEN',
+    'RECEIVED'
+);
+
+CREATE TYPE gift_occasion AS ENUM (
+    'CHRISTMAS',
+    'BIRTHDAY',
+    'ANNIVERSARY',
+    'WEDDING',
+    'VALENTINES_DAY',
+    'MOTHERS_DAY',
+    'FATHERS_DAY',
+    'EASTER',
+    'GRADUATION',
+    'HOUSEWARMING',
+    'THANK_YOU',
+    'JUST_BECAUSE',
+    'OTHER'
+);
+
+CREATE TYPE gift_status AS ENUM (
+    'IDEA',
+    'PLANNED',
+    'ORDERED',
+    'BOUGHT',
+    'WRAPPED',
+    'GIVEN',
+    'RECEIVED',
+    'CANCELLED'
+);

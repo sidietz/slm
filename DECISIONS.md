@@ -1415,5 +1415,32 @@ When logging rail journeys (`TrainTrip2`) via the modal interface on `/train-tri
 - **Constraints**:
   - When associating new stations with a line in `/train-stations`, the line-station relationship in `line_station` must be established so the station appears in the filtered dropdown for that line.
 
+## ADR 035: Gift Management Architecture (UUIDv7, Native PostgreSQL Enums, Modal-First Budget Tracking & MCP Tools)
+
+### Status
+Accepted (v0.0.3-rc18)
+
+### Context
+SLM already tracks personal contacts (`Human`), recurring milestones (`HumanEvent`), and retail vendors (`Vendor`), but lacked a dedicated module to plan, budget, and track gifts across recurring occasions such as Christmas, birthdays, and anniversaries—as well as logging gifts received from contacts.
+
+### Decision
+1. **Domain Model & Native PostgreSQL Enums**:
+   - Added [`Gift.java`](src/main/java/de/oberamsystems/slm/model/Gift.java) (`gift` table) as a mutable JavaBean entity (ADR 002) with native PostgreSQL 18 UUIDv7 primary keys (`DEFAULT uuidv7()` / `@UuidGenerator(style = Style.VERSION_7)`) and JSpecify `@Nullable` annotations.
+   - Introduced three PostgreSQL ENUMs (`gift_direction`, `gift_occasion`, `gift_status`) capturing bidirectional tracking (`GIVEN` / `RECEIVED`), 13 standard occasions (`CHRISTMAS`, `BIRTHDAY`, `ANNIVERSARY`, etc.), and an 8-stage lifecycle (`IDEA` → `PLANNED` → `ORDERED` → `BOUGHT` → `WRAPPED` → `GIVEN`, plus `RECEIVED` and `CANCELLED`).
+   - Linked `Gift` to `Human` (required recipient/giver), optional `HumanEvent` (linked birthday/anniversary milestone), and optional `Vendor`.
+2. **Modal-First UI, KPI Strip & One-Click Status Progression**:
+   - Implemented [`GiftController.java`](src/main/java/de/oberamsystems/slm/controller/GiftController.java) and [`gifts.html`](src/main/resources/templates/gifts.html) following ADR 024 (dual-purpose Add/Edit modal with PRG redirects), multi-dimensional filtering (direction, occasion, year, status, contact), real-time Spend vs. Budget KPIs, and one-click status advancement (`POST /gifts/{id}/status`) that auto-fills `purchaseDate` upon reaching `BOUGHT`.
+   - Integrated navigation cards and per-contact deep links (`/gifts?humanId={id}`) into [`human-management.html`](src/main/resources/templates/human-management.html) and [`humans.html`](src/main/resources/templates/humans.html).
+3. **MCP Tooling & Transactional Migration**:
+   - Exposed `getGifts`, `createGift`, and `updateGiftStatus` via [`McpGiftTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpGiftTools.java) registered in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+   - Synchronized all baseline schemas (`enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`) and authored transactional migration [`migration_2026-12-02.sql`](src/main/resources/migration_2026-12-02.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - End-to-end seasonal gift planning (e.g. "Christmas 2026") with budget vs. spend visibility and zero duplicate-entry risk via PRG.
+  - Seamless integration with existing Contacts, Life Events, Vendors, and Spring AI MCP tools.
+- **Constraints**:
+  - Existing production/local databases must apply `migration_2026-12-02.sql` prior to accessing `/gifts`.
+
 
 
