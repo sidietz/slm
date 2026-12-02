@@ -63,7 +63,7 @@ public class AcademicController {
 		model.addAttribute("totalEcts", totalEcts);
 		model.addAttribute("upcomingExams", upcomingExams);
 		model.addAttribute("newCourse", new Course());
-		model.addAttribute("lecturers", humanRepo.findByCategory(HumanCategory.LECTURER));
+		model.addAttribute("lecturers", humanRepo.findByCategoryOrderByLastnameAscFirstnameAsc(HumanCategory.LECTURER));
 
 		return "courses";
 	}
@@ -102,7 +102,7 @@ public class AcademicController {
 		model.addAttribute("course", course);
 		model.addAttribute("sessions", sessions);
 		model.addAttribute("notes", notes);
-		model.addAttribute("lecturers", humanRepo.findByCategory(HumanCategory.LECTURER));
+		model.addAttribute("lecturers", humanRepo.findByCategoryOrderByLastnameAscFirstnameAsc(HumanCategory.LECTURER));
 		model.addAttribute("totalDuration", DurationFormatter.format(totalNetDuration));
 		model.addAttribute("totalNetDuration", totalNetDuration);
 		model.addAttribute("activityDurations", activityDurations);

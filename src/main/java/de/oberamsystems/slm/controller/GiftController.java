@@ -98,8 +98,7 @@ public class GiftController {
 				.filter(b -> b != null)
 				.reduce(BigDecimal.ZERO, BigDecimal::add);
 
-		List<Human> humans = new ArrayList<>(humanRepo.findAll());
-		humans.sort(Comparator.comparing(Human::getFullName, String.CASE_INSENSITIVE_ORDER));
+		List<Human> humans = humanRepo.findAllOrderByLastnameAscFirstnameAsc();
 
 		List<HumanEvent> events = humanEventRepo.findAllByOrderByDaysUntilNextAsc();
 

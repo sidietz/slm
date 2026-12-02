@@ -287,4 +287,33 @@ public class SocialAndPeopleIT extends AbstractIntegrationTest {
             assertEquals(cat, found.getFirst().getCategory());
         }
     }
+
+    @Test
+    void testHumansSortedByLastnameAscThenFirstnameAsc() throws Exception {
+        humanRepository.saveAndFlush(new Human(null, "Zoe", "Zimmer", java.sql.Date.valueOf("1990-01-01"), HumanCategory.FRIEND));
+        humanRepository.saveAndFlush(new Human(null, "Clara", "Bauer", java.sql.Date.valueOf("1985-06-15"), HumanCategory.FAMILY));
+        humanRepository.saveAndFlush(new Human(null, "Anna", "Bauer", java.sql.Date.valueOf("1992-11-20"), HumanCategory.FAMILY));
+        humanRepository.saveAndFlush(new Human(null, "Max", "albrecht", java.sql.Date.valueOf("1988-03-10"), HumanCategory.COLLEAGUE));
+
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Human> sorted = humanRepository.findAllOrderByLastnameAscFirstnameAsc();
+        assertEquals(4, sorted.size());
+        assertEquals("Max albrecht", sorted.get(0).getFullName());
+        assertEquals("Anna Bauer", sorted.get(1).getFullName());
+        assertEquals("Clara Bauer", sorted.get(2).getFullName());
+        assertEquals("Zoe Zimmer", sorted.get(3).getFullName());
+
+        // Verify /humans renders them in lastname ASC, firstname ASC order
+        String html = mockMvc.perform(get("/humans"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int idxAlbrecht = html.indexOf("Max albrecht");
+        int idxAnna = html.indexOf("Anna Bauer");
+        int idxClara = html.indexOf("Clara Bauer");
+        int idxZimmer = html.indexOf("Zoe Zimmer");
+        assertTrue(idxAlbrecht > 0 && idxAlbrecht < idxAnna && idxAnna < idxClara && idxClara < idxZimmer,
+                "Contacts directory must be sorted by lastname ASC, then firstname ASC");
+    }
 }
