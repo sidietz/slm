@@ -1418,7 +1418,7 @@ When logging rail journeys (`TrainTrip2`) via the modal interface on `/train-tri
 ## ADR 035: Gift Management Architecture (UUIDv7, Native PostgreSQL Enums, Modal-First Budget Tracking & MCP Tools)
 
 ### Status
-Accepted (v0.0.3-rc18)
+Accepted (v0.0.3-rc19)
 
 ### Context
 SLM already tracks personal contacts (`Human`), recurring milestones (`HumanEvent`), and retail vendors (`Vendor`), but lacked a dedicated module to plan, budget, and track gifts across recurring occasions such as Christmas, birthdays, and anniversaries—as well as logging gifts received from contacts.

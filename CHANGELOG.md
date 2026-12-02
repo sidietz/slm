@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.3-rc18] - 2026-11-30
+## [0.0.3-rc19] - 2026-12-02
 
 ### Added
 - **Gift Management Module (`/gifts`)** ([ADR 035](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-035-gift-management-architecture-uuidv7-native-postgresql-enums-modal-first-budget-tracking--mcp-tools)):
@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`HumanCategory` Taxonomy Refactoring & PostgreSQL ENUM Migration**:
   - Updated [`HumanCategory.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/HumanCategory.java) and synchronized PostgreSQL `human_category` ENUM across [`enums.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/enums.sql), [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), and [`schema-init.sql`](file:///home/simon/code/eclipse/slm/src/test/resources/schema-init.sql): removed `SPD` and added `PARTNER`, `EX_PARTNER`, `RELATIVE`, `FORMER_FRIEND`, `ACQUAINTANCE`, `NEIGHBOR`, `COLLEAGUE`, `BUSINESS_CONTACT`, `CLUB_MEMBER`, and `HISTORICAL`.
   - Added transactional legacy migration script [`migration_2026-12-01.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-01.sql) (`BEGIN;` ... `COMMIT;`) that migrates any legacy `SPD` records to `POLITICIAN` and atomically replaces the `human_category` PostgreSQL ENUM type.
+
+## [0.0.3-rc18] - 2026-11-30
+
+### Changed
 - **Spring Boot 4.2.0 GA Upgrade & Dependency Cleanup**:
   - Upgraded `org.springframework.boot` from `4.2.0-RC1` to `4.2.0` in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle) and removed redundant manual CVE override pins (`tomcat-embed-core:11.0.26`, `commons-lang3:3.21.0`).
 
@@ -668,7 +672,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc19...HEAD
+[0.0.3-rc19]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...v0.0.3-rc19
 [0.0.3-rc18]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...v0.0.3-rc18
 [0.0.3-rc17]: https://github.com/sidietz/slm/compare/v0.0.3-rc16...v0.0.3-rc17
 [0.0.3-rc16]: https://github.com/sidietz/slm/compare/v0.0.3-rc15...v0.0.3-rc16
