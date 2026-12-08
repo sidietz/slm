@@ -5,21 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.3-rc19] - 2026-12-02
+## [0.0.3-rc20] - 2026-12-08
 
 ### Added
 - **Sessions Hub Duration Tabs & Scoped KPI Summaries (`/sessions`)**:
   - Added [`SessionTimeRange.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/util/SessionTimeRange.java) supporting **Week to Date (`WTD`)**, **Last Week (`LAST_WEEK`)**, **Month to Date (`MTD`)**, **Last Month (`LAST_MONTH`)**, **Year (`YEAR`)**, and **Total (`TOTAL`)** with ISO-8601 Monday-start calendar boundaries in `TimeZoneConfig.getZoneId()`.
   - Added duration tabs and active date-window label above the KPI summary row in [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html) and updated [`SessionController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/SessionController.java) so all calculated sums (Net Focused Time, Total Breaks, Avg Focus Rating, Sessions Logged, Total Life Tracked, and Four Pillars balances) and the session list reflect only the selected duration while preserving active `type` and `range` filters across navigation.
+  - Added unit tests in [`SessionTimeRangeTest.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/util/SessionTimeRangeTest.java) and integration tests in [`SessionHubIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/SessionHubIT.java).
+
+### Changed
+- **Deterministic Contact Sorting (`lastname ASC, firstname ASC`)**:
+  - Added `findAllOrderByLastnameAscFirstnameAsc()` and `findByCategoryOrderByLastnameAscFirstnameAsc(...)` (case-insensitive) to [`HumanRepository.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/HumanRepository.java).
+  - Updated [`HumanController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/HumanController.java) (`/humans`), [`HumanEventController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/HumanEventController.java) (`/human-events`), [`GiftController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/GiftController.java) (`/gifts`), and [`AcademicController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/AcademicController.java) (`/courses`) so contacts and dropdowns are consistently sorted alphabetically ascending by last name, then first name (while preserving next-birthday lookup on `/`).
+- **Docker Compose Database & Hibernate Configuration**:
+  - Upgraded the `db` service image in [`docker-compose.yml`](file:///home/simon/code/eclipse/slm/docker-compose.yml) to `postgis/postgis:19-3.7-alpine` and switched `SPRING_JPA_HIBERNATE_DDL_AUTO` from `update` to `none` so [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql) remains the sole schema authority without Hibernate `HHH000247` enum warnings.
+
+### Fixed
+- **Docker Compose App Startup & `init.sql` Syntax Error**:
+  - Restored the missing `END` and `$func$;` closing delimiter on `this_years_birthday(_dut date)` in [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), resolving PostgreSQL initialization failure on fresh container startup.
+  - Updated [`docker-compose.yml`](file:///home/simon/code/eclipse/slm/docker-compose.yml) (`image: slm:latest`) and [`Dockerfile`](file:///home/simon/code/eclipse/slm/Dockerfile) (`ARG JAR_FILE=build/libs/slm-0.0.3-rc20.jar`) so `docker compose up` builds and runs the Spring Boot application JAR instead of launching a stock base image.
+
+## [0.0.3-rc19] - 2026-12-02
+
+### Added
 - **Gift Management Module (`/gifts`)** ([ADR 035](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-035-gift-management-architecture-uuidv7-native-postgresql-enums-modal-first-budget-tracking--mcp-tools)):
   - **Domain Model & PostgreSQL 18 Schema**: Added [`Gift.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/Gift.java) (UUIDv7), [`GiftDirection.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/GiftDirection.java), [`GiftOccasion.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/GiftOccasion.java), [`GiftStatus.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/GiftStatus.java), and [`GiftRepository.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/GiftRepository.java), synchronized across `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and transactional migration [`migration_2026-12-02.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-02.sql).
   - **Modal-First UI, Filtering & Budget KPIs**: Built [`GiftController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/GiftController.java) and [`gifts.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/gifts.html) supporting directional tracking (`GIVEN`/`RECEIVED`), multi-filter queries (direction, occasion, year, status, contact), spend vs. budget KPIs, and one-click status progression (`IDEA` → `GIVEN`).
   - **Human Management Integration & MCP Tools**: Added navigation links in [`human-management.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/human-management.html) and [`humans.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/humans.html), registered [`McpGiftTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpGiftTools.java) in [`McpServerConfig.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java), and added end-to-end integration tests in [`GiftIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/GiftIT.java).
 
 ### Changed
-- **Deterministic Contact Sorting (`lastname ASC, firstname ASC`)**:
-  - Added `findAllOrderByLastnameAscFirstnameAsc()` and `findByCategoryOrderByLastnameAscFirstnameAsc(...)` (case-insensitive) to [`HumanRepository.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/HumanRepository.java).
-  - Updated [`HumanController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/HumanController.java) (`/humans`), [`HumanEventController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/HumanEventController.java) (`/human-events`), [`GiftController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/GiftController.java) (`/gifts`), and [`AcademicController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/AcademicController.java) (`/courses`) so contacts and dropdowns are consistently sorted alphabetically ascending by last name, then first name (while preserving next-birthday lookup on `/`).
 - **`HumanCategory` Taxonomy Refactoring & PostgreSQL ENUM Migration**:
   - Updated [`HumanCategory.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/HumanCategory.java) and synchronized PostgreSQL `human_category` ENUM across [`enums.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/enums.sql), [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), and [`schema-init.sql`](file:///home/simon/code/eclipse/slm/src/test/resources/schema-init.sql): removed `SPD` and added `PARTNER`, `EX_PARTNER`, `RELATIVE`, `FORMER_FRIEND`, `ACQUAINTANCE`, `NEIGHBOR`, `COLLEAGUE`, `BUSINESS_CONTACT`, `CLUB_MEMBER`, and `HISTORICAL`.
   - Added transactional legacy migration script [`migration_2026-12-01.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-01.sql) (`BEGIN;` ... `COMMIT;`) that migrates any legacy `SPD` records to `POLITICIAN` and atomically replaces the `human_category` PostgreSQL ENUM type.
@@ -678,7 +692,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc19...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc20...HEAD
+[0.0.3-rc20]: https://github.com/sidietz/slm/compare/v0.0.3-rc19...v0.0.3-rc20
 [0.0.3-rc19]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...v0.0.3-rc19
 [0.0.3-rc18]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...v0.0.3-rc18
 [0.0.3-rc17]: https://github.com/sidietz/slm/compare/v0.0.3-rc16...v0.0.3-rc17
