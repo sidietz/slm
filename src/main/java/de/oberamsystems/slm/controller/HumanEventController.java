@@ -43,7 +43,7 @@ public class HumanEventController {
 			events = eventRepo.findAllByOrderByDaysUntilNextAsc();
 		}
 
-		List<Human> humans = humanRepo.findAll();
+		List<Human> humans = humanRepo.findAllOrderByLastnameAscFirstnameAsc();
 		List<HumanEvent> allEvents = eventRepo.findAllByOrderByDaysUntilNextAsc();
 
 		long birthdaysCount = allEvents.stream().filter(e -> e.getEventType() == EventType.BIRTHDAY).count();

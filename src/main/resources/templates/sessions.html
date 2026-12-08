@@ -191,6 +191,25 @@
                         </div>
                 </section>
 
+                <!-- Duration Range Tabs (Above KPI Summary) -->
+                <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <ul class="nav nav-pills bg-white p-1 rounded-pill shadow-sm" role="tablist" aria-label="Duration Filter">
+                                <li class="nav-item" th:each="r : ${timeRanges}">
+                                        <a class="nav-link py-1 px-3 small fw-semibold"
+                                                th:classappend="${activeRange == r.name()} ? 'active' : ''"
+                                                th:href="@{/sessions(type=${activeType}, range=${r.name()})}">
+                                                <i th:class="${'bi ' + r.iconClass + ' me-1'}"></i>
+                                                <span th:text="${r.displayName}">Total</span>
+                                        </a>
+                                </li>
+                        </ul>
+                        <span class="badge bg-white text-secondary border shadow-sm px-3 py-2 rounded-pill"
+                                th:if="${rangeWindowLabel != null}">
+                                <i class="bi bi-calendar3 me-1 text-primary"></i>
+                                <span th:text="${rangeWindowLabel}">All Time</span>
+                        </span>
+                </section>
+
                 <!-- KPI Metrics Row -->
                 <section class="row g-3 mb-4">
                         <div class="col-sm-6 col-lg-3">
@@ -270,7 +289,7 @@
                 <!-- Four Pillars Category Balance -->
                 <section class="row g-3 mb-4">
                         <div class="col-sm-6 col-lg-3">
-                                <a th:href="@{/sessions?type=PRODUCTIVITY}" class="text-decoration-none">
+                                <a th:href="@{/sessions(type='PRODUCTIVITY', range=${activeRange})}" class="text-decoration-none">
                                         <div class="card metric-card p-3 bg-white border-start border-4 border-primary">
                                                 <div class="d-flex justify-content-between align-items-center">
                                                         <div>
@@ -290,7 +309,7 @@
                                 </a>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                                <a th:href="@{/sessions?type=SPORT}" class="text-decoration-none">
+                                <a th:href="@{/sessions(type='SPORT', range=${activeRange})}" class="text-decoration-none">
                                         <div class="card metric-card p-3 bg-white border-start border-4 border-danger">
                                                 <div class="d-flex justify-content-between align-items-center">
                                                         <div>
@@ -310,7 +329,7 @@
                                 </a>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                                <a th:href="@{/sessions?type=WELLNESS}" class="text-decoration-none">
+                                <a th:href="@{/sessions(type='WELLNESS', range=${activeRange})}" class="text-decoration-none">
                                         <div class="card metric-card p-3 bg-white border-start border-4"
                                                 style="border-left-color: #0d9488 !important;">
                                                 <div class="d-flex justify-content-between align-items-center">
@@ -332,7 +351,7 @@
                                 </a>
                         </div>
                         <div class="col-sm-6 col-lg-3">
-                                <a th:href="@{/sessions?type=LEISURE}" class="text-decoration-none">
+                                <a th:href="@{/sessions(type='LEISURE', range=${activeRange})}" class="text-decoration-none">
                                         <div class="card metric-card p-3 bg-white border-start border-4 border-warning">
                                                 <div class="d-flex justify-content-between align-items-center">
                                                         <div>
@@ -358,62 +377,62 @@
                         <ul class="nav nav-pills bg-white p-2 rounded-pill shadow-sm">
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'ALL'} ? 'active' : ''"
-                                                href="/sessions?type=ALL">
+                                                th:href="@{/sessions(type='ALL', range=${activeRange})}">
                                                 All Sessions
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'CODING'} ? 'active' : ''"
-                                                href="/sessions?type=CODING">
+                                                th:href="@{/sessions(type='CODING', range=${activeRange})}">
                                                 <i class="bi bi-code-slash me-1"></i> Coding
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'WORKING'} ? 'active' : ''"
-                                                href="/sessions?type=WORKING">
+                                                th:href="@{/sessions(type='WORKING', range=${activeRange})}">
                                                 <i class="bi bi-briefcase-fill me-1"></i> Working
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'LEARNING'} ? 'active' : ''"
-                                                href="/sessions?type=LEARNING">
+                                                th:href="@{/sessions(type='LEARNING', range=${activeRange})}">
                                                 <i class="bi bi-book-half me-1"></i> Learning
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'GAMING'} ? 'active' : ''"
-                                                href="/sessions?type=GAMING">
+                                                th:href="@{/sessions(type='GAMING', range=${activeRange})}">
                                                 <i class="bi bi-controller me-1"></i> Gaming
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'READING'} ? 'active' : ''"
-                                                href="/sessions?type=READING">
+                                                th:href="@{/sessions(type='READING', range=${activeRange})}">
                                                 <i class="bi bi-journal-bookmark me-1"></i> Reading
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link"
                                                 th:classappend="${activeType == 'MEDITATION'} ? 'active' : ''"
-                                                href="/sessions?type=MEDITATION">
+                                                th:href="@{/sessions(type='MEDITATION', range=${activeRange})}">
                                                 <i class="bi bi-flower1 me-1"></i> Meditation
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'SPORT'} ? 'active' : ''"
-                                                href="/sessions?type=SPORT">
+                                                th:href="@{/sessions(type='SPORT', range=${activeRange})}">
                                                 <i class="bi bi-activity me-1"></i> Sport
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'SLEEP'} ? 'active' : ''"
-                                                href="/sessions?type=SLEEP">
+                                                th:href="@{/sessions(type='SLEEP', range=${activeRange})}">
                                                 <i class="bi bi-moon-stars me-1"></i> Sleep
                                         </a>
                                 </li>
                                 <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'LECTURE'} ? 'active' : ''"
-                                                href="/sessions?type=LECTURE">
+                                                th:href="@{/sessions(type='LECTURE', range=${activeRange})}">
                                                 <i class="bi bi-mortarboard-fill me-1"></i> Lecture
                                         </a>
                                 </li>

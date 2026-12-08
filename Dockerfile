@@ -4,7 +4,7 @@ FROM eclipse-temurin:27-jre
 WORKDIR /app
 
 # Accept jar file as build argument, defaulting to the current release
-ARG JAR_FILE=build/libs/slm-0.0.2f.jar
+ARG JAR_FILE=build/libs/slm-0.0.3-rc20.jar
 
 # Copy the built Spring Boot application JAR into the Docker image
 COPY ${JAR_FILE} application.jar

@@ -79,35 +79,48 @@ public class SessionController {
 	@Autowired
 	private CourseRepository courseRepo;
 
+	public String viewSessions(String type, Model model) {
+		return viewSessions(type, "TOTAL", model);
+	}
+
 	@GetMapping("/sessions")
-	public String viewSessions(@RequestParam(required = false, defaultValue = "ALL") String type, Model model) {
+	public String viewSessions(
+			@RequestParam(required = false, defaultValue = "ALL") String type,
+			@RequestParam(required = false, defaultValue = "TOTAL") String range,
+			Model model) {
 		List<Session> allSessions = sessionRepo.findAll();
 		// Sort chronologically descending
 		allSessions.sort(Comparator.comparing(Session::getStart, Comparator.nullsLast(Comparator.reverseOrder())));
 
+		de.oberamsystems.slm.util.SessionTimeRange activeTimeRange = de.oberamsystems.slm.util.SessionTimeRange.fromParam(range);
+		java.time.ZonedDateTime nowZoned = java.time.ZonedDateTime.now(TimeZoneConfig.getZoneId());
+		List<Session> rangeSessions = allSessions.stream()
+				.filter(s -> activeTimeRange.matches(s.getStart(), nowZoned))
+				.collect(Collectors.toList());
+
 		List<Session> filteredSessions;
 		if ("ALL".equalsIgnoreCase(type)) {
-			filteredSessions = allSessions;
+			filteredSessions = rangeSessions;
 		} else if ("PRODUCTIVITY".equalsIgnoreCase(type)) {
-			filteredSessions = allSessions.stream()
+			filteredSessions = rangeSessions.stream()
 					.filter(s -> s instanceof CodingSession || s instanceof WorkingSession
 							|| s instanceof LearningSession || s instanceof ReadingSession
 							|| s instanceof LectureSession)
 					.collect(Collectors.toList());
 		} else if ("SPORT".equalsIgnoreCase(type)) {
-			filteredSessions = allSessions.stream()
+			filteredSessions = rangeSessions.stream()
 					.filter(s -> s instanceof SportSession)
 					.collect(Collectors.toList());
 		} else if ("WELLNESS".equalsIgnoreCase(type)) {
-			filteredSessions = allSessions.stream()
+			filteredSessions = rangeSessions.stream()
 					.filter(s -> s instanceof MeditationSession || s instanceof SleepSession)
 					.collect(Collectors.toList());
 		} else if ("LEISURE".equalsIgnoreCase(type)) {
-			filteredSessions = allSessions.stream()
+			filteredSessions = rangeSessions.stream()
 					.filter(s -> s instanceof GamingSession)
 					.collect(Collectors.toList());
 		} else {
-			filteredSessions = allSessions.stream()
+			filteredSessions = rangeSessions.stream()
 					.filter(s -> {
 						String simpleName = s.getClass().getSimpleName().replace("Session", "").toUpperCase();
 						return simpleName.equalsIgnoreCase(type);
@@ -138,7 +151,7 @@ public class SessionController {
 			kpiRatingTitle = "Avg Focus Rating";
 		}
 
-		// Calculate statistics
+		// Calculate statistics strictly within the active time range
 		Duration totalNetDuration = Duration.ZERO;
 		Duration totalBreakDuration = Duration.ZERO;
 		double focusRatingSum = 0;
@@ -147,7 +160,7 @@ public class SessionController {
 		// When type=ALL, cognitive "Net Focused Time", breaks, and "Avg Focus Rating" are strictly computed
 		// across Productivity sessions (Coding, Working, Learning, Reading, Lecture), excluding Sleep and Wellness.
 		List<Session> statsSource = "ALL".equalsIgnoreCase(type)
-				? allSessions.stream()
+				? rangeSessions.stream()
 						.filter(s -> s instanceof CodingSession || s instanceof WorkingSession
 								|| s instanceof LearningSession || s instanceof ReadingSession
 								|| s instanceof LectureSession)
@@ -171,14 +184,14 @@ public class SessionController {
 
 		double avgFocusRating = ratedCount > 0 ? (focusRatingSum / ratedCount) : 0.0;
 
-		// Calculate four pillars category balances across all sessions
+		// Calculate four pillars category balances strictly within the active time range
 		Duration productivityDuration = Duration.ZERO;
 		Duration sportDuration = Duration.ZERO;
 		Duration wellnessDuration = Duration.ZERO;
 		Duration leisureDuration = Duration.ZERO;
 		Duration totalLifeDuration = Duration.ZERO;
 
-		for (Session s : allSessions) {
+		for (Session s : rangeSessions) {
 			Duration d = s.getNetDuration() != null ? s.getNetDuration()
 					: (s.getDuration() != null ? s.getDuration() : Duration.ZERO);
 			totalLifeDuration = totalLifeDuration.plus(d);
@@ -197,6 +210,9 @@ public class SessionController {
 
 		model.addAttribute("sessions", filteredSessions);
 		model.addAttribute("activeType", type.toUpperCase());
+		model.addAttribute("activeRange", activeTimeRange.name());
+		model.addAttribute("timeRanges", de.oberamsystems.slm.util.SessionTimeRange.values());
+		model.addAttribute("rangeWindowLabel", activeTimeRange.formatWindow(nowZoned));
 		model.addAttribute("kpiDurationTitle", kpiDurationTitle);
 		model.addAttribute("kpiRatingTitle", kpiRatingTitle);
 		model.addAttribute("totalSessionsCount", filteredSessions.size());

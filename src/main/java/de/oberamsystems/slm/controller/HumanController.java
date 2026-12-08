@@ -34,7 +34,7 @@ public class HumanController {
 	
 	@GetMapping({"/humans"})
 	public String addHumans(@RequestParam(required = false) Long id, Model model) {
-		List<Human> humans = repo.findAllByOrderByDaysUntilBirthdayAsc();
+		List<Human> humans = repo.findAllOrderByLastnameAscFirstnameAsc();
 		model.addAttribute("humans", humans);
 		model.addAttribute("categories", HumanCategory.values());
 		model.addAttribute("human", new Human());
@@ -49,7 +49,7 @@ public class HumanController {
 		Human saved = repo.save(human);
 		syncHumanEvents(saved);
 
-		List<Human> humans = repo.findAllByOrderByDaysUntilBirthdayAsc();
+		List<Human> humans = repo.findAllOrderByLastnameAscFirstnameAsc();
 		model.addAttribute("humans", humans);
 		model.addAttribute("categories", HumanCategory.values());
 		model.addAttribute("human", new Human());

@@ -1,6 +1,6 @@
 services:
   app:
-    image: 'docker-spring-boot-postgres:latest'
+    image: slm:latest
     build:
       context: .
     container_name: app
@@ -14,12 +14,12 @@ services:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/slm
       - SPRING_DATASOURCE_USERNAME=simon
       - SPRING_DATASOURCE_PASSWORD=N0m1596.
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=none
     ports:
       - "6868:8080"
 
   db:
-    image: postgis/postgis:18-3.6
+    image: postgis/postgis:19-3.7-alpine
     container_name: db
     environment:
       - TZ=Europe/Berlin
