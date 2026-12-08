@@ -777,4 +777,82 @@ public class SessionHubIT extends AbstractIntegrationTest {
                 .andExpect(content().string(containsString("data-start=\"2026-10-19T17:00\"")))
                 .andExpect(content().string(containsString("data-end=\"2026-10-19T18:00\"")));
     }
+
+    @Test
+    void testDurationRangeTabsScopeAllKpisAndFourPillars() throws Exception {
+        java.time.ZoneId zone = de.oberamsystems.slm.config.TimeZoneConfig.getZoneId();
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        java.time.LocalDate mondayThisWeek = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        java.time.LocalDate lastWeekWed = mondayThisWeek.minusDays(5); // Wednesday of last week
+        java.time.LocalDate prevYearDate = today.minusYears(1).withMonth(6).withDayOfMonth(15);
+
+        // 1. This week (WTD): 1h 30m gross, 15m break -> 1h 15m net Coding + 30m Sport
+        CodingSession wtdCoding = new CodingSession("WTD-Proj", null, null, null, "Java");
+        wtdCoding.setStart(mondayThisWeek.atTime(9, 0).atZone(zone).toOffsetDateTime());
+        wtdCoding.setEnd(mondayThisWeek.atTime(10, 30).atZone(zone).toOffsetDateTime());
+        wtdCoding.setBreakDuration(Duration.ofMinutes(15));
+        wtdCoding.setFocusRating(5);
+        wtdCoding.setStatus("COMPLETED");
+        codingSessionRepository.saveAndFlush(wtdCoding);
+
+        SportType runType = sportTypeRepository.saveAndFlush(new SportType(null, "Trail Run"));
+        SportSession wtdSport = new SportSession(runType);
+        wtdSport.setStart(mondayThisWeek.atTime(18, 0).atZone(zone).toOffsetDateTime());
+        wtdSport.setEnd(mondayThisWeek.atTime(18, 30).atZone(zone).toOffsetDateTime());
+        wtdSport.setBreakDuration(Duration.ZERO);
+        wtdSport.setStatus("COMPLETED");
+        sportSessionRepository.saveAndFlush(wtdSport);
+
+        // 2. Last week (LAST_WEEK): 2h 0m gross, 10m break -> 1h 50m net Coding
+        CodingSession lastWeekCoding = new CodingSession("LastWeek-Proj", null, null, null, "Java");
+        lastWeekCoding.setStart(lastWeekWed.atTime(10, 0).atZone(zone).toOffsetDateTime());
+        lastWeekCoding.setEnd(lastWeekWed.atTime(12, 0).atZone(zone).toOffsetDateTime());
+        lastWeekCoding.setBreakDuration(Duration.ofMinutes(10));
+        lastWeekCoding.setFocusRating(3);
+        lastWeekCoding.setStatus("COMPLETED");
+        codingSessionRepository.saveAndFlush(lastWeekCoding);
+
+        // 3. Previous year (only in TOTAL): 3h 0m gross, 0m break -> 3h 0m net Coding
+        CodingSession oldCoding = new CodingSession("OldYear-Proj", null, null, null, "Java");
+        oldCoding.setStart(prevYearDate.atTime(14, 0).atZone(zone).toOffsetDateTime());
+        oldCoding.setEnd(prevYearDate.atTime(17, 0).atZone(zone).toOffsetDateTime());
+        oldCoding.setBreakDuration(Duration.ZERO);
+        oldCoding.setFocusRating(4);
+        oldCoding.setStatus("COMPLETED");
+        codingSessionRepository.saveAndFlush(oldCoding);
+
+        entityManager.flush();
+        entityManager.clear();
+
+        // WTD: only wtdCoding (1h 15m net, 15m break) + wtdSport (30m)
+        mockMvc.perform(get("/sessions").param("type", "ALL").param("range", "WTD"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("activeRange", "WTD"))
+                .andExpect(model().attribute("totalSessionsCount", 2))
+                .andExpect(model().attribute("totalNetDuration", "1h 15m"))
+                .andExpect(model().attribute("totalBreakDuration", "15m"))
+                .andExpect(model().attribute("productivityDuration", "1h 15m"))
+                .andExpect(model().attribute("sportDuration", "30m"))
+                .andExpect(content().string(containsString("Week to Date")))
+                .andExpect(content().string(containsString("Last Week")));
+
+        // LAST_WEEK: only lastWeekCoding (1h 50m net, 10m break), 0m sport
+        mockMvc.perform(get("/sessions").param("type", "ALL").param("range", "LAST_WEEK"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("activeRange", "LAST_WEEK"))
+                .andExpect(model().attribute("totalSessionsCount", 1))
+                .andExpect(model().attribute("totalNetDuration", "1h 50m"))
+                .andExpect(model().attribute("totalBreakDuration", "10m"))
+                .andExpect(model().attribute("productivityDuration", "1h 50m"))
+                .andExpect(model().attribute("sportDuration", "0m"));
+
+        // TOTAL: all 4 sessions -> 1h15m + 1h50m + 3h0m = 6h 5m productivity net, 25m breaks, 30m sport
+        mockMvc.perform(get("/sessions").param("type", "ALL").param("range", "TOTAL"))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("activeRange", "TOTAL"))
+                .andExpect(model().attribute("totalSessionsCount", 4))
+                .andExpect(model().attribute("totalNetDuration", "6h 05m"))
+                .andExpect(model().attribute("totalBreakDuration", "25m"))
+                .andExpect(model().attribute("sportDuration", "30m"));
+    }
 }
