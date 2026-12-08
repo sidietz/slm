@@ -73,4 +73,6 @@ jobs:
     - name: Generate and submit dependency graph
       uses: gradle/actions/dependency-submission@v6
       with:
+        java-version: '27-ea'
+        distribution: 'temurin'
         gradle-version: '9.8.2'
