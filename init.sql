@@ -24,6 +24,9 @@ BEGIN
       END IF;
    END IF;
    RETURN make_date(cur_year, b_month, b_day);
+END
+$func$;
+
 CREATE OR REPLACE FUNCTION next_annual_occurrence(_date date)
   RETURNS date
   LANGUAGE plpgsql STABLE AS
