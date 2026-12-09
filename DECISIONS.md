@@ -1442,5 +1442,33 @@ SLM already tracks personal contacts (`Human`), recurring milestones (`HumanEven
 - **Constraints**:
   - Existing production/local databases must apply `migration_2026-12-02.sql` prior to accessing `/gifts`.
 
+## ADR 036: Romantic Dates Management Architecture (UUIDv7, Significance Level vs. Rating, Generated Interval Duration & MCP Tools)
+
+### Status
+Accepted (v0.0.3-rc20)
+
+### Context
+Under Human Management, SLM already tracks contacts (`Human`), recurring milestones (`HumanEvent`), gifts (`Gift`), and photo memories (`Selfie`), but lacked a dedicated module to plan date ideas, log romantic outings with contacts, and distinguish how significant a date was (e.g. a casual first coffee vs. a milestone weekend trip) from how well it went.
+
+### Decision
+1. **Domain Model & Native PostgreSQL Enums**:
+   - Added [`RomanticDate.java`](src/main/java/de/oberamsystems/slm/model/RomanticDate.java) (`romantic_date` table) as a mutable JavaBean entity (ADR 002) with native PostgreSQL 18 UUIDv7 primary keys, `TIMESTAMPTZ` start/end timestamps, and a PostgreSQL `GENERATED ALWAYS AS (endtime - starttime) STORED` interval `duration`.
+   - Separated `significance` (`significance`, 1–5 significance scale) from `rating` (`rating`, 1–5 quality/outcome scale).
+   - Added PostgreSQL enums `date_category` (23 alphabetically sorted categories with `OTHER` last, including `PICNIC`, `SAUNA`, `WELLNESS`, `ZOO`, etc.) and `date_status` (`IDEA`, `PLANNED`, `COMPLETED`, `CANCELLED`).
+   - Linked `RomanticDate` to `Human` (required) and optional spatial `Point`.
+2. **Modal-First UI, KPI Strip & Navigation**:
+   - Built [`RomanticDateController.java`](src/main/java/de/oberamsystems/slm/controller/RomanticDateController.java) and [`dates.html`](src/main/resources/templates/dates.html) with dual-purpose Add/Edit modal, multi-filter bar (contact, category, status, year), KPI summary (total dates, planned/ideas, average rating, total time & spend), and one-click status advancement.
+   - Integrated navigation into [`human-management.html`](src/main/resources/templates/human-management.html), [`humans.html`](src/main/resources/templates/humans.html), and [`SecurityConfig.java`](src/main/java/de/oberamsystems/slm/SecurityConfig.java).
+3. **MCP Tooling & Transactional Migration**:
+   - Registered [`McpDateTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpDateTools.java) (`getDates`, `createDate`, `updateDateStatus`) in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+   - Synchronized all baseline schemas (`enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`) and authored transactional migration [`migration_2026-12-08.sql`](src/main/resources/migration_2026-12-08.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Clear semantic separation between date significance (`significance`) and date outcome (`rating`).
+  - Automatic duration calculation in PostgreSQL and seamless linking with Contacts and saved Map Points.
+- **Constraints**:
+  - Existing production/local databases must apply `migration_2026-12-08.sql` prior to accessing `/dates`.
+
 
 

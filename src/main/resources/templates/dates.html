@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Dates & Outings')}">
+    <title>Dates &amp; Outings</title>
+</head>
+<body class="bg-light">
+
+    <header th:replace="~{fragments/layout :: header('Dates & Outings', 'Plan date ideas, log romantic outings, track significance levels, ratings, and memories', 'bi bi-heart-fill', 'theme-humans', '/human-management', 'Human Management')}"></header>
+
+    <main class="container my-5">
+        <!-- Flash Messages -->
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-danger">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Total Dates</div>
+                        <div class="fs-3 fw-bold text-dark" th:text="${totalDatesCount}">0</div>
+                        <div class="small text-muted">Matching current filter</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Planned / Ideas</div>
+                        <div class="fs-3 fw-bold text-dark">
+                            <span th:text="${plannedCount}">0</span>
+                            <span class="fs-6 fw-normal text-muted" th:text="'/ ' + ${ideaCount} + ' ideas'">/ 0 ideas</span>
+                        </div>
+                        <div class="small text-muted">Upcoming &amp; wishlist</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Avg Rating</div>
+                        <div class="fs-3 fw-bold text-dark">
+                            <span th:text="${avgRating}">0.0</span>
+                            <span class="fs-6 fw-normal text-muted">/ 5 ★</span>
+                        </div>
+                        <div class="small text-muted">How well dates went</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                    <div class="card-body py-3">
+                        <div class="text-muted small fw-semibold text-uppercase">Time &amp; Spend</div>
+                        <div class="fs-4 fw-bold text-dark" th:text="${totalDuration}">0m</div>
+                        <div class="small text-muted" th:text="${#numbers.formatDecimal(totalCost, 1, 2) + ' € spent'}">0.00 € spent</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body py-3">
+                <form th:action="@{/dates}" method="get" class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Contact</label>
+                        <select name="humanId" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" th:selected="${selectedHumanId == null}">All Contacts</option>
+                            <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.fullName}"
+                                    th:selected="${selectedHumanId != null and selectedHumanId == h.id}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Category</label>
+                        <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="ALL" th:selected="${selectedCategory == 'ALL'}">All Categories</option>
+                            <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName}"
+                                    th:selected="${selectedCategory == c.name()}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Status</label>
+                        <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="ALL" th:selected="${selectedStatus == 'ALL'}">All Statuses</option>
+                            <option th:each="st : ${statuses}" th:value="${st.name()}" th:text="${st.displayName}"
+                                    th:selected="${selectedStatus == st.name()}"></option>
+                        </select>
+                    </div>
+                    <div class="col-4 col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Year</label>
+                        <select name="year" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="" th:selected="${selectedYear == null}">All Years</option>
+                            <option th:each="y : ${distinctYears}" th:value="${y}" th:text="${y}"
+                                    th:selected="${selectedYear != null and selectedYear == y}"></option>
+                        </select>
+                    </div>
+                    <div class="col-2 col-md-1">
+                        <a th:href="@{/dates}" class="btn btn-sm btn-outline-secondary w-100" title="Reset Filters">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Dates Table Card -->
+        <div class="card slm-table-card shadow-sm">
+            <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <h5 class="mb-0 fw-semibold text-dark"><i class="bi bi-heart-fill me-2 text-danger"></i>Dates &amp; Outings</h5>
+                    <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-1" th:text="${#lists.size(dates)} + ' dates'">0 dates</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <a th:href="@{/humans}" class="btn btn-outline-secondary btn-sm fw-semibold">
+                        <i class="bi bi-people me-1"></i> Contacts
+                    </a>
+                    <button type="button" class="btn btn-primary fw-semibold" onclick="openCreateDateModal()">
+                        <i class="bi bi-plus-circle me-1"></i> Add Date
+                    </button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table slm-table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th class="ps-3">Contact</th>
+                            <th>Date &amp; Highlights</th>
+                            <th>Category</th>
+                            <th>When &amp; Duration</th>
+                            <th>Location</th>
+                            <th>Status</th>
+                            <th>Significance &amp; Rating</th>
+                            <th>Cost</th>
+                            <th class="text-end pe-3" style="width: 160px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="d : ${dates}">
+                            <td class="ps-3">
+                                <div class="fw-semibold text-dark" th:text="${d.human != null ? d.human.fullName : '—'}">Contact</div>
+                                <span class="badge bg-light text-secondary border" th:if="${d.dateNumber != null}" th:text="'Date #' + ${d.dateNumber}">Date #1</span>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark" th:text="${d.title}">Date Title</div>
+                                <div class="small text-muted" th:if="${d.highlights != null and !d.highlights.isEmpty()}" th:text="${d.highlights}">Highlights</div>
+                                <div class="small text-muted fst-italic" th:if="${d.notes != null and !d.notes.isEmpty()}" th:text="${d.notes}">Notes</div>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${d.category.badgeClass}">
+                                    <i th:class="${'bi ' + d.category.iconClass + ' me-1'}"></i>
+                                    <span th:text="${d.category.displayName}">Dinner</span>
+                                </span>
+                            </td>
+                            <td class="small">
+                                <div class="fw-medium text-dark" th:text="${d.start != null ? #temporals.format(d.start, 'dd.MM.yyyy HH:mm') : '—'}">08.12.2026 19:00</div>
+                                <div class="text-muted" th:if="${d.duration != null}">
+                                    <span class="badge bg-primary-subtle text-primary" th:text="${{d.duration}}">2h 30m</span>
+                                </div>
+                            </td>
+                            <td class="small text-muted">
+                                <div th:if="${d.location != null and !d.location.isEmpty()}">
+                                    <i class="bi bi-geo-alt me-1"></i><span th:text="${d.location}">Location</span>
+                                </div>
+                                <div th:if="${d.point != null}" class="text-primary">
+                                    <i class="bi bi-pin-map-fill me-1"></i><span th:text="${d.point.name}">Point</span>
+                                </div>
+                                <span th:if="${(d.location == null or d.location.isEmpty()) and d.point == null}">—</span>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${d.status.badgeClass}">
+                                    <i th:class="${'bi ' + d.status.iconClass + ' me-1'}"></i>
+                                    <span th:text="${d.status.displayName}">Planned</span>
+                                </span>
+                            </td>
+                            <td class="small">
+                                <div th:if="${d.significance != null}">
+                                    <span class="badge bg-danger-subtle text-danger" th:text="'Significance ' + ${d.significance} + '/5'">Significance 3/5</span>
+                                </div>
+                                <div th:if="${d.rating != null and d.rating > 0}" class="text-warning fw-bold mt-1">
+                                    <span th:each="i : ${#numbers.sequence(1, d.rating)}">★</span>
+                                </div>
+                                <span th:if="${d.significance == null and (d.rating == null or d.rating == 0)}" class="text-muted">—</span>
+                            </td>
+                            <td class="small fw-semibold text-dark">
+                                <span th:if="${d.cost != null}" th:text="${#numbers.formatDecimal(d.cost, 1, 2) + ' €'}">65.00 €</span>
+                                <span th:if="${d.cost == null}" class="text-muted fw-normal">—</span>
+                            </td>
+                            <td class="text-end pe-3">
+                                <div class="d-flex justify-content-end align-items-center gap-1">
+                                    <form th:if="${d.status.nextStatus() != null}"
+                                          th:action="@{/dates/{id}/status(id=${d.id})}" method="post" class="d-inline">
+                                        <input type="hidden" name="status" th:value="${d.status.nextStatus().name()}" />
+                                        <button type="submit" class="btn btn-sm btn-outline-success"
+                                                th:title="'Advance to ' + ${d.status.nextStatus().displayName}">
+                                            <i class="bi bi-arrow-right-circle"></i>
+                                        </button>
+                                    </form>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-primary"
+                                            title="Edit Date"
+                                            th:data-id="${d.id}"
+                                            th:data-human-id="${d.human != null ? d.human.id : ''}"
+                                            th:data-title="${d.title}"
+                                            th:data-date-number="${d.dateNumber != null ? d.dateNumber : ''}"
+                                            th:data-category="${d.category.name()}"
+                                            th:data-status="${d.status.name()}"
+                                            th:data-start="${{d.start}}"
+                                            th:data-end="${{d.end}}"
+                                            th:data-location="${d.location != null ? d.location : ''}"
+                                            th:data-point-id="${d.point != null ? d.point.id : ''}"
+                                            th:data-cost="${d.cost != null ? d.cost : ''}"
+                                            th:data-significance="${d.significance != null ? d.significance : ''}"
+                                            th:data-rating="${d.rating != null ? d.rating : ''}"
+                                            th:data-highlights="${d.highlights != null ? d.highlights : ''}"
+                                            th:data-notes="${d.notes != null ? d.notes : ''}"
+                                            onclick="populateEditDateModal(this)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form th:action="@{/dates/{id}/delete(id=${d.id})}" method="post"
+                                          onsubmit="return confirm('Delete this date entry?');" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Date">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(dates)}">
+                            <td colspan="9" class="text-center py-4 text-muted">
+                                No dates found for the current filters. Click "Add Date" above to log an outing or save a date idea.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Dual-Purpose Modal for Adding and Editing Dates -->
+    <div class="modal fade" id="dateModal" tabindex="-1" aria-labelledby="dateModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="dateModalLabel">
+                        <i class="bi bi-heart-fill me-2 text-danger"></i>Add Date
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="dateForm" th:action="@{/dates}" method="post">
+                    <input type="hidden" id="modalDateId" name="id" value="">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-7">
+                                <label for="modalDateTitle" class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
+                                <input type="text" id="modalDateTitle" name="title" class="form-control" placeholder="e.g. Italian Dinner at Osteria, Sunset Walk" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label for="modalDateHuman" class="form-label fw-semibold">With Contact <span class="text-danger">*</span></label>
+                                <select id="modalDateHuman" name="humanId" class="form-select" required>
+                                    <option value="">-- Select Contact --</option>
+                                    <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.fullName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label for="modalDateCategory" class="form-label fw-semibold">Category</label>
+                                <select id="modalDateCategory" name="category" class="form-select">
+                                    <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalDateStatus" class="form-label fw-semibold">Status</label>
+                                <select id="modalDateStatus" name="status" class="form-select">
+                                    <option th:each="st : ${statuses}" th:value="${st.name()}" th:text="${st.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="modalDateNumber" class="form-label fw-semibold">Date #</label>
+                                <input type="number" id="modalDateNumber" name="dateNumber" class="form-control" min="1" placeholder="e.g. 1">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalDateStart" class="form-label fw-semibold">Start Time <span class="text-danger">*</span></label>
+                                <input type="datetime-local" id="modalDateStart" name="start" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalDateEnd" class="form-label fw-semibold">End Time</label>
+                                <input type="datetime-local" id="modalDateEnd" name="end" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalDateLocation" class="form-label fw-semibold">Location / Venue</label>
+                                <input type="text" id="modalDateLocation" name="location" class="form-control" placeholder="e.g. Osteria Italiana, Schwabing">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="modalDatePoint" class="form-label fw-semibold">Linked Map Point</label>
+                                <select id="modalDatePoint" name="pointId" class="form-select">
+                                    <option value="">-- Optional Saved Point --</option>
+                                    <option th:each="p : ${points}" th:value="${p.id}" th:text="${p.name}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalDateSignificance" class="form-label fw-semibold">Significance</label>
+                                <select id="modalDateSignificance" name="significance" class="form-select">
+                                    <option value="">-- Optional --</option>
+                                    <option value="1">1 - Casual (e.g. first coffee)</option>
+                                    <option value="2">2 - Relaxed (walk, drinks, cinema)</option>
+                                    <option value="3">3 - Classic (dinner, museum)</option>
+                                    <option value="4">4 - Special (day trip, wellness)</option>
+                                    <option value="5">5 - Milestone (weekend trip, engagement)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalDateRating" class="form-label fw-semibold">Rating (How it went)</label>
+                                <select id="modalDateRating" name="rating" class="form-select">
+                                    <option value="">-- Not Rated --</option>
+                                    <option value="5">★★★★★ (5 - Amazing)</option>
+                                    <option value="4">★★★★☆ (4 - Great)</option>
+                                    <option value="3">★★★☆☆ (3 - Good)</option>
+                                    <option value="2">★★☆☆☆ (2 - Mixed)</option>
+                                    <option value="1">★☆☆☆☆ (1 - Poor)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="modalDateCost" class="form-label fw-semibold">Cost (€)</label>
+                                <input type="number" step="0.01" min="0" id="modalDateCost" name="cost" class="form-control" placeholder="0.00">
+                            </div>
+                            <div class="col-12">
+                                <label for="modalDateHighlights" class="form-label fw-semibold">Highlights</label>
+                                <input type="text" id="modalDateHighlights" name="highlights" class="form-control" placeholder="Favorite moments, what made it special...">
+                            </div>
+                            <div class="col-12">
+                                <label for="modalDateNotes" class="form-label fw-semibold">Notes &amp; Reflections</label>
+                                <textarea id="modalDateNotes" name="notes" class="form-control" rows="2" placeholder="Conversation topics, ideas for next time..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-3">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="modalDateSubmitBtn" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-plus-circle me-1"></i> Save Date
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script>
+        function formatLocalDateTime(d) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        function openCreateDateModal() {
+            const form = document.getElementById('dateForm');
+            form.reset();
+            document.getElementById('modalDateId').value = '';
+            document.getElementById('modalDateCategory').value = 'DINNER';
+            document.getElementById('modalDateStatus').value = 'PLANNED';
+            document.getElementById('modalDateStart').value = formatLocalDateTime(new Date());
+            document.getElementById('modalDateEnd').value = '';
+
+            document.getElementById('dateModalLabel').innerHTML = '<i class="bi bi-heart-fill me-2 text-danger"></i>Add Date';
+            const submitBtn = document.getElementById('modalDateSubmitBtn');
+            submitBtn.innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Date';
+            submitBtn.className = 'btn btn-primary fw-semibold px-4';
+
+            const modal = new bootstrap.Modal(document.getElementById('dateModal'));
+            modal.show();
+        }
+
+        function populateEditDateModal(btn) {
+            const ds = btn.dataset;
+            const form = document.getElementById('dateForm');
+            form.reset();
+
+            document.getElementById('modalDateId').value = ds.id || '';
+            document.getElementById('modalDateHuman').value = ds.humanId || '';
+            document.getElementById('modalDateTitle').value = ds.title || '';
+            document.getElementById('modalDateNumber').value = ds.dateNumber || '';
+            document.getElementById('modalDateCategory').value = ds.category || 'OTHER';
+            document.getElementById('modalDateStatus').value = ds.status || 'PLANNED';
+            document.getElementById('modalDateStart').value = ds.start || '';
+            document.getElementById('modalDateEnd').value = ds.end || '';
+            document.getElementById('modalDateLocation').value = ds.location || '';
+            document.getElementById('modalDatePoint').value = ds.pointId || '';
+            document.getElementById('modalDateCost').value = ds.cost || '';
+            document.getElementById('modalDateSignificance').value = ds.significance || '';
+            document.getElementById('modalDateRating').value = ds.rating || '';
+            document.getElementById('modalDateHighlights').value = ds.highlights || '';
+            document.getElementById('modalDateNotes').value = ds.notes || '';
+
+            document.getElementById('dateModalLabel').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Edit Date';
+            const submitBtn = document.getElementById('modalDateSubmitBtn');
+            submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Update Date';
+            submitBtn.className = 'btn btn-warning fw-semibold px-4';
+
+            const modal = new bootstrap.Modal(document.getElementById('dateModal'));
+            modal.show();
+        }
+    </script>
+</body>
+</html>

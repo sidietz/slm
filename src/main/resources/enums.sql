@@ -155,3 +155,36 @@ CREATE TYPE gift_status AS ENUM (
     'RECEIVED',
     'CANCELLED'
 );
+
+CREATE TYPE date_category AS ENUM (
+    'ACTIVITY',
+    'CINEMA',
+    'CLUB',
+    'COFFEE',
+    'CONCERT',
+    'COOKING_AT_HOME',
+    'DINNER',
+    'DRINKS',
+    'FESTIVAL',
+    'KARAOKE',
+    'LAKE',
+    'MUSEUM',
+    'NETFLIX',
+    'PICNIC',
+    'SAUNA',
+    'SHOPPING',
+    'SWIMMING_POOL',
+    'VACATION',
+    'WALK',
+    'WEEKEND_TRIP',
+    'WELLNESS',
+    'ZOO',
+    'OTHER'
+);
+
+CREATE TYPE date_status AS ENUM (
+    'IDEA',
+    'PLANNED',
+    'COMPLETED',
+    'CANCELLED'
+);
