@@ -1,6 +1,6 @@
 services:
   app:
-    image: slm:latest
+    image: sidietz/slm:latest
     build:
       context: .
     container_name: app
