@@ -1442,5 +1442,61 @@ SLM already tracks personal contacts (`Human`), recurring milestones (`HumanEven
 - **Constraints**:
   - Existing production/local databases must apply `migration_2026-12-02.sql` prior to accessing `/gifts`.
 
+## ADR 036: Romantic Dates Management Architecture (UUIDv7, Significance Level vs. Rating, Generated Interval Duration & MCP Tools)
+
+### Status
+Accepted (v0.0.3-rc21)
+
+### Context
+Under Human Management, SLM already tracks contacts (`Human`), recurring milestones (`HumanEvent`), gifts (`Gift`), and photo memories (`Selfie`), but lacked a dedicated module to plan date ideas, log romantic outings with contacts, and distinguish how significant a date was (e.g. a casual first coffee vs. a milestone weekend trip) from how well it went.
+
+### Decision
+1. **Domain Model & Native PostgreSQL Enums**:
+   - Added [`RomanticDate.java`](src/main/java/de/oberamsystems/slm/model/RomanticDate.java) (`romantic_date` table) as a mutable JavaBean entity (ADR 002) with native PostgreSQL 18 UUIDv7 primary keys, `TIMESTAMPTZ` start/end timestamps, and a PostgreSQL `GENERATED ALWAYS AS (endtime - starttime) STORED` interval `duration`.
+   - Separated `significance` (`significance`, 1–5 significance scale) from `rating` (`rating`, 1–5 quality/outcome scale).
+   - Added PostgreSQL enums `date_category` (23 alphabetically sorted categories with `OTHER` last, including `PICNIC`, `SAUNA`, `WELLNESS`, `ZOO`, etc.) and `date_status` (`IDEA`, `PLANNED`, `COMPLETED`, `CANCELLED`).
+   - Linked `RomanticDate` to `Human` (required) and optional spatial `Point`.
+2. **Modal-First UI, KPI Strip & Navigation**:
+   - Built [`RomanticDateController.java`](src/main/java/de/oberamsystems/slm/controller/RomanticDateController.java) and [`dates.html`](src/main/resources/templates/dates.html) with dual-purpose Add/Edit modal, multi-filter bar (contact, category, status, year), KPI summary (total dates, planned/ideas, average rating, total time & spend), and one-click status advancement.
+   - Integrated navigation into [`human-management.html`](src/main/resources/templates/human-management.html), [`humans.html`](src/main/resources/templates/humans.html), and [`SecurityConfig.java`](src/main/java/de/oberamsystems/slm/SecurityConfig.java).
+3. **MCP Tooling & Transactional Migration**:
+   - Registered [`McpDateTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpDateTools.java) (`getDates`, `createDate`, `updateDateStatus`) in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+   - Synchronized all baseline schemas (`enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`) and authored transactional migration [`migration_2026-12-08.sql`](src/main/resources/migration_2026-12-08.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Clear semantic separation between date significance (`significance`) and date outcome (`rating`).
+  - Automatic duration calculation in PostgreSQL and seamless linking with Contacts and saved Map Points.
+- **Constraints**:
+  - Existing production/local databases must apply `migration_2026-12-08.sql` prior to accessing `/dates`.
 
 
+
+
+## ADR 037: In-App AI Chat Interface with Configurable OpenAI-Compatible LLM & SLM MCP Tool Integration
+
+### Status
+Accepted (v0.0.3-rc21)
+
+### Context
+SLM already exposes 36+ Spring AI MCP tools across sessions, life events, wellness, medical, academics, vehicles, gifts, and dates via [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java) for external MCP clients. However, users could not invoke these tools directly from the SLM web UI using natural language (e.g., *"record a working session from 8.15 am to 4.45 pm"*), nor did `McpSessionTools` provide dedicated `WorkingSession` read/write tools capable of inferring unchanged billing metadata (`employer`, `project`, `hourlyRate`, `billable`, `taskCategory`) from the most recently recorded working session.
+
+### Decision
+1. **Configurable OpenAI-Compatible Client**:
+   - Added `org.springframework.ai:spring-ai-starter-model-openai` (managed by Spring AI BOM `2.1.0`) to [`build.gradle`](build.gradle).
+   - Configured property- and environment-overridable defaults in [`application.properties`](src/main/resources/application.properties) and [`docker-compose.yml`](docker-compose.yml): `spring.ai.openai.base-url` (`http://192.168.168.55:9931`), `spring.ai.openai.chat.options.model` (`Qwen4-35B-A3B`), `slm.chat.context-window-tokens` (`100000`), and `spring.ai.openai.embedding.enabled=false`.
+2. **Direct Reuse of SLM MCP Tools & WorkingSession Inheritance**:
+   - Wired [`SlmChatService.java`](src/main/java/de/oberamsystems/slm/service/SlmChatService.java) (`ChatClient`) directly to `slmMcpToolCallbackProvider` so all 39 registered SLM MCP tools are available in-app with zero duplication.
+   - Extended [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java) with `getRecentWorkingSessions`, `listEmployers`, and `logWorkingSession` (default `inheritFromLast=true`), automatically carrying forward omitted `employer`, `project`, `hourlyRate`, `billable`, and `taskCategory` from the most recent `WorkingSession`.
+   - Injected current local date/time/weekday and timezone (`TimeZoneConfig.getZoneId()`) into the dynamic system prompt and bounded per-session history to `contextWindowTokens - systemPromptReserveTokens`.
+3. **Web UI & Navigation Integration**:
+   - Added [`ChatController.java`](src/main/java/de/oberamsystems/slm/controller/ChatController.java) (`/chat`, `POST /chat/message`, `POST /chat/reset`) and [`chat.html`](src/main/resources/templates/chat.html) with CSRF protection, XSS-safe Markdown rendering, quick-prompt chips, and context-window usage display.
+   - Added an **AI Chat** button to the left of **Sessions Hub** in [`index.html`](src/main/resources/templates/index.html) and between the **Back** and **Home** buttons in [`fragments/layout.html`](src/main/resources/templates/fragments/layout.html).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Natural-language data entry and querying directly inside SLM using a private, self-hosted OpenAI-compatible LLM.
+  - Deterministic working-session metadata inheritance both via LLM tool-calling (`getRecentWorkingSessions`) and server-side fallback (`logWorkingSession`).
+  - Automated tests mock `ChatModel` (`@MockitoBean`) so CI and Testcontainers remain completely offline-safe.
+- **Constraints**:
+  - Conversation history is stored in the HTTP session (ephemeral across server restarts) and bounded by a character-based token estimate within the configured context window.

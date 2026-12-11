@@ -24,6 +24,9 @@
                             <a th:href="@{/gifts}" class="btn btn-outline-warning text-dark rounded-pill fw-semibold">
                                 <i class="bi bi-gift me-1"></i> Gifts
                             </a>
+                            <a th:href="@{/dates}" class="btn btn-outline-danger rounded-pill fw-semibold">
+                                <i class="bi bi-heart-fill me-1"></i> Dates
+                            </a>
                             <button type="button" class="btn btn-primary fw-semibold" onclick="openCreateHumanModal()">
                                 <i class="bi bi-plus-circle me-1"></i> Add Contact
                             </button>
@@ -68,6 +71,9 @@
                                             </a>
                                             <a th:href="@{/gifts(humanId=${human.id})}" class="btn btn-sm btn-outline-warning text-dark rounded-pill" title="View Gifts">
                                                 <i class="bi bi-gift me-1"></i>Gifts
+                                            </a>
+                                            <a th:href="@{/dates(humanId=${human.id})}" class="btn btn-sm btn-outline-danger rounded-pill" title="View Dates">
+                                                <i class="bi bi-heart-fill me-1"></i>Dates
                                             </a>
                                         </div>
                                     </td>

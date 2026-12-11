@@ -5,16 +5,23 @@ import java.time.OffsetDateTime;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
+import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import de.oberamsystems.slm.model.DiaryEntry;
+import de.oberamsystems.slm.model.DiaryEntryRepository;
 import de.oberamsystems.slm.model.Gratitude;
 import de.oberamsystems.slm.model.GratitudeRepository;
 import de.oberamsystems.slm.model.Habit;
@@ -39,9 +46,14 @@ public class McpWellnessTools {
 	@Autowired
 	private GratitudeRepository gratitudeRepo;
 
-	@Tool(description = "Retrieve all tracked habits and their last-done completion timestamp")
+	@Autowired
+	private DiaryEntryRepository diaryRepo;
+
+	@Tool(description = "Retrieve all tracked habits sorted alphabetically by name with their last-done completion timestamp")
 	public List<Map<String, Object>> getHabitsStatus() {
-		List<Habit> habits = habitRepo.findAll();
+		List<Habit> habits = habitRepo.findAll().stream()
+				.sorted(Comparator.comparing(h -> h.getName() != null ? h.getName() : "", String.CASE_INSENSITIVE_ORDER))
+				.collect(Collectors.toList());
 		List<Map<String, Object>> result = new ArrayList<>();
 
 		for (Habit h : habits) {
@@ -154,6 +166,116 @@ public class McpWellnessTools {
 		res.put("id", gratitude.getId());
 		res.put("date", gratitude.getDate().toString());
 		res.put("description", gratitude.getDescription());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Create a new tracked habit in Simon's Life Manager")
+	public Map<String, Object> createHabit(
+			@ToolParam(description = "Name of the habit (e.g. 'Floss', 'Read 20 pages')") String name,
+			@ToolParam(description = "Optional description of the habit", required = false) @Nullable String description) {
+
+		Habit habit = new Habit();
+		habit.setName(name.trim());
+		if (description != null && !description.isBlank()) {
+			habit.setDescription(description.trim());
+		}
+		habit = habitRepo.save(habit);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", habit.getId());
+		res.put("name", habit.getName());
+		res.put("description", habit.getDescription());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Retrieve recent daily mood ratings (happiness, impetus/energy, stress) sorted by most recent date first")
+	public List<Map<String, Object>> getMoodHistory(
+			@ToolParam(description = "Maximum number of mood entries to return (default 14)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 14;
+		return moodRepo.findAll(Sort.by(Sort.Direction.DESC, "date")).stream()
+				.limit(max)
+				.map(m -> {
+					Map<String, Object> map = new LinkedHashMap<>();
+					map.put("id", m.getId());
+					map.put("date", m.getDate() != null ? m.getDate().toString() : null);
+					map.put("happiness", m.getHappiness());
+					map.put("impetus", m.getImpetus());
+					map.put("stress", m.getStress());
+					return map;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Retrieve recent daily gratitude reflection entries sorted by most recent date first")
+	public List<Map<String, Object>> getRecentGratitudes(
+			@ToolParam(description = "Maximum number of gratitude entries to return (default 14)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 14;
+		return gratitudeRepo.findAll(Sort.by(Sort.Direction.DESC, "date")).stream()
+				.limit(max)
+				.map(g -> {
+					Map<String, Object> map = new LinkedHashMap<>();
+					map.put("id", g.getId());
+					map.put("date", g.getDate() != null ? g.getDate().toString() : null);
+					map.put("description", g.getDescription());
+					return map;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Retrieve recent personal diary entries sorted by most recent date first")
+	public List<Map<String, Object>> getRecentDiaryEntries(
+			@ToolParam(description = "Maximum number of diary entries to return (default 10)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 10;
+		return diaryRepo.findAll(Sort.by(Sort.Direction.DESC, "date")).stream()
+				.limit(max)
+				.map(d -> {
+					Map<String, Object> map = new LinkedHashMap<>();
+					map.put("id", d.getId());
+					map.put("date", d.getDate() != null ? d.getDate().toString() : null);
+					map.put("description", d.getDescription());
+					return map;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Search personal diary entries by keyword (case-insensitive) sorted by most recent date first")
+	public List<Map<String, Object>> searchDiaryEntries(
+			@ToolParam(description = "Keyword or phrase to search in diary entries") String query,
+			@ToolParam(description = "Maximum number of matching entries to return (default 10)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 10;
+		String needle = query.trim().toLowerCase(Locale.ROOT);
+		return diaryRepo.findAll(Sort.by(Sort.Direction.DESC, "date")).stream()
+				.filter(d -> d.getDescription() != null && d.getDescription().toLowerCase(Locale.ROOT).contains(needle))
+				.limit(max)
+				.map(d -> {
+					Map<String, Object> map = new LinkedHashMap<>();
+					map.put("id", d.getId());
+					map.put("date", d.getDate() != null ? d.getDate().toString() : null);
+					map.put("description", d.getDescription());
+					return map;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Create a new personal diary entry")
+	public Map<String, Object> createDiaryEntry(
+			@ToolParam(description = "Diary entry text / reflection") String description,
+			@ToolParam(description = "Date in format YYYY-MM-DD (optional, defaults to today)", required = false) @Nullable String dateStr) {
+
+		LocalDate date = (dateStr != null && !dateStr.isBlank()) ? LocalDate.parse(dateStr.trim()) : LocalDate.now(TimeZoneConfig.getZoneId());
+		DiaryEntry entry = new DiaryEntry(null, date, description.trim());
+		entry = diaryRepo.save(entry);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", entry.getId());
+		res.put("date", entry.getDate().toString());
+		res.put("description", entry.getDescription());
 		res.put("status", "SUCCESS");
 		return res;
 	}

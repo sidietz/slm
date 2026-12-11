@@ -520,3 +520,28 @@ CREATE INDEX idx_gift_human ON gift(human_id);
 CREATE INDEX idx_gift_occasion_year ON gift(occasion, occasion_year DESC);
 CREATE INDEX idx_gift_status ON gift(status);
 
+-- Romantic Dates Management (Native UUIDv7)
+CREATE TABLE romantic_date (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    human_id BIGINT NOT NULL REFERENCES human(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    date_number INTEGER,
+    category date_category NOT NULL DEFAULT 'OTHER',
+    status date_status NOT NULL DEFAULT 'PLANNED',
+    starttime TIMESTAMPTZ NOT NULL,
+    endtime TIMESTAMPTZ,
+    duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED,
+    location TEXT,
+    point_id BIGINT REFERENCES point(id) ON DELETE SET NULL,
+    cost NUMERIC(10, 2),
+    significance INTEGER CHECK (significance BETWEEN 1 AND 5),
+    rating INTEGER CHECK (rating BETWEEN 1 AND 5),
+    highlights TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_romantic_date_human ON romantic_date(human_id);
+CREATE INDEX idx_romantic_date_start ON romantic_date(starttime DESC);
+CREATE INDEX idx_romantic_date_status ON romantic_date(status);
+

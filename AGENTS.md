@@ -167,7 +167,27 @@ To ensure consistent and predictable UI views across filters, hub tabs, and API 
 
 ---
 
-## 9. Docker & Container Orchestration (ADR 014)
+## 9. Maintaining MCP Tools (`de.oberamsystems.slm.mcp`)
+
+SLM exposes its domain capabilities via Spring AI MCP `@Tool` beans to both external MCP clients (`/mcp/**`, `/sse`) and the built-in AI Chat (`/chat`, ADR 037). Keeping MCP tools synchronized with the web UI and data model is mandatory:
+
+1. **Co-Maintenance with Features & Schema Changes**:
+   - Every new user-facing domain, entity, or workflow added to SLM **must** include corresponding `@Tool` methods (at minimum: list/search + create/log + status/update where applicable).
+   - Whenever an existing `@Entity`, repository, or **enum** (e.g. `HumanCategory`, `DateCategory`, `GiftOccasion`, `CarExpenseType`, `EventType`) is added, renamed, or removed, agents **must** audit `src/main/java/de/oberamsystems/slm/mcp/` and update `@Tool` / `@ToolParam` descriptions, enum parsing, and returned maps to match.
+2. **Mandatory Registration in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java)**:
+   - Annotating a new `Mcp*Tools` class with `@Service` is **not sufficient** — it **must** be injected into `slmMcpToolCallbackProvider(...)` and passed to `.toolObjects(...)` in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+3. **Self-Sufficient Foreign-Key Lookup Tools**:
+   - Every `@Tool` accepting a foreign-key ID (e.g. `humanId`, `carId`, `employerId`, `courseId`, `gameId`, `sportTypeId`) **must** have a companion read/search tool (e.g. `listHumans`, `listCars`, `listEmployers`, `getCourses`, `listGames`, `listSportTypes`) so LLMs can resolve IDs autonomously without asking the user for raw database IDs.
+4. **Smart Context & Defaults for Recurring Logs**:
+   - Logging tools for recurring activities (such as `logWorkingSession`) should provide both a `getRecent*` inspection tool and sensible fallback/inheritance for omitted recurring metadata.
+5. **Determinism, NullAway & Test Coverage**:
+   - All MCP read tools must obey Rule 8 sorting (temporal logs `DESC`, reference catalogs `ASC`, humans `lastname ASC, firstname ASC`, courses by semester `DESC` then title `ASC`, train lines via `TrainLineComparator`).
+   - All optional `@ToolParam(..., required = false)` parameters must be annotated with `org.jspecify.annotations.Nullable` (0 NullAway warnings).
+   - New or modified MCP tools must be verified in unit or `*IT.java` integration tests.
+
+---
+
+## 10. Docker & Container Orchestration (ADR 014)
 
 - **Database Image**: `db` in `docker-compose.yml` must use `postgis/postgis:18-3.6`.
 - **Healthcheck**: `db` must declare a healthcheck (`test: ["CMD-SHELL", "pg_isready -U simon -d slm"]`).
@@ -176,7 +196,7 @@ To ensure consistent and predictable UI views across filters, hub tabs, and API 
 
 ---
 
-## 10. Communication & Response Style
+## 11. Communication & Response Style
 
 - Keep responses concise and focused on high-level decisions, open questions, and results.
 - Create clickable GitHub-style markdown links using the `file://` scheme for all mentioned files and classes (e.g. [`SessionController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/SessionController.java)).

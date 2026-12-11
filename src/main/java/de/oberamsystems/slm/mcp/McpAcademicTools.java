@@ -5,10 +5,12 @@ import de.oberamsystems.slm.util.CourseComparator;
 import de.oberamsystems.slm.util.DurationFormatter;
 import de.oberamsystems.slm.util.SemesterComparator;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -223,5 +225,37 @@ public class McpAcademicTools {
 			m.put("examRelevance", n.getExamRelevanceRating());
 			return m;
 		}).collect(Collectors.toList());
+	}
+
+	@Tool(description = "Create a new university course for an academic semester")
+	public Map<String, Object> createCourse(
+			@ToolParam(description = "Course title (e.g. 'Distributed Systems')") String title,
+			@ToolParam(description = "Course code (e.g. 'IN2259')") String code,
+			@ToolParam(description = "Academic semester (e.g. 'WS 2026/27', 'SS 2026')") String semester,
+			@ToolParam(description = "Optional ECTS credits (e.g. 5.0)", required = false) @Nullable BigDecimal ectsCredits,
+			@ToolParam(description = "Optional lecturer Human ID (use listHumans to look up)", required = false) @Nullable Long lecturerId,
+			@ToolParam(description = "Optional default lecture hall or room", required = false) @Nullable String defaultRoom,
+			@ToolParam(description = "Optional syllabus or course overview", required = false) @Nullable String syllabus) {
+
+		Human lecturer = null;
+		if (lecturerId != null) {
+			lecturer = humanRepo.findById(lecturerId)
+					.orElseThrow(() -> new IllegalArgumentException("Lecturer (Human) not found with ID: " + lecturerId));
+		}
+
+		Course course = new Course(title.trim(), code.trim(), semester.trim(), ectsCredits, lecturer);
+		course.setDefaultRoom(defaultRoom);
+		course.setSyllabus(syllabus);
+		course = courseRepo.save(course);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", course.getId());
+		res.put("title", course.getTitle());
+		res.put("code", course.getCode());
+		res.put("semester", course.getSemester());
+		res.put("ectsCredits", course.getEctsCredits());
+		res.put("lecturer", lecturer != null ? lecturer.getFullName() : null);
+		res.put("status", "SUCCESS");
+		return res;
 	}
 }
