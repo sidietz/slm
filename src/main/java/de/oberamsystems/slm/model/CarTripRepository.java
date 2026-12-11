@@ -8,4 +8,5 @@ public interface CarTripRepository extends JpaRepository<CarTrip, Long> {
 	
 	public CarTrip findFirstByOrderByStartDesc();
 	public List<CarTrip> findAllByOrderByStart();
+	public List<CarTrip> findAllByOrderByStartDesc();
 }

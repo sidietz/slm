@@ -6,12 +6,16 @@ import java.time.OffsetDateTime;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +26,8 @@ import de.oberamsystems.slm.model.CarExpense;
 import de.oberamsystems.slm.model.CarExpenseRepository;
 import de.oberamsystems.slm.model.CarExpenseType;
 import de.oberamsystems.slm.model.CarRepository;
+import de.oberamsystems.slm.model.CarTrip;
+import de.oberamsystems.slm.model.CarTripRepository;
 import de.oberamsystems.slm.model.ChargingPoint;
 import de.oberamsystems.slm.model.ChargingStation;
 import de.oberamsystems.slm.model.ChargingStationRepository;
@@ -33,6 +39,8 @@ import de.oberamsystems.slm.model.GasStationRepository;
 import de.oberamsystems.slm.model.PlugType;
 import de.oberamsystems.slm.model.Refueling;
 import de.oberamsystems.slm.model.RefuelingRepository;
+import de.oberamsystems.slm.model.Route;
+import de.oberamsystems.slm.model.RouteRepository;
 import de.oberamsystems.slm.model.Station;
 import de.oberamsystems.slm.model.StationRepository;
 import de.oberamsystems.slm.model.StationType;
@@ -58,6 +66,12 @@ public class McpVehicleTools {
 
 	@Autowired
 	private ChargingStationRepository chargingStationRepository;
+
+	@Autowired
+	private CarTripRepository carTripRepository;
+
+	@Autowired
+	private RouteRepository routeRepository;
 
 	@Tool(description = "Retrieve vehicle refuelings history with fuel volume, costs, consumption, and gas stations")
 	public List<Map<String, Object>> getRefuelings(
@@ -373,5 +387,104 @@ public class McpVehicleTools {
 		resp.put("residualValue", car.getResidualValue());
 		resp.put("status", "SUCCESS");
 		return resp;
+	}
+
+	@Tool(description = "List all registered vehicles (cars) sorted alphabetically by name. Use this to resolve carId before logging or querying refuelings, car expenses, or car trips.")
+	public List<Map<String, Object>> listCars() {
+		return carRepository.findAll().stream()
+				.sorted(Comparator.comparing(c -> c.getName() != null ? c.getName() : "", String.CASE_INSENSITIVE_ORDER))
+				.map(c -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", c.getId());
+					m.put("name", c.getName());
+					m.put("modelName", c.getModelName());
+					m.put("vin", c.getVin());
+					m.put("manufacturer", c.getManufacturer() != null ? c.getManufacturer().getName() : null);
+					m.put("purchaseDate", c.getPurchaseDate() != null ? c.getPurchaseDate().toString() : null);
+					m.put("targetSellDate", c.getTargetSellDate() != null ? c.getTargetSellDate().toString() : null);
+					m.put("residualValue", c.getResidualValue());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "List all saved routes sorted alphabetically by name. Use this to resolve routeId before logging a car trip.")
+	public List<Map<String, Object>> listRoutes() {
+		return routeRepository.findAll().stream()
+				.sorted(Comparator.comparing(r -> r.getName() != null ? r.getName() : "", String.CASE_INSENSITIVE_ORDER))
+				.map(r -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", r.getId());
+					m.put("name", r.getName());
+					m.put("description", r.getDescription());
+					m.put("startPoint", r.getStart() != null ? r.getStart().getName() : null);
+					m.put("endPoint", r.getEnd() != null ? r.getEnd().getName() : null);
+					m.put("airDistanceKm", r.getAirDistance());
+					m.put("driveDistanceKm", r.getDriveDistance());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Retrieve recent car trips ordered by most recent first, optionally filtered by carId")
+	public List<Map<String, Object>> getCarTrips(
+			@ToolParam(description = "Optional car ID to filter by", required = false) @Nullable Long carId,
+			@ToolParam(description = "Maximum number of trips to return (default 20)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 20;
+		return carTripRepository.findAllByOrderByStartDesc().stream()
+				.filter(t -> carId == null || (t.getCar() != null && carId.equals(t.getCar().getId())))
+				.limit(max)
+				.map(t -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", t.getId());
+					m.put("carId", t.getCar() != null ? t.getCar().getId() : null);
+					m.put("carName", t.getCar() != null ? t.getCar().getName() : null);
+					m.put("routeId", t.getRoute() != null ? t.getRoute().getId() : null);
+					m.put("routeName", t.getRoute() != null ? t.getRoute().getName() : null);
+					m.put("isWayBack", t.isWayBack());
+					m.put("start", t.getStart() != null ? t.getStart().toString() : null);
+					m.put("end", t.getEnd() != null ? t.getEnd().toString() : null);
+					m.put("durationMinutes", t.getDuration() != null ? t.getDuration().toMinutes() : null);
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Log a completed car trip for a registered vehicle and route")
+	public Map<String, Object> logCarTrip(
+			@ToolParam(description = "ID of the vehicle (use listCars to look up)") Long carId,
+			@ToolParam(description = "ID of the route (use listRoutes to look up)") Long routeId,
+			@ToolParam(description = "Trip start time in format YYYY-MM-DDTHH:mm") String startStr,
+			@ToolParam(description = "Trip end time in format YYYY-MM-DDTHH:mm") String endStr,
+			@ToolParam(description = "True if driving the route in reverse direction (default false)", required = false) @Nullable Boolean isWayBack) {
+
+		Car car = carRepository.findById(carId)
+				.orElseThrow(() -> new IllegalArgumentException("Vehicle not found with ID: " + carId));
+		Route route = routeRepository.findById(routeId)
+				.orElseThrow(() -> new IllegalArgumentException("Route not found with ID: " + routeId));
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime: " + startStr + ", " + endStr);
+		}
+
+		CarTrip trip = new CarTrip();
+		trip.setCar(car);
+		trip.setRoute(route);
+		trip.setStart(start);
+		trip.setEnd(end);
+		trip.setWayBack(Boolean.TRUE.equals(isWayBack));
+		trip = carTripRepository.save(trip);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", trip.getId());
+		res.put("carName", car.getName());
+		res.put("routeName", route.getName());
+		res.put("isWayBack", trip.isWayBack());
+		res.put("start", trip.getStart().toString());
+		res.put("end", trip.getEnd().toString());
+		res.put("status", "SUCCESS");
+		return res;
 	}
 }

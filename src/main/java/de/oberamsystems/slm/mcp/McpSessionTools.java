@@ -24,18 +24,30 @@ import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.model.CodingSession;
 import de.oberamsystems.slm.model.CodingSessionRepository;
+import de.oberamsystems.slm.model.Device;
+import de.oberamsystems.slm.model.DeviceRepository;
 import de.oberamsystems.slm.model.Employer;
 import de.oberamsystems.slm.model.EmployerRepository;
+import de.oberamsystems.slm.model.Game;
+import de.oberamsystems.slm.model.GameRepository;
 import de.oberamsystems.slm.model.GamingSession;
+import de.oberamsystems.slm.model.GamingSessionRepository;
+import de.oberamsystems.slm.model.LearningItem;
+import de.oberamsystems.slm.model.LearningItemRepository;
 import de.oberamsystems.slm.model.LearningSession;
+import de.oberamsystems.slm.model.LearningSessionRepository;
 import de.oberamsystems.slm.model.LectureSession;
 import de.oberamsystems.slm.model.MeditationSession;
+import de.oberamsystems.slm.model.MeditationSessionRepository;
 import de.oberamsystems.slm.model.ReadingSession;
 import de.oberamsystems.slm.model.Session;
 import de.oberamsystems.slm.model.SessionRepository;
 import de.oberamsystems.slm.model.SleepSession;
 import de.oberamsystems.slm.model.SleepSessionRepository;
 import de.oberamsystems.slm.model.SportSession;
+import de.oberamsystems.slm.model.SportSessionRepository;
+import de.oberamsystems.slm.model.SportType;
+import de.oberamsystems.slm.model.SportTypeRepository;
 import de.oberamsystems.slm.model.WorkingSession;
 import de.oberamsystems.slm.model.WorkingSessionRepository;
 
@@ -56,6 +68,30 @@ public class McpSessionTools {
 
 	@Autowired
 	private EmployerRepository employerRepo;
+
+	@Autowired
+	private SportSessionRepository sportSessionRepo;
+
+	@Autowired
+	private SportTypeRepository sportTypeRepo;
+
+	@Autowired
+	private MeditationSessionRepository meditationSessionRepo;
+
+	@Autowired
+	private LearningSessionRepository learningSessionRepo;
+
+	@Autowired
+	private LearningItemRepository learningItemRepo;
+
+	@Autowired
+	private GamingSessionRepository gamingSessionRepo;
+
+	@Autowired
+	private GameRepository gameRepo;
+
+	@Autowired
+	private DeviceRepository deviceRepo;
 
 	@Tool(description = "Calculate daily Four Pillars life balance breakdown (Productivity focus, Sport training, Wellness sleep/meditation, and Leisure gaming)")
 	public Map<String, Object> getDailyLifeBalance(
@@ -529,6 +565,290 @@ public class McpSessionTools {
 		res.put("taskCategory", ws.getTaskCategory());
 		res.put("inheritedFields", inheritedFields);
 		return res;
+	}
+
+	@Tool(description = "Create a new employer/client for tracking working sessions")
+	public Map<String, Object> createEmployer(
+			@ToolParam(description = "Employer or client name") String name) {
+		Employer emp = employerRepo.save(new Employer(name.trim()));
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", emp.getId());
+		res.put("name", emp.getName());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "List all registered sport types sorted alphabetically by name")
+	public List<Map<String, Object>> listSportTypes() {
+		return sportTypeRepo.findAll().stream()
+				.sorted(Comparator.comparing(SportType::getName, String.CASE_INSENSITIVE_ORDER))
+				.map(st -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", st.getId());
+					m.put("name", st.getName());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Log a completed sport/workout session (Sport pillar)")
+	public Map<String, Object> logSportSession(
+			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm") String startStr,
+			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm") String endStr,
+			@ToolParam(description = "SportType ID (use listSportTypes to look up)", required = false) @Nullable Long sportTypeId,
+			@ToolParam(description = "SportType name (matched case-insensitively if sportTypeId is omitted)", required = false) @Nullable String sportTypeName,
+			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
+			@ToolParam(description = "Focus/effort rating from 1 to 5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Outcome summary", required = false) @Nullable String outcome,
+			@ToolParam(description = "Notes or reflection comment", required = false) @Nullable String comment) {
+
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime: " + startStr + ", " + endStr);
+		}
+		SportType sportType = resolveSportType(sportTypeId, sportTypeName);
+		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
+
+		SportSession ss = new SportSession();
+		if (sportType != null) {
+			ss.setType(sportType);
+		}
+		ss.setStart(start);
+		ss.setEnd(end);
+		ss.setBreakDuration(Duration.ofMinutes(bMinutes));
+		ss.setFocusRating(focusRating);
+		ss.setOutcomeSummary(outcome);
+		ss.setComment(comment);
+		ss.setStatus("COMPLETED");
+		ss = sportSessionRepo.save(ss);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(ss.getId()));
+		res.put("sportType", sportType != null ? sportType.getName() : null);
+		res.put("start", ss.getStart().toString());
+		res.put("end", ss.getEnd() != null ? ss.getEnd().toString() : null);
+		res.put("durationMinutes", Duration.between(start, end).toMinutes());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Log a completed meditation session (Wellness pillar)")
+	public Map<String, Object> logMeditationSession(
+			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm") String startStr,
+			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm") String endStr,
+			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
+			@ToolParam(description = "Calmness/focus rating from 1 to 5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Outcome summary", required = false) @Nullable String outcome,
+			@ToolParam(description = "Notes or reflection comment", required = false) @Nullable String comment) {
+
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime: " + startStr + ", " + endStr);
+		}
+		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
+
+		MeditationSession ms = new MeditationSession();
+		ms.setStart(start);
+		ms.setEnd(end);
+		ms.setBreakDuration(Duration.ofMinutes(bMinutes));
+		ms.setFocusRating(focusRating);
+		ms.setOutcomeSummary(outcome);
+		ms.setComment(comment);
+		ms.setStatus("COMPLETED");
+		ms = meditationSessionRepo.save(ms);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(ms.getId()));
+		res.put("start", ms.getStart().toString());
+		res.put("end", ms.getEnd() != null ? ms.getEnd().toString() : null);
+		res.put("durationMinutes", Duration.between(start, end).toMinutes());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "List all learning items sorted alphabetically by title")
+	public List<Map<String, Object>> listLearningItems() {
+		return learningItemRepo.findAll().stream()
+				.sorted(Comparator.comparing(LearningItem::getTitle, String.CASE_INSENSITIVE_ORDER))
+				.map(item -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", item.getId());
+					m.put("title", item.getTitle());
+					m.put("author", item.getAuthor());
+					m.put("source", item.getSource() != null ? item.getSource().name() : null);
+					m.put("status", item.getStatus() != null ? item.getStatus().name() : null);
+					m.put("progress", item.getProgress());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Log a completed learning session (Productivity pillar)")
+	public Map<String, Object> logLearningSession(
+			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm") String startStr,
+			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm") String endStr,
+			@ToolParam(description = "Optional LearningItem ID (use listLearningItems to look up)", required = false) @Nullable Long learningItemId,
+			@ToolParam(description = "Optional units/chapters completed", required = false) @Nullable Integer unitsCompleted,
+			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
+			@ToolParam(description = "Focus rating from 1 to 5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Outcome summary", required = false) @Nullable String outcome,
+			@ToolParam(description = "Notes or reflection comment", required = false) @Nullable String comment) {
+
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime: " + startStr + ", " + endStr);
+		}
+		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
+
+		LearningSession ls = new LearningSession();
+		LearningItem item = null;
+		if (learningItemId != null) {
+			item = learningItemRepo.findById(learningItemId)
+					.orElseThrow(() -> new IllegalArgumentException("LearningItem not found with ID: " + learningItemId));
+			ls.setLearningItem(item);
+		}
+		if (unitsCompleted != null) {
+			ls.setUnitsCompleted(unitsCompleted);
+		}
+		ls.setStart(start);
+		ls.setEnd(end);
+		ls.setBreakDuration(Duration.ofMinutes(bMinutes));
+		ls.setFocusRating(focusRating);
+		ls.setOutcomeSummary(outcome);
+		ls.setComment(comment);
+		ls.setStatus("COMPLETED");
+		ls = learningSessionRepo.save(ls);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(ls.getId()));
+		res.put("learningItem", item != null ? item.getTitle() : null);
+		res.put("unitsCompleted", unitsCompleted);
+		res.put("start", ls.getStart().toString());
+		res.put("end", ls.getEnd() != null ? ls.getEnd().toString() : null);
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "List all registered games sorted alphabetically by title")
+	public List<Map<String, Object>> listGames() {
+		return gameRepo.findAll().stream()
+				.sorted(Comparator.comparing(Game::getTitle, String.CASE_INSENSITIVE_ORDER))
+				.map(g -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", g.getId());
+					m.put("title", g.getTitle());
+					m.put("series", g.getSeries());
+					m.put("lastPlayed", g.getLastPlayed() != null ? g.getLastPlayed().toString() : null);
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "List all registered devices sorted alphabetically by name")
+	public List<Map<String, Object>> listDevices() {
+		return deviceRepo.findAll().stream()
+				.sorted(Comparator.comparing(Device::getName, String.CASE_INSENSITIVE_ORDER))
+				.map(d -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", d.getId());
+					m.put("name", d.getName());
+					m.put("modelName", d.getModelName());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Log a completed gaming session (Leisure pillar)")
+	public Map<String, Object> logGamingSession(
+			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm") String startStr,
+			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm") String endStr,
+			@ToolParam(description = "Game ID (use listGames to look up)", required = false) @Nullable Long gameId,
+			@ToolParam(description = "Game title (matched case-insensitively if gameId is omitted)", required = false) @Nullable String gameTitle,
+			@ToolParam(description = "Optional Device ID (use listDevices to look up)", required = false) @Nullable Long deviceId,
+			@ToolParam(description = "Optional game mode (e.g. Solo, Co-op, Multiplayer)", required = false) @Nullable String gameMode,
+			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
+			@ToolParam(description = "Enjoyment/focus rating from 1 to 5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Outcome summary", required = false) @Nullable String outcome,
+			@ToolParam(description = "Notes or reflection comment", required = false) @Nullable String comment) {
+
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
+		if (start == null || end == null) {
+			throw new IllegalArgumentException("Invalid start or end datetime: " + startStr + ", " + endStr);
+		}
+		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
+
+		GamingSession gs = new GamingSession();
+		Game game = resolveGame(gameId, gameTitle);
+		if (game != null) {
+			gs.setGame(game);
+		}
+		Device device = null;
+		if (deviceId != null) {
+			device = deviceRepo.findById(deviceId)
+					.orElseThrow(() -> new IllegalArgumentException("Device not found with ID: " + deviceId));
+			gs.setDevice(device);
+		}
+		if (gameMode != null && !gameMode.isBlank()) {
+			gs.setGameMode(gameMode.trim());
+		}
+		gs.setStart(start);
+		gs.setEnd(end);
+		gs.setBreakDuration(Duration.ofMinutes(bMinutes));
+		gs.setFocusRating(focusRating);
+		gs.setOutcomeSummary(outcome);
+		gs.setComment(comment);
+		gs.setStatus("COMPLETED");
+		gs = gamingSessionRepo.save(gs);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(gs.getId()));
+		res.put("game", game != null ? game.getTitle() : null);
+		res.put("device", device != null ? device.getName() : null);
+		res.put("gameMode", gameMode);
+		res.put("start", gs.getStart().toString());
+		res.put("end", gs.getEnd() != null ? gs.getEnd().toString() : null);
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	private @Nullable SportType resolveSportType(@Nullable Long sportTypeId, @Nullable String sportTypeName) {
+		if (sportTypeId != null) {
+			return sportTypeRepo.findById(sportTypeId)
+					.orElseThrow(() -> new IllegalArgumentException("SportType not found with ID: " + sportTypeId));
+		}
+		if (sportTypeName != null && !sportTypeName.isBlank()) {
+			String needle = sportTypeName.trim();
+			return sportTypeRepo.findAll().stream()
+					.filter(st -> st.getName().equalsIgnoreCase(needle))
+					.findFirst()
+					.or(() -> sportTypeRepo.findAll().stream()
+							.filter(st -> st.getName().toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT)))
+							.findFirst())
+					.orElseThrow(() -> new IllegalArgumentException("SportType not found with name: " + sportTypeName));
+		}
+		return null;
+	}
+
+	private @Nullable Game resolveGame(@Nullable Long gameId, @Nullable String gameTitle) {
+		if (gameId != null) {
+			return gameRepo.findById(gameId)
+					.orElseThrow(() -> new IllegalArgumentException("Game not found with ID: " + gameId));
+		}
+		if (gameTitle != null && !gameTitle.isBlank()) {
+			String needle = gameTitle.trim();
+			return gameRepo.findAll().stream()
+					.filter(g -> g.getTitle().equalsIgnoreCase(needle))
+					.findFirst()
+					.or(() -> gameRepo.findAll().stream()
+							.filter(g -> g.getTitle().toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT)))
+							.findFirst())
+					.orElseThrow(() -> new IllegalArgumentException("Game not found with title: " + gameTitle));
+		}
+		return null;
 	}
 
 	private String getSessionTypeName(Session s) {

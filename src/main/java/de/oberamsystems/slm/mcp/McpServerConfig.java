@@ -10,17 +10,19 @@ public class McpServerConfig {
 
 	@Bean
 	public ToolCallbackProvider slmMcpToolCallbackProvider(
+			McpHumanTools humanTools,
 			McpLifeEventTools lifeEventTools,
 			McpSessionTools sessionTools,
 			McpWellnessTools wellnessTools,
 			McpMedicalTools medicalTools,
 			McpAcademicTools academicTools,
 			McpVehicleTools vehicleTools,
+			McpDroneTools droneTools,
 			McpGiftTools giftTools,
 			McpDateTools dateTools) {
 
 		return MethodToolCallbackProvider.builder()
-				.toolObjects(lifeEventTools, sessionTools, wellnessTools, medicalTools, academicTools, vehicleTools, giftTools, dateTools)
+				.toolObjects(humanTools, lifeEventTools, sessionTools, wellnessTools, medicalTools, academicTools, vehicleTools, droneTools, giftTools, dateTools)
 				.build();
 	}
 }
