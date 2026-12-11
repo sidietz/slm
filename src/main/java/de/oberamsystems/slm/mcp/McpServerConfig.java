@@ -13,16 +13,36 @@ public class McpServerConfig {
 			McpHumanTools humanTools,
 			McpLifeEventTools lifeEventTools,
 			McpSessionTools sessionTools,
+			McpActivityTools activityTools,
 			McpWellnessTools wellnessTools,
 			McpMedicalTools medicalTools,
 			McpAcademicTools academicTools,
 			McpVehicleTools vehicleTools,
+			McpTransitTools transitTools,
 			McpDroneTools droneTools,
+			McpSpendTools spendTools,
+			McpBookTools bookTools,
+			McpCalendarTools calendarTools,
 			McpGiftTools giftTools,
 			McpDateTools dateTools) {
 
 		return MethodToolCallbackProvider.builder()
-				.toolObjects(humanTools, lifeEventTools, sessionTools, wellnessTools, medicalTools, academicTools, vehicleTools, droneTools, giftTools, dateTools)
+				.toolObjects(
+						humanTools,
+						lifeEventTools,
+						sessionTools,
+						activityTools,
+						wellnessTools,
+						medicalTools,
+						academicTools,
+						vehicleTools,
+						transitTools,
+						droneTools,
+						spendTools,
+						bookTools,
+						calendarTools,
+						giftTools,
+						dateTools)
 				.build();
 	}
 }
