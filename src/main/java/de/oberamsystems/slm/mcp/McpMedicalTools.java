@@ -4,9 +4,13 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +22,10 @@ import de.oberamsystems.slm.model.Appointment;
 import de.oberamsystems.slm.model.AppointmentRepository;
 import de.oberamsystems.slm.model.Doctor;
 import de.oberamsystems.slm.model.DoctorRepository;
+import de.oberamsystems.slm.model.Point;
+import de.oberamsystems.slm.model.PointRepository;
+import de.oberamsystems.slm.model.Speciality;
+import de.oberamsystems.slm.model.SpecialityRepository;
 
 @Service
 public class McpMedicalTools {
@@ -27,6 +35,12 @@ public class McpMedicalTools {
 
 	@Autowired
 	private DoctorRepository doctorRepo;
+
+	@Autowired
+	private SpecialityRepository specialityRepo;
+
+	@Autowired
+	private PointRepository pointRepo;
 
 	@Tool(description = "Retrieve upcoming medical and doctor appointments with doctor details, speciality, and practice distance")
 	public List<Map<String, Object>> getUpcomingAppointments() {
@@ -123,5 +137,66 @@ public class McpMedicalTools {
 		res.put("start", app.getStart().toString());
 		res.put("status", "SUCCESS");
 		return res;
+	}
+
+	@Tool(description = "List all registered medical specialities sorted alphabetically by title")
+	public List<Map<String, Object>> listSpecialities() {
+		return specialityRepo.findAll().stream()
+				.sorted(Comparator.comparing(Speciality::getTitle, String.CASE_INSENSITIVE_ORDER))
+				.map(s -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", s.getId());
+					m.put("title", s.getTitle());
+					return m;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Register a new doctor with name, medical speciality, address, and optional map point")
+	public Map<String, Object> createDoctor(
+			@ToolParam(description = "Doctor's first name") String firstname,
+			@ToolParam(description = "Doctor's last name") String lastname,
+			@ToolParam(description = "Speciality ID (use listSpecialities to look up)", required = false) @Nullable Long specialityId,
+			@ToolParam(description = "Speciality title (matched case-insensitively if specialityId is omitted)", required = false) @Nullable String specialityTitle,
+			@ToolParam(description = "Street/practice address") String place,
+			@ToolParam(description = "City") String city,
+			@ToolParam(description = "Postal code (PLZ)") String plz,
+			@ToolParam(description = "Optional spatial Point ID (use listPoints to look up)", required = false) @Nullable Long pointId) {
+
+		Speciality spec = resolveSpeciality(specialityId, specialityTitle);
+		Point point = null;
+		if (pointId != null) {
+			point = pointRepo.findById(pointId)
+					.orElseThrow(() -> new IllegalArgumentException("Point not found with ID: " + pointId));
+		}
+
+		Doctor doc = new Doctor(null, firstname.trim(), lastname.trim(), spec, place.trim(), city.trim(), plz.trim(), point, null, null);
+		doc = doctorRepo.save(doc);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", doc.getId());
+		res.put("name", doc.getFirstname() + " " + doc.getLastname());
+		res.put("speciality", spec.getTitle());
+		res.put("city", doc.getCity());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	private Speciality resolveSpeciality(@Nullable Long specialityId, @Nullable String specialityTitle) {
+		if (specialityId != null) {
+			return specialityRepo.findById(specialityId)
+					.orElseThrow(() -> new IllegalArgumentException("Speciality not found with ID: " + specialityId));
+		}
+		if (specialityTitle != null && !specialityTitle.isBlank()) {
+			String needle = specialityTitle.trim();
+			return specialityRepo.findAll().stream()
+					.filter(s -> s.getTitle().equalsIgnoreCase(needle))
+					.findFirst()
+					.or(() -> specialityRepo.findAll().stream()
+							.filter(s -> s.getTitle().toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT)))
+							.findFirst())
+					.orElseThrow(() -> new IllegalArgumentException("Speciality not found with title: " + specialityTitle));
+		}
+		throw new IllegalArgumentException("Either specialityId or specialityTitle must be provided");
 	}
 }

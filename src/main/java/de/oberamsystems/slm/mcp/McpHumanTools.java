@@ -12,17 +12,23 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.model.Human;
 import de.oberamsystems.slm.model.HumanCategory;
 import de.oberamsystems.slm.model.HumanRepository;
+import de.oberamsystems.slm.model.Selfie;
+import de.oberamsystems.slm.model.SelfieRepository;
 
 @Service
 public class McpHumanTools {
 
 	@Autowired
 	private HumanRepository humanRepo;
+
+	@Autowired
+	private SelfieRepository selfieRepo;
 
 	@Tool(description = "List or search contacts (humans) sorted alphabetically by last name then first name. Use this to resolve humanId/contactId before creating life events, gifts, or romantic dates.")
 	public List<Map<String, Object>> listHumans(
@@ -67,6 +73,23 @@ public class McpHumanTools {
 		Map<String, Object> res = toMap(human);
 		res.put("status", "SUCCESS");
 		return res;
+	}
+
+	@Tool(description = "List recent selfie metadata entries (read-only) ordered by capture date descending")
+	public List<Map<String, Object>> listSelfies(
+			@ToolParam(description = "Maximum number of selfie entries to return (default 20)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 20;
+		return selfieRepo.findAll(Sort.by(Sort.Direction.DESC, "date")).stream()
+				.limit(max)
+				.map(s -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("id", s.getId());
+					m.put("date", s.getDate() != null ? s.getDate().toString() : null);
+					m.put("location", s.getLocation());
+					return m;
+				})
+				.collect(Collectors.toList());
 	}
 
 	private Map<String, Object> toMap(Human h) {
