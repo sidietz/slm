@@ -1445,7 +1445,7 @@ SLM already tracks personal contacts (`Human`), recurring milestones (`HumanEven
 ## ADR 036: Romantic Dates Management Architecture (UUIDv7, Significance Level vs. Rating, Generated Interval Duration & MCP Tools)
 
 ### Status
-Accepted (v0.0.3-rc20)
+Accepted (v0.0.3-rc21)
 
 ### Context
 Under Human Management, SLM already tracks contacts (`Human`), recurring milestones (`HumanEvent`), gifts (`Gift`), and photo memories (`Selfie`), but lacked a dedicated module to plan date ideas, log romantic outings with contacts, and distinguish how significant a date was (e.g. a casual first coffee vs. a milestone weekend trip) from how well it went.
@@ -1476,7 +1476,7 @@ Under Human Management, SLM already tracks contacts (`Human`), recurring milesto
 ## ADR 037: In-App AI Chat Interface with Configurable OpenAI-Compatible LLM & SLM MCP Tool Integration
 
 ### Status
-Accepted (v0.0.3-rc20)
+Accepted (v0.0.3-rc21)
 
 ### Context
 SLM already exposes 36+ Spring AI MCP tools across sessions, life events, wellness, medical, academics, vehicles, gifts, and dates via [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java) for external MCP clients. However, users could not invoke these tools directly from the SLM web UI using natural language (e.g., *"record a working session from 8.15 am to 4.45 pm"*), nor did `McpSessionTools` provide dedicated `WorkingSession` read/write tools capable of inferring unchanged billing metadata (`employer`, `project`, `hourlyRate`, `billable`, `taskCategory`) from the most recently recorded working session.
