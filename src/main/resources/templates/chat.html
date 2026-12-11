@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <th:block th:replace="~{fragments/layout :: standard-head('AI Chat')}"></th:block>
+    <meta th:if="${_csrf != null}" name="_csrf" th:content="${_csrf.token}" />
+    <meta th:if="${_csrf != null}" name="_csrf_header" th:content="${_csrf.headerName}" />
+    <style>
+        .chat-shell {
+            display: flex;
+            flex-direction: column;
+            height: calc(100vh - 290px);
+            min-height: 460px;
+            max-height: 760px;
+        }
+        .chat-messages {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            padding: 1.25rem;
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+        }
+        .chat-bubble {
+            max-width: 82%;
+            padding: 0.85rem 1.05rem;
+            border-radius: 1rem;
+            line-height: 1.5;
+            word-wrap: break-word;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+        }
+        .chat-bubble.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            color: #ffffff;
+            border-bottom-right-radius: 0.25rem;
+        }
+        .chat-bubble.assistant {
+            align-self: flex-start;
+            background: #ffffff;
+            color: #1e293b;
+            border: 1px solid #e2e8f0;
+            border-bottom-left-radius: 0.25rem;
+        }
+        .chat-bubble.error {
+            align-self: flex-start;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+            border-bottom-left-radius: 0.25rem;
+        }
+        .chat-meta {
+            font-size: 0.72rem;
+            opacity: 0.7;
+            margin-top: 0.35rem;
+        }
+        .chat-bubble.assistant code {
+            background: #f1f5f9;
+            padding: 0.1rem 0.35rem;
+            border-radius: 0.25rem;
+            color: #0f172a;
+            font-size: 0.88em;
+        }
+        .chat-bubble.assistant ul {
+            margin: 0.4rem 0 0.2rem 1.15rem;
+            padding: 0;
+        }
+        .prompt-chip {
+            cursor: pointer;
+            transition: transform 0.12s ease, background-color 0.12s ease;
+        }
+        .prompt-chip:hover {
+            transform: translateY(-1px);
+        }
+        .typing-dots span {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            margin-right: 4px;
+            border-radius: 50%;
+            background: #64748b;
+            animation: slmPulse 1.2s infinite ease-in-out;
+        }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes slmPulse {
+            0%, 80%, 100% { opacity: 0.25; transform: scale(0.85); }
+            40% { opacity: 1; transform: scale(1.1); }
+        }
+    </style>
+</head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('SLM AI Chat', 'Natural-language assistant powered by your local OpenAI-compatible LLM & SLM MCP tools', 'bi bi-chat-dots-fill', 'theme-sessions', '/', 'Dashboard')}"></header>
+
+    <main class="container mb-5">
+        <div class="card shadow-sm border-0 overflow-hidden">
+            <!-- Status & Controls Bar -->
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="badge text-bg-primary px-2.5 py-2">
+                        <i class="bi bi-cpu me-1"></i>
+                        <span id="chat-model-name" th:text="${modelName}">Qwen4-35B-A3B</span>
+                    </span>
+                    <span class="badge text-bg-light border text-secondary px-2.5 py-2" th:title="${baseUrl}">
+                        <i class="bi bi-hdd-network me-1"></i>
+                        <span th:text="${baseUrl}">http://192.168.168.55:9931</span>
+                    </span>
+                    <span class="badge text-bg-light border text-secondary px-2.5 py-2">
+                        <i class="bi bi-layers me-1"></i>
+                        Context:
+                        <span id="chat-token-count" th:text="${#numbers.formatInteger(estimatedTokens, 1, 'COMMA')}">0</span>
+                        /
+                        <span id="chat-context-window" th:text="${#numbers.formatInteger(contextWindowTokens, 1, 'COMMA')}">100,000</span>
+                        tokens
+                    </span>
+                </div>
+                <button type="button" id="reset-chat-btn" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-trash3 me-1"></i> Clear Chat
+                </button>
+            </div>
+
+            <!-- Chat Shell -->
+            <div class="chat-shell">
+                <div id="chat-messages" class="chat-messages">
+                    <!-- Empty State / Quick Prompts -->
+                    <div id="chat-empty-state" class="my-auto text-center py-4" th:classappend="${!history.isEmpty()} ? 'd-none' : ''">
+                        <div class="mb-3 text-primary" style="font-size: 2.5rem;">
+                            <i class="bi bi-stars"></i>
+                        </div>
+                        <h5 class="fw-bold text-dark mb-1">Ask SLM to log or inspect your life data</h5>
+                        <p class="text-muted small mb-4">
+                            Connected to all SLM MCP tools (sessions, working sessions, wellness, medical, academics, vehicles, gifts &amp; dates).
+                        </p>
+                        <div class="d-flex flex-wrap justify-content-center gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="Record a working session from 8.15 am to 4.45 pm">
+                                <i class="bi bi-briefcase me-1"></i> Record a working session from 8.15 am to 4.45 pm
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="Show my daily life balance for today">
+                                <i class="bi bi-pie-chart me-1"></i> Show my daily life balance for today
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="List my recent working sessions">
+                                <i class="bi bi-clock-history me-1"></i> List my recent working sessions
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="What are my upcoming birthdays and gifts?">
+                                <i class="bi bi-gift me-1"></i> Upcoming birthdays &amp; gifts
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Server-rendered Existing History -->
+                    <th:block th:each="turn : ${history}">
+                        <div class="chat-bubble" th:classappend="${turn.role == 'user'} ? 'user' : 'assistant'">
+                            <div class="chat-content" th:text="${turn.content}">Message</div>
+                            <div class="chat-meta" th:text="${turn.role == 'user' ? 'You • ' + turn.timestamp : modelName + ' • ' + turn.timestamp}"></div>
+                        </div>
+                    </th:block>
+                </div>
+
+                <!-- Input Form -->
+                <div class="card-footer bg-white border-top p-3">
+                    <form id="chat-form" class="d-flex gap-2 align-items-end">
+                        <textarea id="chat-input"
+                                  class="form-control"
+                                  rows="2"
+                                  placeholder="Type a message... (e.g. 'Record a working session from 8.15 am to 4.45 pm')"
+                                  autocomplete="off"></textarea>
+                        <button type="submit" id="send-btn" class="btn btn-primary px-4 py-2 fw-semibold">
+                            <i class="bi bi-send-fill me-1"></i> Send
+                        </button>
+                    </form>
+                    <div class="form-text small text-muted mt-1">
+                        Press <kbd>Enter</kbd> to send, <kbd>Shift+Enter</kbd> for a new line.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script th:inline="javascript">
+        (function () {
+            const messagesEl = document.getElementById('chat-messages');
+            const emptyStateEl = document.getElementById('chat-empty-state');
+            const formEl = document.getElementById('chat-form');
+            const inputEl = document.getElementById('chat-input');
+            const sendBtn = document.getElementById('send-btn');
+            const resetBtn = document.getElementById('reset-chat-btn');
+            const tokenCountEl = document.getElementById('chat-token-count');
+            const modelName = /*[[${modelName}]]*/ 'Qwen4-35B-A3B';
+
+            const csrfMeta = document.querySelector('meta[name="_csrf"]');
+            const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
+
+            function buildHeaders() {
+                const headers = { 'Content-Type': 'application/json' };
+                if (csrfMeta && csrfHeaderMeta) {
+                    headers[csrfHeaderMeta.content] = csrfMeta.content;
+                }
+                return headers;
+            }
+
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+
+            function formatAssistantText(text) {
+                let safe = escapeHtml(text);
+                safe = safe.replace(/`([^`]+)`/g, '<code>$1</code>');
+                safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+
+                const lines = safe.split('\n');
+                let html = '';
+                let inList = false;
+                for (const line of lines) {
+                    const bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
+                    if (bulletMatch) {
+                        if (!inList) {
+                            html += '<ul>';
+                            inList = true;
+                        }
+                        html += '<li>' + bulletMatch[1] + '</li>';
+                    } else {
+                        if (inList) {
+                            html += '</ul>';
+                            inList = false;
+                        }
+                        if (html.length > 0 && !html.endsWith('</ul>')) {
+                            html += '<br>';
+                        }
+                        html += line;
+                    }
+                }
+                if (inList) {
+                    html += '</ul>';
+                }
+                return html;
+            }
+
+            function currentTimeLabel() {
+                const now = new Date();
+                return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+            }
+
+            function appendBubble(role, text, isError) {
+                if (emptyStateEl) {
+                    emptyStateEl.classList.add('d-none');
+                }
+                const bubble = document.createElement('div');
+                bubble.className = 'chat-bubble ' + (isError ? 'error' : role);
+
+                const content = document.createElement('div');
+                content.className = 'chat-content';
+                if (role === 'assistant' && !isError) {
+                    content.innerHTML = formatAssistantText(text);
+                } else {
+                    content.textContent = text;
+                }
+
+                const meta = document.createElement('div');
+                meta.className = 'chat-meta';
+                meta.textContent = (role === 'user' ? 'You' : modelName) + ' • ' + currentTimeLabel();
+
+                bubble.appendChild(content);
+                bubble.appendChild(meta);
+                messagesEl.appendChild(bubble);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+                return bubble;
+            }
+
+            function appendThinkingIndicator() {
+                if (emptyStateEl) {
+                    emptyStateEl.classList.add('d-none');
+                }
+                const bubble = document.createElement('div');
+                bubble.className = 'chat-bubble assistant';
+                bubble.id = 'thinking-bubble';
+                bubble.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div><div class="chat-meta">Calling LLM &amp; SLM MCP tools…</div>';
+                messagesEl.appendChild(bubble);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+                return bubble;
+            }
+
+            function setBusy(busy) {
+                inputEl.disabled = busy;
+                sendBtn.disabled = busy;
+                resetBtn.disabled = busy;
+            }
+
+            async function sendMessage(text) {
+                const trimmed = text.trim();
+                if (!trimmed) return;
+
+                appendBubble('user', trimmed, false);
+                inputEl.value = '';
+                setBusy(true);
+                const thinking = appendThinkingIndicator();
+
+                try {
+                    const response = await fetch('/chat/message', {
+                        method: 'POST',
+                        headers: buildHeaders(),
+                        body: JSON.stringify({ message: trimmed })
+                    });
+                    const data = await response.json();
+                    thinking.remove();
+                    appendBubble('assistant', data.reply || 'No response received.', Boolean(data.error) || !response.ok);
+                    if (typeof data.estimatedTokens === 'number' && tokenCountEl) {
+                        tokenCountEl.textContent = data.estimatedTokens.toLocaleString('en-US');
+                    }
+                } catch (err) {
+                    thinking.remove();
+                    appendBubble('assistant', 'Network error while contacting SLM backend: ' + err.message, true);
+                } finally {
+                    setBusy(false);
+                    inputEl.focus();
+                }
+            }
+
+            // Format pre-rendered assistant messages on load
+            document.querySelectorAll('.chat-bubble.assistant .chat-content').forEach(el => {
+                el.innerHTML = formatAssistantText(el.textContent || '');
+            });
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+
+            formEl.addEventListener('submit', function (e) {
+                e.preventDefault();
+                sendMessage(inputEl.value);
+            });
+
+            inputEl.addEventListener('keydown', function (e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage(inputEl.value);
+                }
+            });
+
+            document.querySelectorAll('.prompt-chip').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const prompt = btn.getAttribute('data-prompt') || '';
+                    sendMessage(prompt);
+                });
+            });
+
+            resetBtn.addEventListener('click', async function () {
+                setBusy(true);
+                try {
+                    await fetch('/chat/reset', {
+                        method: 'POST',
+                        headers: buildHeaders()
+                    });
+                    messagesEl.querySelectorAll('.chat-bubble').forEach(el => el.remove());
+                    if (emptyStateEl) {
+                        emptyStateEl.classList.remove('d-none');
+                    }
+                    if (tokenCountEl) {
+                        tokenCountEl.textContent = '0';
+                    }
+                } finally {
+                    setBusy(false);
+                    inputEl.focus();
+                }
+            });
+        })();
+    </script>
+</body>
+
+</html>

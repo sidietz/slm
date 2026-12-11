@@ -1472,3 +1472,31 @@ Under Human Management, SLM already tracks contacts (`Human`), recurring milesto
 
 
 
+
+## ADR 037: In-App AI Chat Interface with Configurable OpenAI-Compatible LLM & SLM MCP Tool Integration
+
+### Status
+Accepted (v0.0.3-rc20)
+
+### Context
+SLM already exposes 36+ Spring AI MCP tools across sessions, life events, wellness, medical, academics, vehicles, gifts, and dates via [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java) for external MCP clients. However, users could not invoke these tools directly from the SLM web UI using natural language (e.g., *"record a working session from 8.15 am to 4.45 pm"*), nor did `McpSessionTools` provide dedicated `WorkingSession` read/write tools capable of inferring unchanged billing metadata (`employer`, `project`, `hourlyRate`, `billable`, `taskCategory`) from the most recently recorded working session.
+
+### Decision
+1. **Configurable OpenAI-Compatible Client**:
+   - Added `org.springframework.ai:spring-ai-starter-model-openai` (managed by Spring AI BOM `2.1.0`) to [`build.gradle`](build.gradle).
+   - Configured property- and environment-overridable defaults in [`application.properties`](src/main/resources/application.properties) and [`docker-compose.yml`](docker-compose.yml): `spring.ai.openai.base-url` (`http://192.168.168.55:9931`), `spring.ai.openai.chat.options.model` (`Qwen4-35B-A3B`), `slm.chat.context-window-tokens` (`100000`), and `spring.ai.openai.embedding.enabled=false`.
+2. **Direct Reuse of SLM MCP Tools & WorkingSession Inheritance**:
+   - Wired [`SlmChatService.java`](src/main/java/de/oberamsystems/slm/service/SlmChatService.java) (`ChatClient`) directly to `slmMcpToolCallbackProvider` so all 39 registered SLM MCP tools are available in-app with zero duplication.
+   - Extended [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java) with `getRecentWorkingSessions`, `listEmployers`, and `logWorkingSession` (default `inheritFromLast=true`), automatically carrying forward omitted `employer`, `project`, `hourlyRate`, `billable`, and `taskCategory` from the most recent `WorkingSession`.
+   - Injected current local date/time/weekday and timezone (`TimeZoneConfig.getZoneId()`) into the dynamic system prompt and bounded per-session history to `contextWindowTokens - systemPromptReserveTokens`.
+3. **Web UI & Navigation Integration**:
+   - Added [`ChatController.java`](src/main/java/de/oberamsystems/slm/controller/ChatController.java) (`/chat`, `POST /chat/message`, `POST /chat/reset`) and [`chat.html`](src/main/resources/templates/chat.html) with CSRF protection, XSS-safe Markdown rendering, quick-prompt chips, and context-window usage display.
+   - Added an **AI Chat** button to the left of **Sessions Hub** in [`index.html`](src/main/resources/templates/index.html) and between the **Back** and **Home** buttons in [`fragments/layout.html`](src/main/resources/templates/fragments/layout.html).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Natural-language data entry and querying directly inside SLM using a private, self-hosted OpenAI-compatible LLM.
+  - Deterministic working-session metadata inheritance both via LLM tool-calling (`getRecentWorkingSessions`) and server-side fallback (`logWorkingSession`).
+  - Automated tests mock `ChatModel` (`@MockitoBean`) so CI and Testcontainers remain completely offline-safe.
+- **Constraints**:
+  - Conversation history is stored in the HTTP session (ephemeral across server restarts) and bounded by a character-based token estimate within the configured context window.

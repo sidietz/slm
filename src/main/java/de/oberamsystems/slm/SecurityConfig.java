@@ -99,6 +99,7 @@ public class SecurityConfig {
 						.requestMatchers("/favicon.ico", "/favicon/**").permitAll()
 						.requestMatchers("/habit-entries", "/moods", "/learning-items", "/habits").permitAll()
 						.requestMatchers("/points", "/routes", "/car-trips", "/cars", "/refuelings", "/refuelings/**", "/stations", "/stations/**", "/car-expenses", "/car-expenses/**", "/drones", "/drones/**", "/drone-flights", "/drone-flights/**").permitAll()
+						.requestMatchers("/chat", "/chat/**").permitAll()
 						.requestMatchers("/mcp/**", "/sse").permitAll()
 						.requestMatchers("/api/**")
 						.authenticated().anyRequest().denyAll())
