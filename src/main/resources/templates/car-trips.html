@@ -5,18 +5,11 @@
 </head>
 <body class="bg-light">
 
-    <header th:replace="~{fragments/layout :: header('Car Trips', 'Vehicle journeys, routes taken, and duration tracking', 'bi bi-sign-turn-right', 'theme-cars', '/misc-management', 'Misc Dashboard')}"></header>
+    <header th:replace="~{fragments/layout :: header('Car Trips', 'Point-to-point vehicle journeys with automatic PostGIS distance & duration tracking', 'bi bi-sign-turn-right', 'theme-cars', '/misc-management', 'Misc Dashboard')}"></header>
 
     <main class="container my-5">
         <!-- Quick Nav -->
-        <div class="d-flex gap-2 mb-4 flex-wrap">
-            <a href="/cars" class="btn btn-outline-secondary btn-sm"><i class="bi bi-car-front me-1"></i> Vehicles</a>
-            <a href="/refuelings" class="btn btn-outline-secondary btn-sm"><i class="bi bi-fuel-pump me-1"></i> Refuelings</a>
-            <a href="/stations" class="btn btn-outline-secondary btn-sm"><i class="bi bi-ev-station me-1"></i> Stations</a>
-            <a href="/car-trips" class="btn btn-outline-primary btn-sm active"><i class="bi bi-sign-turn-right me-1"></i> Trips</a>
-            <a href="/routes" class="btn btn-outline-secondary btn-sm"><i class="bi bi-map me-1"></i> Routes</a>
-            <a href="/points" class="btn btn-outline-secondary btn-sm"><i class="bi bi-geo-alt me-1"></i> Points</a>
-        </div>
+        <div th:replace="~{fragments/layout :: mobility-nav('trips')}"></div>
 
         <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
             <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Validation error</span>
@@ -42,8 +35,9 @@
                                 <tr>
                                     <th class="ps-3" style="width: 60px;">ID</th>
                                     <th>Car</th>
-                                    <th>Route</th>
-                                    <th>Direction</th>
+                                    <th>Start Point</th>
+                                    <th>End Point</th>
+                                    <th>Distance</th>
                                     <th>Start</th>
                                     <th>End</th>
                                     <th>Duration</th>
@@ -56,14 +50,11 @@
                                     <td>
                                         <span class="badge bg-light text-dark border px-2 py-1" th:text="${e.car != null ? e.car.name : '—'}"></span>
                                     </td>
-                                    <td class="fw-semibold text-dark" th:text="${e.route != null ? e.route.name : '—'}"></td>
+                                    <td class="fw-semibold text-dark" th:text="${e.startPoint != null ? e.startPoint.name : '—'}"></td>
+                                    <td class="fw-semibold text-dark" th:text="${e.endPoint != null ? e.endPoint.name : '—'}"></td>
                                     <td>
-                                        <span th:if="${e.isWayBack}" class="badge bg-warning-subtle text-warning-emphasis rounded-pill px-2 py-1">
-                                            <i class="bi bi-arrow-return-left me-1"></i> Return
-                                        </span>
-                                        <span th:unless="${e.isWayBack}" class="badge bg-light text-muted border rounded-pill px-2 py-1">
-                                            Outbound
-                                        </span>
+                                        <span th:if="${e.distance != null}" class="badge bg-info-subtle text-info-emphasis rounded-pill px-2 py-1" th:text="${e.distance} + ' km'"></span>
+                                        <span th:unless="${e.distance != null}" class="text-muted">—</span>
                                     </td>
                                     <td class="text-muted small" th:text="${#temporals.format(e.start, 'dd.MM.yyyy HH:mm')}"></td>
                                     <td class="text-muted small" th:text="${#temporals.format(e.end, 'dd.MM.yyyy HH:mm')}"></td>
@@ -71,22 +62,22 @@
                                         <span class="code-pill" th:text="${{e.duration}}"></span>
                                     </td>
                                     <td class="text-end pe-3">
-                                        <button type="button" 
-                                                class="btn btn-sm btn-outline-primary" 
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary"
                                                 title="Edit Car Trip"
                                                 th:data-id="${e.id}"
                                                 th:data-car-id="${e.car != null ? e.car.id : ''}"
-                                                th:data-route-id="${e.route != null ? e.route.id : ''}"
-                                                th:data-is-way-back="${e.isWayBack}"
-                                                th:data-start="${e.start}"
-                                                th:data-end="${e.end}"
+                                                th:data-start-point-id="${e.startPoint != null ? e.startPoint.id : ''}"
+                                                th:data-end-point-id="${e.endPoint != null ? e.endPoint.id : ''}"
+                                                th:data-start="${{e.start}}"
+                                                th:data-end="${{e.end}}"
                                                 onclick="populateEditCarTripModal(this)">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                     </td>
                                 </tr>
                                 <tr th:if="${#lists.isEmpty(cartrips)}">
-                                    <td colspan="8" class="text-center py-4 text-muted">No car trips logged yet. Click "Add Car Trip" above to record a journey.</td>
+                                    <td colspan="9" class="text-center py-4 text-muted">No car trips logged yet. Click "Add Car Trip" above to record a journey.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -117,16 +108,21 @@
                                 </select>
                             </div>
                             <div class="col-12">
-                                <label for="modalCarTripRoute" class="form-label fw-semibold">Route <span class="text-danger">*</span></label>
-                                <select id="modalCarTripRoute" name="route" class="form-select" required>
-                                    <option th:each="p : ${routes}" th:value="${p.id}" th:text="${p.name}"></option>
+                                <label for="modalCarTripStartPoint" class="form-label fw-semibold">Start Point <span class="text-danger">*</span></label>
+                                <select id="modalCarTripStartPoint" name="startPoint" class="form-select" required>
+                                    <option th:each="p : ${points}" th:value="${p.id}" th:text="${p.name}"></option>
                                 </select>
                             </div>
-                            <div class="col-12">
-                                <div class="form-check form-switch mt-1">
-                                    <input class="form-check-input" type="checkbox" id="modalCarTripIsWayBack" name="isWayBack">
-                                    <label class="form-check-label fw-semibold" for="modalCarTripIsWayBack">Return Trip (Way Back)</label>
+                            <div class="col-12 d-flex align-items-end gap-2">
+                                <div class="flex-grow-1">
+                                    <label for="modalCarTripEndPoint" class="form-label fw-semibold">End Point <span class="text-danger">*</span></label>
+                                    <select id="modalCarTripEndPoint" name="endPoint" class="form-select" required>
+                                        <option th:each="p : ${points}" th:value="${p.id}" th:text="${p.name}"></option>
+                                    </select>
                                 </div>
+                                <button type="button" class="btn btn-outline-secondary" title="Swap Start and End Points" onclick="swapCarTripPoints()">
+                                    <i class="bi bi-arrow-down-up"></i>
+                                </button>
                             </div>
                             <div class="col-md-6">
                                 <label for="modalCarTripStart" class="form-label fw-semibold">Start Time <span class="text-danger">*</span></label>
@@ -152,13 +148,20 @@
     <footer th:replace="~{fragments/layout :: footer}"></footer>
 
     <script>
+        function swapCarTripPoints() {
+            const startSel = document.getElementById('modalCarTripStartPoint');
+            const endSel = document.getElementById('modalCarTripEndPoint');
+            const tmp = startSel.value;
+            startSel.value = endSel.value;
+            endSel.value = tmp;
+        }
+
         function openCreateCarTripModal() {
             document.getElementById('carTripForm').reset();
             document.getElementById('modalCarTripId').value = '';
             document.getElementById('carTripModalLabel').innerHTML = '<i class="bi bi-sign-turn-right me-2 text-primary"></i>Add Car Trip';
             document.getElementById('modalCarTripSubmitBtn').innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Car Trip';
             document.getElementById('modalCarTripSubmitBtn').className = 'btn btn-primary fw-semibold px-4';
-            document.getElementById('modalCarTripIsWayBack').checked = false;
 
             const now = new Date();
             const pad = (n) => String(n).padStart(2, '0');
@@ -174,8 +177,8 @@
             const ds = btn.dataset;
             document.getElementById('modalCarTripId').value = ds.id || '';
             document.getElementById('modalCarTripCar').value = ds.carId || '';
-            document.getElementById('modalCarTripRoute').value = ds.routeId || '';
-            document.getElementById('modalCarTripIsWayBack').checked = ds.isWayBack === 'true';
+            document.getElementById('modalCarTripStartPoint').value = ds.startPointId || '';
+            document.getElementById('modalCarTripEndPoint').value = ds.endPointId || '';
             document.getElementById('modalCarTripStart').value = ds.start || '';
             document.getElementById('modalCarTripEnd').value = ds.end || '';
 

@@ -19,8 +19,6 @@ import de.oberamsystems.slm.model.Manufacturer;
 import de.oberamsystems.slm.model.ManufacturerRepository;
 import de.oberamsystems.slm.model.Point;
 import de.oberamsystems.slm.model.PointRepository;
-import de.oberamsystems.slm.model.Route;
-import de.oberamsystems.slm.model.RouteRepository;
 import de.oberamsystems.slm.model.Vendor;
 import de.oberamsystems.slm.model.VendorRepository;
 
@@ -29,9 +27,6 @@ import de.oberamsystems.slm.model.VendorRepository;
 public class RouteController {
 
 	Logger log = LoggerFactory.getLogger(RouteController.class);
-	
-	@Autowired
-	private RouteRepository repo;
 	
 	@Autowired
 	private CarRepository carRepo;
@@ -47,43 +42,6 @@ public class RouteController {
 	
 	@Autowired
 	private VendorRepository vendorRepo;
-	
-	@GetMapping("/routes")
-	public String addBooks(@RequestParam(required = false) Long id, Model model) {
-		model.addAttribute("routes", repo.findAll(Sort.by(Sort.Direction.ASC, "name")));
-		model.addAttribute("points", pointRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
-		Route r = new Route();
-		model.addAttribute("route", r);
-		return "routes";
-	}
-	
-	public String submitBooks(Route tt, Model model) {
-		return submitBooks(tt, model, new org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap());
-	}
-
-	@PostMapping("/routes")
-	public String submitBooks(@ModelAttribute Route tt, Model model, RedirectAttributes redirectAttributes) {
-		if (tt.getStart() == null || tt.getStart().getId() == null || !pointRepo.existsById(tt.getStart().getId())
-				|| tt.getEnd() == null || tt.getEnd().getId() == null || !pointRepo.existsById(tt.getEnd().getId())) {
-			redirectAttributes.addFlashAttribute("errorMessage", "Start and end points are required.");
-			return "redirect:/routes";
-		}
-		if (tt.getStart().getId() != null && tt.getEnd().getId() != null) {
-			try {
-				Double dist = repo.calculateAirDistance(tt.getStart().getId(), tt.getEnd().getId());
-				if (dist != null) {
-					tt.setAirDistance(dist);
-				}
-			} catch (Exception e) {
-				log.warn("Could not calculate air distance via PostGIS: {}", e.getMessage());
-			}
-		}
-		if (tt.getId() != null && (tt.getId() <= 0 || !repo.existsById(tt.getId()))) {
-			tt.setId(null);
-		}
-		repo.save(tt);
-		return "redirect:/routes";
-	}
 	
 	@GetMapping("/points")
 	public String addPoints(@RequestParam(required = false) Long id, Model model) {
@@ -107,7 +65,7 @@ public class RouteController {
 	@GetMapping("/car-trips")
 	public String addCarTrips(@RequestParam(required = false) Long id, Model model) {
 		model.addAttribute("cartrips", carTripRepo.findAll(Sort.by(Sort.Direction.DESC, "start")));
-		model.addAttribute("routes", repo.findAll(Sort.by(Sort.Direction.ASC, "name")));
+		model.addAttribute("points", pointRepo.findAll(Sort.by(Sort.Direction.DESC, "isHome").and(Sort.by(Sort.Direction.ASC, "name"))));
 		model.addAttribute("cars", carRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
 		model.addAttribute("cartrip", new CarTrip());
 		return "car-trips";
@@ -136,8 +94,9 @@ public class RouteController {
 			redirectAttributes.addFlashAttribute("errorMessage", "Car is required.");
 			return "redirect:/car-trips";
 		}
-		if (rs.getRoute() == null || rs.getRoute().getId() == null || !repo.existsById(rs.getRoute().getId())) {
-			redirectAttributes.addFlashAttribute("errorMessage", "Route is required.");
+		if (rs.getStartPoint() == null || rs.getStartPoint().getId() == null || !pointRepo.existsById(rs.getStartPoint().getId())
+				|| rs.getEndPoint() == null || rs.getEndPoint().getId() == null || !pointRepo.existsById(rs.getEndPoint().getId())) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Start and end points are required.");
 			return "redirect:/car-trips";
 		}
 		if (rs.getId() != null && (rs.getId() <= 0 || !carTripRepo.existsById(rs.getId()))) {

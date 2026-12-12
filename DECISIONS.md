@@ -1500,3 +1500,29 @@ SLM already exposes 36+ Spring AI MCP tools across sessions, life events, wellne
   - Automated tests mock `ChatModel` (`@MockitoBean`) so CI and Testcontainers remain completely offline-safe.
 - **Constraints**:
   - Conversation history is stored in the HTTP session (ephemeral across server restarts) and bounded by a character-based token estimate within the configured context window.
+
+## ADR 038: Direct Point-to-Point Car Trips with PostGIS Geodesic Distance (Removal of `Route`)
+
+### Status
+Accepted (v0.0.3-rc22)
+
+### Context
+`CarTrip` previously depended on an intermediate `Route` entity (`route_id`) plus a boolean `is_way_back` direction flag, which predated PostGIS integration in SLM. Now that `Point` stores WGS84 `geography(Point, 4326)` geometries with GIST indexing, maintaining a separate `route` catalog exclusively for `car_trip` added unnecessary indirection and duplicated start/end point selection.
+
+### Decision
+1. **Direct Point Foreign Keys & PostGIS Trigger-Maintained Distance (Option A)**:
+   - Replaced `route_id` and `is_way_back` on `car_trip` with `start_point_id BIGINT NOT NULL REFERENCES point(id)`, `end_point_id BIGINT NOT NULL REFERENCES point(id)`, and `distance DOUBLE PRECISION` (in km).
+   - Because PostgreSQL forbids cross-table subqueries inside `GENERATED ALWAYS AS (...) STORED` expressions, `car_trip.distance` is maintained automatically via PostGIS triggers:
+     - `calculate_car_trip_distance()` (`BEFORE INSERT OR UPDATE OF start_point_id, end_point_id ON car_trip`) computing `ROUND((ST_Distance(start_geom, end_geom) / 1000.0)::numeric, 2)`.
+     - `update_car_trips_on_point_change()` (`AFTER UPDATE OF latitude, longitude ON point`) keeping distances synchronized whenever a `Point`'s coordinates change.
+   - Mapped `CarTrip.distance` in JPA as `@Column(name = "distance", insertable = false, updatable = false)` with `@Generated(event = { EventType.INSERT, EventType.UPDATE })`.
+2. **Zero-Data-Loss Transactional Migration & Full `Route` Removal**:
+   - Authored [`migration_2026-12-12.sql`](src/main/resources/migration_2026-12-12.sql) (`BEGIN;` ... `COMMIT;`) backfilling `start_point_id` and `end_point_id` from `route` while honoring `is_way_back` (swapping start/end for return trips), computing `distance` via PostGIS, and then dropping `route_id`, `is_way_back`, legacy route triggers, and `route`.
+   - Removed `Route.java`, `RouteRepository.java`, `/routes` endpoints, `routes.html`, `/routes` nav links, and `McpVehicleTools.listRoutes`, and updated `car-trips.html`, `RouteController.java`, `McpVehicleTools.getCarTrips`/`logCarTrip`, and baseline schemas (`tables.sql`, `init.sql`, `schema-init.sql`).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Eliminates the redundant `Route` entity and `is_way_back` toggle while preserving normalized `Point` foreign keys and automatic PostGIS geodesic distance calculation.
+  - Simplifies both the `/car-trips` UI (with a quick Swap Points button) and MCP tool workflows (`listPoints` → `logCarTrip`).
+- **Constraints**:
+  - Legacy databases must execute [`migration_2026-12-12.sql`](src/main/resources/migration_2026-12-12.sql) before deploying `v0.0.3-rc21+`.

@@ -47,6 +47,28 @@
         </div>
     </header>
 
+    <!-- Mobility Quick Nav Fragment -->
+    <div th:fragment="mobility-nav(active)" class="d-flex gap-2 mb-4 flex-wrap">
+        <a th:href="@{/cars}" th:class="${active == 'cars'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-car-front me-1"></i> Vehicles
+        </a>
+        <a th:href="@{/refuelings}" th:class="${active == 'refuelings'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-fuel-pump me-1"></i> Refuelings
+        </a>
+        <a th:href="@{/car-expenses}" th:class="${active == 'expenses'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-receipt me-1"></i> Expenses
+        </a>
+        <a th:href="@{/stations}" th:class="${active == 'stations'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-ev-station me-1"></i> Stations
+        </a>
+        <a th:href="@{/car-trips}" th:class="${active == 'trips'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-sign-turn-right me-1"></i> Trips
+        </a>
+        <a th:href="@{/points}" th:class="${active == 'points'} ? 'btn btn-outline-primary btn-sm active' : 'btn btn-outline-secondary btn-sm'">
+            <i class="bi bi-geo-alt me-1"></i> Points
+        </a>
+    </div>
+
     <!-- Standard Footer Fragment -->
     <footer th:fragment="footer" class="slm-footer">
         <div class="container">
