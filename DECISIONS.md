@@ -1504,7 +1504,7 @@ SLM already exposes 36+ Spring AI MCP tools across sessions, life events, wellne
 ## ADR 038: Direct Point-to-Point Car Trips with PostGIS Geodesic Distance (Removal of `Route`)
 
 ### Status
-Accepted (v0.0.3-rc21)
+Accepted (v0.0.3-rc22)
 
 ### Context
 `CarTrip` previously depended on an intermediate `Route` entity (`route_id`) plus a boolean `is_way_back` direction flag, which predated PostGIS integration in SLM. Now that `Point` stores WGS84 `geography(Point, 4326)` geometries with GIST indexing, maintaining a separate `route` catalog exclusively for `car_trip` added unnecessary indirection and duplicated start/end point selection.
