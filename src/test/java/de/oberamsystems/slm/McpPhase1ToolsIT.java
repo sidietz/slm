@@ -181,7 +181,6 @@ public class McpPhase1ToolsIT extends AbstractIntegrationTest {
 		assertEquals("Factorio", gaming.get("game"));
 
 		assertNotNull(vehicleTools.listCars());
-		assertNotNull(vehicleTools.listRoutes());
 		assertNotNull(vehicleTools.getCarTrips(null, 5));
 	}
 }

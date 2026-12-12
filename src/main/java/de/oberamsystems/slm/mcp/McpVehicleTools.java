@@ -42,8 +42,6 @@ import de.oberamsystems.slm.model.Point;
 import de.oberamsystems.slm.model.PointRepository;
 import de.oberamsystems.slm.model.Refueling;
 import de.oberamsystems.slm.model.RefuelingRepository;
-import de.oberamsystems.slm.model.Route;
-import de.oberamsystems.slm.model.RouteRepository;
 import de.oberamsystems.slm.model.Station;
 import de.oberamsystems.slm.model.StationRepository;
 import de.oberamsystems.slm.model.StationType;
@@ -72,9 +70,6 @@ public class McpVehicleTools {
 
 	@Autowired
 	private CarTripRepository carTripRepository;
-
-	@Autowired
-	private RouteRepository routeRepository;
 
 	@Autowired
 	private PointRepository pointRepository;
@@ -414,24 +409,6 @@ public class McpVehicleTools {
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "List all saved routes sorted alphabetically by name. Use this to resolve routeId before logging a car trip.")
-	public List<Map<String, Object>> listRoutes() {
-		return routeRepository.findAll().stream()
-				.sorted(Comparator.comparing(r -> r.getName() != null ? r.getName() : "", String.CASE_INSENSITIVE_ORDER))
-				.map(r -> {
-					Map<String, Object> m = new LinkedHashMap<>();
-					m.put("id", r.getId());
-					m.put("name", r.getName());
-					m.put("description", r.getDescription());
-					m.put("startPoint", r.getStart() != null ? r.getStart().getName() : null);
-					m.put("endPoint", r.getEnd() != null ? r.getEnd().getName() : null);
-					m.put("airDistanceKm", r.getAirDistance());
-					m.put("driveDistanceKm", r.getDriveDistance());
-					return m;
-				})
-				.collect(Collectors.toList());
-	}
-
 	@Tool(description = "Retrieve recent car trips ordered by most recent first, optionally filtered by carId")
 	public List<Map<String, Object>> getCarTrips(
 			@ToolParam(description = "Optional car ID to filter by", required = false) @Nullable Long carId,
@@ -446,9 +423,11 @@ public class McpVehicleTools {
 					m.put("id", t.getId());
 					m.put("carId", t.getCar() != null ? t.getCar().getId() : null);
 					m.put("carName", t.getCar() != null ? t.getCar().getName() : null);
-					m.put("routeId", t.getRoute() != null ? t.getRoute().getId() : null);
-					m.put("routeName", t.getRoute() != null ? t.getRoute().getName() : null);
-					m.put("isWayBack", t.isWayBack());
+					m.put("startPointId", t.getStartPoint() != null ? t.getStartPoint().getId() : null);
+					m.put("startPointName", t.getStartPoint() != null ? t.getStartPoint().getName() : null);
+					m.put("endPointId", t.getEndPoint() != null ? t.getEndPoint().getId() : null);
+					m.put("endPointName", t.getEndPoint() != null ? t.getEndPoint().getName() : null);
+					m.put("distanceKm", t.getDistance());
 					m.put("start", t.getStart() != null ? t.getStart().toString() : null);
 					m.put("end", t.getEnd() != null ? t.getEnd().toString() : null);
 					m.put("durationMinutes", t.getDuration() != null ? t.getDuration().toMinutes() : null);
@@ -457,18 +436,20 @@ public class McpVehicleTools {
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "Log a completed car trip for a registered vehicle and route")
+	@Tool(description = "Log a completed car trip between two saved spatial map points; PostGIS automatically calculates the geodesic distance in km")
 	public Map<String, Object> logCarTrip(
 			@ToolParam(description = "ID of the vehicle (use listCars to look up)") Long carId,
-			@ToolParam(description = "ID of the route (use listRoutes to look up)") Long routeId,
+			@ToolParam(description = "ID of the start Point (use listPoints to look up)") Long startPointId,
+			@ToolParam(description = "ID of the end Point (use listPoints to look up)") Long endPointId,
 			@ToolParam(description = "Trip start time in format YYYY-MM-DDTHH:mm") String startStr,
-			@ToolParam(description = "Trip end time in format YYYY-MM-DDTHH:mm") String endStr,
-			@ToolParam(description = "True if driving the route in reverse direction (default false)", required = false) @Nullable Boolean isWayBack) {
+			@ToolParam(description = "Trip end time in format YYYY-MM-DDTHH:mm") String endStr) {
 
 		Car car = carRepository.findById(carId)
 				.orElseThrow(() -> new IllegalArgumentException("Vehicle not found with ID: " + carId));
-		Route route = routeRepository.findById(routeId)
-				.orElseThrow(() -> new IllegalArgumentException("Route not found with ID: " + routeId));
+		Point startPoint = pointRepository.findById(startPointId)
+				.orElseThrow(() -> new IllegalArgumentException("Start point not found with ID: " + startPointId));
+		Point endPoint = pointRepository.findById(endPointId)
+				.orElseThrow(() -> new IllegalArgumentException("End point not found with ID: " + endPointId));
 		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
 		OffsetDateTime end = StringToOffsetDateTimeConverter.parse(endStr);
 		if (start == null || end == null) {
@@ -477,24 +458,25 @@ public class McpVehicleTools {
 
 		CarTrip trip = new CarTrip();
 		trip.setCar(car);
-		trip.setRoute(route);
+		trip.setStartPoint(startPoint);
+		trip.setEndPoint(endPoint);
 		trip.setStart(start);
 		trip.setEnd(end);
-		trip.setWayBack(Boolean.TRUE.equals(isWayBack));
-		trip = carTripRepository.save(trip);
+		trip = carTripRepository.saveAndFlush(trip);
 
 		Map<String, Object> res = new LinkedHashMap<>();
 		res.put("id", trip.getId());
 		res.put("carName", car.getName());
-		res.put("routeName", route.getName());
-		res.put("isWayBack", trip.isWayBack());
+		res.put("startPoint", startPoint.getName());
+		res.put("endPoint", endPoint.getName());
+		res.put("distanceKm", trip.getDistance());
 		res.put("start", trip.getStart().toString());
 		res.put("end", trip.getEnd().toString());
 		res.put("status", "SUCCESS");
 		return res;
 	}
 
-	@Tool(description = "List all saved spatial map points sorted alphabetically by name. Use this to resolve pointId for romantic dates, doctors, or routes.")
+	@Tool(description = "List all saved spatial map points sorted alphabetically by name. Use this to resolve pointId for car trips, romantic dates, or doctors.")
 	public List<Map<String, Object>> listPoints(
 			@ToolParam(description = "Optional keyword to match point name or description", required = false) @Nullable String search) {
 

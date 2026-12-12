@@ -94,7 +94,7 @@ Whenever database schemas, tables, triggers, or functions are modified, agents m
 ### Mandatory Schema Elements
 - **PostGIS**: Always include `CREATE EXTENSION IF NOT EXISTS postgis;`.
 - **Spatial Geometry**: `point.geom` must be `geography(Point, 4326)` with GIST index `idx_point_geom`.
-- **Triggers**: Preserve geodesic air distance triggers for routes (`calculate_route_air_distance()`) and doctors (`calculate_doctor_air_distance()`).
+- **Triggers**: Preserve geodesic air distance triggers for car trips (`calculate_car_trip_distance()`, `update_car_trips_on_point_change()`) and doctors (`calculate_doctor_air_distance()`).
 - **Helper Functions**: Preserve `this_years_birthday(date)` required by `Human.java` `@Formula`.
 
 ---

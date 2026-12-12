@@ -15,39 +15,48 @@ import io.hypersistence.utils.hibernate.type.interval.PostgreSQLIntervalType;
 
 @Entity
 public class CarTrip {
-	
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private @Nullable Long id;
-	
+
 	@ManyToOne
 	@JoinColumn(name = "car_id", referencedColumnName = "id")
 	private Car car;
-	
+
 	@ManyToOne
-	private Route route;
-	
-	@Column(name = "is_way_back")
-	private boolean isWayBack;
-	
+	@JoinColumn(name = "start_point_id", referencedColumnName = "id")
+	private Point startPoint;
+
+	@ManyToOne
+	@JoinColumn(name = "end_point_id", referencedColumnName = "id")
+	private Point endPoint;
+
+	@Column(name = "distance", insertable = false, updatable = false)
+	@Generated(event = { EventType.INSERT, EventType.UPDATE })
+	private @Nullable Double distance;
+
 	@Column(name = "starttime", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime start;
+
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime end;
+
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "duration", columnDefinition = "interval", insertable = false, updatable = false)
 	@Generated(event = { EventType.INSERT, EventType.UPDATE })
 	private @Nullable Duration duration;
-	
+
 	public CarTrip() {
 	}
 
-	public CarTrip(@Nullable Long id, Car car, Route route, boolean isWayBack, OffsetDateTime start, OffsetDateTime end, @Nullable Duration duration) {
+	public CarTrip(@Nullable Long id, Car car, Point startPoint, Point endPoint, OffsetDateTime start,
+			OffsetDateTime end, @Nullable Duration duration) {
 		super();
 		this.id = id;
 		this.car = car;
-		this.route = route;
-		this.isWayBack = isWayBack;
+		this.startPoint = startPoint;
+		this.endPoint = endPoint;
 		this.start = start;
 		this.end = end;
 		this.duration = duration;
@@ -61,28 +70,28 @@ public class CarTrip {
 		this.car = car;
 	}
 
-	public Route getRoute() {
-		return route;
+	public Point getStartPoint() {
+		return startPoint;
 	}
 
-	public void setRoute(Route route) {
-		this.route = route;
+	public void setStartPoint(Point startPoint) {
+		this.startPoint = startPoint;
 	}
 
-	public boolean isWayBack() {
-		return isWayBack;
+	public Point getEndPoint() {
+		return endPoint;
 	}
 
-	public void setWayBack(boolean isWayBack) {
-		this.isWayBack = isWayBack;
+	public void setEndPoint(Point endPoint) {
+		this.endPoint = endPoint;
 	}
-	
-	public void setIsWayBack(boolean isWayBack) {
-		this.isWayBack = isWayBack;
+
+	public @Nullable Double getDistance() {
+		return distance;
 	}
-	
-	public boolean getIsWayBack() {
-		return isWayBack;
+
+	public void setDistance(@Nullable Double distance) {
+		this.distance = distance;
 	}
 
 	public OffsetDateTime getStart() {

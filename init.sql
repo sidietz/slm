@@ -334,9 +334,8 @@ serial_number TEXT, type BIGINT NOT NULL REFERENCES device_type(id),
 purchase_date DATE, price REAL, vendor_id BIGINT NOT NULL REFERENCES vendor(id), manufacturer_id
 BIGINT NOT NULL REFERENCES manufacturer(id));
 
-CREATE TABLE route(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL, description TEXT, start_point BIGINT NOT NULL REFERENCES point(id), end_point BIGINT NOT NULL REFERENCES point(id), air_distance DOUBLE PRECISION, drive_distance REAL NOT NULL);
 CREATE TABLE car(id BIGSERIAL PRIMARY KEY, vin TEXT, name TEXT, model_name TEXT, key_number TEXT, manufacturer_id BIGINT NOT NULL REFERENCES manufacturer(id), vendor_id BIGINT NOT NULL REFERENCES vendor(id), purchase_date DATE, approval_date DATE, manufacturing_date DATE, purchase_price REAL, sell_price REAL, purchase_kilometers BIGINT, sell_kilometers BIGINT, price_per_100_km REAL, target_sell_date DATE, residual_value NUMERIC(10, 2));
-CREATE TABLE car_trip(id BIGSERIAL PRIMARY KEY, car_id BIGSERIAL NOT NULL REFERENCES car(id), route_id BIGSERIAL NOT NULL REFERENCES route(id), is_way_back BOOLEAN, starttime TIMESTAMPTZ, endtime TIMESTAMPTZ, duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED);
+CREATE TABLE car_trip(id BIGSERIAL PRIMARY KEY, car_id BIGINT NOT NULL REFERENCES car(id), start_point_id BIGINT NOT NULL REFERENCES point(id), end_point_id BIGINT NOT NULL REFERENCES point(id), distance DOUBLE PRECISION, starttime TIMESTAMPTZ, endtime TIMESTAMPTZ, duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED);
 
 CREATE TABLE reading_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, book_id BIGINT REFERENCES book(id), start_page_count INTEGER, end_page_count INTEGER, reading_speed REAL);
 
@@ -372,47 +371,47 @@ CREATE TABLE appointment(id BIGSERIAL PRIMARY KEY, doctor_id BIGINT NOT NULL REF
 
 CREATE TABLE selfie(id BIGSERIAL PRIMARY KEY, created_at DATE, location TEXT);
 
--- 4. Route Air Distance Triggers
-CREATE OR REPLACE FUNCTION calculate_route_air_distance()
+-- 4. Car Trip Distance Triggers
+CREATE OR REPLACE FUNCTION calculate_car_trip_distance()
 RETURNS TRIGGER AS $$
 DECLARE
     start_geom geography;
     end_geom geography;
 BEGIN
-    SELECT geom INTO start_geom FROM point WHERE id = NEW.start_point;
-    SELECT geom INTO end_geom FROM point WHERE id = NEW.end_point;
-    
+    SELECT geom INTO start_geom FROM point WHERE id = NEW.start_point_id;
+    SELECT geom INTO end_geom FROM point WHERE id = NEW.end_point_id;
+
     IF start_geom IS NOT NULL AND end_geom IS NOT NULL THEN
-        NEW.air_distance := ROUND((ST_Distance(start_geom, end_geom) / 1000.0)::numeric, 2);
+        NEW.distance := ROUND((ST_Distance(start_geom, end_geom) / 1000.0)::numeric, 2);
     END IF;
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_route_air_distance ON route;
-CREATE TRIGGER trg_route_air_distance
-BEFORE INSERT OR UPDATE OF start_point, end_point ON route
+DROP TRIGGER IF EXISTS trg_car_trip_distance ON car_trip;
+CREATE TRIGGER trg_car_trip_distance
+BEFORE INSERT OR UPDATE OF start_point_id, end_point_id ON car_trip
 FOR EACH ROW
-EXECUTE FUNCTION calculate_route_air_distance();
+EXECUTE FUNCTION calculate_car_trip_distance();
 
-CREATE OR REPLACE FUNCTION update_routes_on_point_change()
+CREATE OR REPLACE FUNCTION update_car_trips_on_point_change()
 RETURNS TRIGGER AS $$
 BEGIN
-    UPDATE route r
-    SET air_distance = ROUND((ST_Distance(p1.geom, p2.geom) / 1000.0)::numeric, 2)
+    UPDATE car_trip ct
+    SET distance = ROUND((ST_Distance(p1.geom, p2.geom) / 1000.0)::numeric, 2)
     FROM point p1, point p2
-    WHERE r.start_point = p1.id
-      AND r.end_point = p2.id
+    WHERE ct.start_point_id = p1.id
+      AND ct.end_point_id = p2.id
       AND (p1.id = NEW.id OR p2.id = NEW.id);
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
-DROP TRIGGER IF EXISTS trg_point_update_route_air_distance ON point;
-CREATE TRIGGER trg_point_update_route_air_distance
+DROP TRIGGER IF EXISTS trg_point_update_car_trip_distance ON point;
+CREATE TRIGGER trg_point_update_car_trip_distance
 AFTER UPDATE OF latitude, longitude ON point
 FOR EACH ROW
-EXECUTE FUNCTION update_routes_on_point_change();
+EXECUTE FUNCTION update_car_trips_on_point_change();
 
 -- 5. Doctor Air Distance Triggers
 CREATE OR REPLACE FUNCTION calculate_doctor_air_distance()

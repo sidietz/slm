@@ -19,10 +19,6 @@ public class Point {
 	private @Nullable Double latitude;
 	private @Nullable Double longitude;
 	private Boolean isHome = false;
-	@OneToMany(mappedBy="start")
-	private List<Route> starts = new ArrayList<Route>();
-	@OneToMany(mappedBy="end")
-	private List<Route> ends = new ArrayList<Route>();
 	@OneToMany(mappedBy="point")
 	private List<Doctor> doctors = new ArrayList<Doctor>();
 
@@ -77,22 +73,6 @@ public class Point {
 
 	public void setLongitude(@Nullable Double longitude) {
 		this.longitude = longitude;
-	}
-
-	public List<Route> getStarts() {
-		return starts;
-	}
-
-	public void setStarts(List<Route> starts) {
-		this.starts = starts;
-	}
-
-	public List<Route> getEnds() {
-		return ends;
-	}
-
-	public void setEnds(List<Route> ends) {
-		this.ends = ends;
 	}
 
 	public Boolean getIsHome() {

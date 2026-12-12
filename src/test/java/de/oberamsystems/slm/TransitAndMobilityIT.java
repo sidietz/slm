@@ -32,9 +32,6 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
     private PointRepository pointRepository;
 
     @Autowired
-    private RouteRepository routeRepository;
-
-    @Autowired
     private ManufacturerRepository manufacturerRepository;
 
     @Autowired
@@ -90,29 +87,7 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
         Point endPoint = new Point(null, "Garmisch-Partenkirchen", "Alpine Resort", 47.492094, 11.095767, false);
         endPoint = pointRepository.saveAndFlush(endPoint);
 
-        // 2. Routes: GET /routes & POST /routes with PostGIS air distance calculation
-        mockMvc.perform(get("/routes"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("routes"))
-                .andExpect(model().attributeExists("routes", "points", "route"))
-                .andExpect(content().string(containsString("Munich Central")));
-
-        mockMvc.perform(post("/routes")
-                        .with(csrf())
-                        .param("name", "B2 Alpine Express")
-                        .param("description", "Scenic route Munich to Garmisch")
-                        .param("start", startPoint.getId().toString())
-                        .param("end", endPoint.getId().toString())
-                        .param("driveDistance", "88.5"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/routes"));
-
-        assertEquals(1, routeRepository.count());
-        Route savedRoute = routeRepository.findAll().getFirst();
-        assertEquals("B2 Alpine Express", savedRoute.getName());
-        assertNotNull(savedRoute.getAirDistance());
-
-        // 3. Cars: GET /cars & POST /cars
+        // 2. Cars: GET /cars & POST /cars
         Manufacturer manufacturer = new Manufacturer();
         manufacturer.setName("BMW AG");
         manufacturer = manufacturerRepository.saveAndFlush(manufacturer);
@@ -139,24 +114,29 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
         assertEquals(1, carRepository.count());
         Car savedCar = carRepository.findAll().getFirst();
 
-        // 4. CarTrips: GET /car-trips & POST /car-trips
+        // 3. CarTrips: GET /car-trips & POST /car-trips with PostGIS distance trigger
         mockMvc.perform(get("/car-trips"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("car-trips"))
-                .andExpect(model().attributeExists("cartrips", "routes", "cars", "cartrip"))
-                .andExpect(content().string(containsString("B2 Alpine Express")));
+                .andExpect(model().attributeExists("cartrips", "points", "cars", "cartrip"))
+                .andExpect(content().string(containsString("Munich Central")));
 
         mockMvc.perform(post("/car-trips")
                         .with(csrf())
                         .param("car", savedCar.getId().toString())
-                        .param("route", savedRoute.getId().toString())
+                        .param("startPoint", startPoint.getId().toString())
+                        .param("endPoint", endPoint.getId().toString())
                         .param("start", "2026-10-19T07:30")
-                        .param("end", "2026-10-19T08:45")
-                        .param("isWayBack", "false"))
+                        .param("end", "2026-10-19T08:45"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/car-trips"));
 
         assertEquals(1, carTripRepository.count());
+        entityManager.clear();
+        CarTrip savedTrip = carTripRepository.findAll().getFirst();
+        assertNotNull(savedTrip.getDistance(), "PostGIS trigger must calculate car_trip.distance");
+        assertTrue(savedTrip.getDistance() > 70.0 && savedTrip.getDistance() < 90.0,
+                "Expected Munich to Garmisch air distance ~80 km, got " + savedTrip.getDistance());
     }
 
     @Test
@@ -245,31 +225,6 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
         assertEquals(48.15, updatedPoint.getLatitude());
         assertEquals(11.58, updatedPoint.getLongitude());
         assertEquals(true, updatedPoint.getIsHome());
-
-        Point endPoint = new Point(null, "End Point", "End Desc", 48.2, 11.6, false);
-        endPoint = pointRepository.saveAndFlush(endPoint);
-
-        Route r = new Route(null, "Route A", "Desc A", updatedPoint, endPoint, 10.0, 12.0);
-        r = routeRepository.saveAndFlush(r);
-        Long routeId = r.getId();
-
-        mockMvc.perform(post("/routes")
-                        .with(csrf())
-                        .param("id", routeId.toString())
-                        .param("name", "Route A Updated")
-                        .param("description", "Desc A Updated")
-                        .param("start", updatedPoint.getId().toString())
-                        .param("end", endPoint.getId().toString())
-                        .param("driveDistance", "15.5"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/routes"));
-
-        assertEquals(1, routeRepository.count());
-        entityManager.clear();
-        Route updatedRoute = routeRepository.findById(routeId).orElseThrow();
-        assertEquals("Route A Updated", updatedRoute.getName());
-        assertEquals("Desc A Updated", updatedRoute.getDescription());
-        assertEquals(15.5, updatedRoute.getDriveDistance());
     }
 
     @Test
@@ -307,12 +262,11 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
 
         Point p1 = pointRepository.saveAndFlush(new Point(null, "P1", "P1", 48.0, 11.0, true));
         Point p2 = pointRepository.saveAndFlush(new Point(null, "P2", "P2", 48.5, 11.5, false));
-        Route route = routeRepository.saveAndFlush(new Route(null, "Commute", "Commute route", p1, p2, 50.0, 60.0));
 
         CarTrip trip = new CarTrip();
         trip.setCar(updatedCar);
-        trip.setRoute(route);
-        trip.setIsWayBack(false);
+        trip.setStartPoint(p1);
+        trip.setEndPoint(p2);
         trip.setStart(toOffset(2026, 10, 20, 8, 0));
         trip.setEnd(toOffset(2026, 10, 20, 9, 0));
         trip = carTripRepository.saveAndFlush(trip);
@@ -322,10 +276,10 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
                         .with(csrf())
                         .param("id", tripId.toString())
                         .param("car", updatedCar.getId().toString())
-                        .param("route", route.getId().toString())
+                        .param("startPoint", p2.getId().toString())
+                        .param("endPoint", p1.getId().toString())
                         .param("start", "2026-10-20T08:30")
-                        .param("end", "2026-10-20T09:45")
-                        .param("isWayBack", "true"))
+                        .param("end", "2026-10-20T09:45"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/car-trips"));
 
@@ -334,7 +288,9 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
         CarTrip updatedTrip = carTripRepository.findById(tripId).orElseThrow();
         assertTrue(toOffset(2026, 10, 20, 8, 30).isEqual(updatedTrip.getStart()));
         assertTrue(toOffset(2026, 10, 20, 9, 45).isEqual(updatedTrip.getEnd()));
-        assertEquals(true, updatedTrip.getIsWayBack());
+        assertEquals(p2.getId(), updatedTrip.getStartPoint().getId());
+        assertEquals(p1.getId(), updatedTrip.getEndPoint().getId());
+        assertNotNull(updatedTrip.getDistance());
         assertNotNull(updatedTrip.getDuration());
     }
 
@@ -470,31 +426,7 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
 
         Point p2 = pointRepository.saveAndFlush(new Point(null, "Marienplatz", "City Center", 48.137154, 11.576124, true));
 
-        // 2. Route via modal with empty id and explicit start/end
-        mockMvc.perform(post("/routes")
-                        .with(csrf())
-                        .param("id", "")
-                        .param("name", "City Center Stroll")
-                        .param("start", p1.getId().toString())
-                        .param("end", p2.getId().toString())
-                        .param("driveDistance", "1.2"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/routes"));
-        assertEquals(1, routeRepository.count());
-
-        // 3. Route via modal with empty id and omitted start/end (must be REJECTED via validation)
-        mockMvc.perform(post("/routes")
-                        .with(csrf())
-                        .param("id", "")
-                        .param("name", "City Center Loop")
-                        .param("driveDistance", "2.0"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/routes"))
-                .andExpect(flash().attribute("errorMessage", "Start and end points are required."));
-        assertEquals(1, routeRepository.count(), "Route without points must be rejected");
-        Route route = routeRepository.findAll().getFirst();
-
-        // 4. Car via modal with empty id
+        // 2. Car via modal with empty id
         Manufacturer m = manufacturerRepository.saveAndFlush(new Manufacturer(null, "BMW AG", "Munich", null));
         Vendor v = vendorRepository.saveAndFlush(new Vendor(null, "BMW Niederlassung"));
 
@@ -511,19 +443,32 @@ public class TransitAndMobilityIT extends AbstractIntegrationTest {
         assertEquals(1, carRepository.count());
         Car car = carRepository.findAll().getFirst();
 
-        // 5. CarTrip via modal with empty id and explicit car/route
+        // 3. CarTrip via modal with empty id and explicit car/startPoint/endPoint
         mockMvc.perform(post("/car-trips")
                         .with(csrf())
                         .param("id", "")
                         .param("car", car.getId().toString())
-                        .param("route", route.getId().toString())
+                        .param("startPoint", p1.getId().toString())
+                        .param("endPoint", p2.getId().toString())
                         .param("start", "2026-10-21T08:00")
                         .param("end", "2026-10-21T08:30"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/car-trips"));
         assertEquals(1, carTripRepository.count());
 
-        // 6. CarTrip via modal with empty id and omitted car/route (must be REJECTED via validation)
+        // 4. CarTrip via modal with empty id and omitted points (must be REJECTED via validation)
+        mockMvc.perform(post("/car-trips")
+                        .with(csrf())
+                        .param("id", "")
+                        .param("car", car.getId().toString())
+                        .param("start", "2026-10-21T18:00")
+                        .param("end", "2026-10-21T18:30"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/car-trips"))
+                .andExpect(flash().attribute("errorMessage", "Start and end points are required."));
+        assertEquals(1, carTripRepository.count(), "Car trip without start/end points must be rejected");
+
+        // 5. CarTrip via modal with empty id and omitted car (must be REJECTED via validation)
         mockMvc.perform(post("/car-trips")
                         .with(csrf())
                         .param("id", "")
