@@ -205,3 +205,12 @@ CREATE TYPE reconcile_state AS ENUM (
     'CLEARED',
     'RECONCILED'
 );
+
+CREATE TYPE schedule_frequency AS ENUM (
+    'DAILY',
+    'WEEKLY',
+    'BIWEEKLY',
+    'MONTHLY',
+    'QUARTERLY',
+    'YEARLY'
+);

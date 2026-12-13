@@ -29,7 +29,15 @@ import de.oberamsystems.slm.model.ReconcileState;
 @Service
 public class AccountingService {
 
-	public record SplitInput(UUID accountId, BigDecimal amount, @Nullable String memo) {
+	public record SplitInput(
+			UUID accountId,
+			BigDecimal amount,
+			@Nullable String memo,
+			@Nullable BigDecimal nativeAmount,
+			@Nullable BigDecimal exchangeRate) {
+		public SplitInput(UUID accountId, BigDecimal amount, @Nullable String memo) {
+			this(accountId, amount, memo, null, null);
+		}
 	}
 
 	public record AccountTreeRow(
@@ -179,7 +187,14 @@ public class AccountingService {
 				throw new IllegalArgumentException("Cannot post to placeholder account: " + account.getFullName());
 			}
 			sum = sum.add(scaledAmount);
-			tx.addSplit(new AccountingSplit(account, scaledAmount, blankToNull(si.memo())));
+			AccountingSplit split = new AccountingSplit(account, scaledAmount, blankToNull(si.memo()));
+			if (si.nativeAmount() != null) {
+				split.setNativeAmount(si.nativeAmount().setScale(2, RoundingMode.HALF_UP));
+			}
+			if (si.exchangeRate() != null && si.exchangeRate().compareTo(BigDecimal.ZERO) > 0) {
+				split.setExchangeRate(si.exchangeRate().setScale(6, RoundingMode.HALF_UP));
+			}
+			tx.addSplit(split);
 		}
 
 		if (sum.compareTo(BigDecimal.ZERO) != 0) {

@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -27,14 +29,21 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingAttachment;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
+import de.oberamsystems.slm.model.ScheduleFrequency;
+import de.oberamsystems.slm.service.AccountingAttachmentStorageService;
+import de.oberamsystems.slm.service.AccountingBudgetService;
 import de.oberamsystems.slm.service.AccountingCsvService;
 import de.oberamsystems.slm.service.AccountingCsvService.ImportResult;
+import de.oberamsystems.slm.service.AccountingGnuCashXmlService;
+import de.oberamsystems.slm.service.AccountingGnuCashXmlService.XmlImportResult;
 import de.oberamsystems.slm.service.AccountingReportService;
 import de.oberamsystems.slm.service.AccountingReportService.DateWindow;
 import de.oberamsystems.slm.service.AccountingReportService.FinancialReport;
+import de.oberamsystems.slm.service.AccountingScheduledService;
 import de.oberamsystems.slm.service.AccountingService;
 import de.oberamsystems.slm.service.AccountingService.DescriptionSuggestion;
 import de.oberamsystems.slm.service.AccountingService.SplitInput;
@@ -42,6 +51,7 @@ import de.oberamsystems.slm.service.AccountingTemplateService;
 import de.oberamsystems.slm.service.AccountingTemplateService.TemplateLineInput;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService.ParsedBankRow;
+import de.oberamsystems.slm.service.AccountingYearEndService;
 
 @Controller
 @RequestMapping("/accounting")
@@ -49,38 +59,63 @@ public class AccountingController {
 
 	private final AccountingService accountingService;
 	private final AccountingCsvService csvService;
+	private final AccountingGnuCashXmlService xmlService;
 	private final AccountingTemplateService templateService;
 	private final AccountingReportService reportService;
 	private final AccountingTransactionCsvService txCsvService;
+	private final AccountingScheduledService scheduledService;
+	private final AccountingBudgetService budgetService;
+	private final AccountingAttachmentStorageService attachmentService;
+	private final AccountingYearEndService yearEndService;
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingTransactionRepository transactionRepo;
 
 	public AccountingController(
 			AccountingService accountingService,
 			AccountingCsvService csvService,
+			AccountingGnuCashXmlService xmlService,
 			AccountingTemplateService templateService,
 			AccountingReportService reportService,
 			AccountingTransactionCsvService txCsvService,
+			AccountingScheduledService scheduledService,
+			AccountingBudgetService budgetService,
+			AccountingAttachmentStorageService attachmentService,
+			AccountingYearEndService yearEndService,
 			AccountingAccountRepository accountRepo,
 			AccountingTransactionRepository transactionRepo) {
 		this.accountingService = accountingService;
 		this.csvService = csvService;
+		this.xmlService = xmlService;
 		this.templateService = templateService;
 		this.reportService = reportService;
 		this.txCsvService = txCsvService;
+		this.scheduledService = scheduledService;
+		this.budgetService = budgetService;
+		this.attachmentService = attachmentService;
+		this.yearEndService = yearEndService;
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
 	}
 
 	@GetMapping
 	public String overview(Model model) {
+		List<AccountingTransaction> recent = transactionRepo.findAllWithSplitsOrderByEntryDateDesc()
+				.stream().limit(25).toList();
+		Map<UUID, List<AccountingAttachment>> attachmentsByTx = new HashMap<>();
+		for (AccountingTransaction tx : recent) {
+			if (tx.getId() != null) {
+				attachmentsByTx.put(tx.getId(), attachmentService.listForTransaction(tx.getId()));
+			}
+		}
+
 		model.addAttribute("summary", accountingService.getLedgerSummary());
 		model.addAttribute("accountRows", accountingService.getAccountTreeRows());
 		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
 		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
 		model.addAttribute("templates", templateService.listTemplates());
-		model.addAttribute("recentTransactions", transactionRepo.findAllWithSplitsOrderByEntryDateDesc()
-				.stream().limit(25).toList());
+		model.addAttribute("dueSchedules", scheduledService.getDueSchedules());
+		model.addAttribute("recentTransactions", recent);
+		model.addAttribute("attachmentsByTx", attachmentsByTx);
 		model.addAttribute("accountTypes", AccountType.values());
 		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
 		return "accounting";
@@ -352,6 +387,11 @@ public class AccountingController {
 
 	@PostMapping("/import-csv")
 	public String importCsv(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
+		if (accountRepo.count() > 0) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"GnuCash Accounts CSV import is only allowed when no accounts exist yet.");
+			return "redirect:/accounting";
+		}
 		if (file.isEmpty()) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Please choose a GnuCash CSV file to import.");
 			return "redirect:/accounting";
@@ -366,8 +406,35 @@ public class AccountingController {
 		return "redirect:/accounting";
 	}
 
+	@PostMapping("/import-gnucash-xml")
+	public String importGnuCashXml(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
+		if (accountRepo.count() > 0 || transactionRepo.count() > 0) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"GnuCash XML import is only allowed when no accounts or transactions exist yet.");
+			return "redirect:/accounting";
+		}
+		if (file.isEmpty()) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Please choose a .gnucash or .xml file to import.");
+			return "redirect:/accounting";
+		}
+		try {
+			XmlImportResult res = xmlService.importGnuCashXml(file.getInputStream());
+			redirectAttributes.addFlashAttribute("successMessage",
+					String.format("Imported GnuCash book: %d accounts and %d transactions.",
+							res.accountsImported(), res.transactionsImported()));
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "GnuCash XML import failed: " + ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
 	@PostMapping("/seed-gcca")
 	public String seedGcca(RedirectAttributes redirectAttributes) {
+		if (accountRepo.count() > 0) {
+			redirectAttributes.addFlashAttribute("errorMessage",
+					"German Standard (GCCA) Chart of Accounts can only be loaded when no accounts exist yet.");
+			return "redirect:/accounting";
+		}
 		try {
 			ImportResult res = csvService.seedGermanStandardChartOfAccounts();
 			redirectAttributes.addFlashAttribute("successMessage",
@@ -477,6 +544,233 @@ public class AccountingController {
 			redirectAttributes.addFlashAttribute("errorMessage", "Import failed after " + imported + " rows: " + ex.getMessage());
 			return "redirect:/accounting/import-transactions";
 		}
+	}
+
+	// ================= Phase 3: Scheduled / Recurring Transactions =================
+
+	@GetMapping("/scheduled")
+	public String scheduledPage(Model model) {
+		model.addAttribute("schedules", scheduledService.listAll());
+		model.addAttribute("dueSchedules", scheduledService.getDueSchedules());
+		model.addAttribute("templates", templateService.listTemplates());
+		model.addAttribute("frequencies", ScheduleFrequency.values());
+		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
+		return "accounting-scheduled";
+	}
+
+	@PostMapping("/scheduled")
+	public String createSchedule(
+			@RequestParam String name,
+			@RequestParam UUID templateId,
+			@RequestParam(required = false) @Nullable BigDecimal defaultAmount,
+			@RequestParam ScheduleFrequency frequency,
+			@RequestParam LocalDate nextRunDate,
+			@RequestParam(required = false) @Nullable LocalDate endDate,
+			@RequestParam(required = false) @Nullable String notes,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var created = scheduledService.createSchedule(name, templateId, defaultAmount, frequency, nextRunDate, endDate, notes);
+			redirectAttributes.addFlashAttribute("successMessage", "Created scheduled transaction: " + created.getName());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/scheduled";
+	}
+
+	@PostMapping("/scheduled/{id}/toggle")
+	public String toggleSchedule(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			var s = scheduledService.toggleActive(id);
+			redirectAttributes.addFlashAttribute("successMessage",
+					s.getName() + " is now " + (s.isActive() ? "active" : "paused") + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/scheduled";
+	}
+
+	@PostMapping("/scheduled/{id}/post")
+	public String postSingleSchedule(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			var tx = scheduledService.postSchedule(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Posted scheduled transaction: " + tx.getDescription());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/scheduled";
+	}
+
+	@PostMapping("/scheduled/post-due")
+	public String postAllDueSchedules(
+			@RequestParam(defaultValue = "/accounting/scheduled") String returnTo,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var posted = scheduledService.postAllDue();
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Posted " + posted.size() + " due scheduled transaction(s).");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		String safeReturn = ("/accounting".equals(returnTo) || "/accounting/scheduled".equals(returnTo))
+				? returnTo : "/accounting/scheduled";
+		return "redirect:" + safeReturn;
+	}
+
+	@PostMapping("/scheduled/{id}/delete")
+	public String deleteSchedule(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			scheduledService.deleteSchedule(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Scheduled transaction deleted.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/scheduled";
+	}
+
+	// ================= Phase 3: Budgets =================
+
+	@GetMapping("/budgets")
+	public String budgetsPage(
+			@RequestParam(required = false) @Nullable Integer year,
+			@RequestParam(required = false) @Nullable Integer month,
+			@RequestParam(defaultValue = "MONTHLY") String scope,
+			Model model) {
+		LocalDate today = LocalDate.now(TimeZoneConfig.getZoneId());
+		int effectiveYear = year != null ? year : today.getYear();
+		Integer effectiveMonth = "YEARLY".equalsIgnoreCase(scope) ? null : (month != null ? month : today.getMonthValue());
+
+		model.addAttribute("overview", budgetService.getBudgetOverview(effectiveYear, effectiveMonth));
+		model.addAttribute("scope", effectiveMonth == null ? "YEARLY" : "MONTHLY");
+		model.addAttribute("selectedYear", effectiveYear);
+		model.addAttribute("selectedMonth", effectiveMonth != null ? effectiveMonth : today.getMonthValue());
+		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
+		return "accounting-budgets";
+	}
+
+	@PostMapping("/budgets")
+	public String saveBudget(
+			@RequestParam UUID accountId,
+			@RequestParam int year,
+			@RequestParam(required = false) @Nullable Integer month,
+			@RequestParam(defaultValue = "MONTHLY") String scope,
+			@RequestParam BigDecimal targetAmount,
+			@RequestParam(required = false) @Nullable String notes,
+			RedirectAttributes redirectAttributes) {
+		Integer effectiveMonth = "YEARLY".equalsIgnoreCase(scope) ? null : month;
+		try {
+			budgetService.setBudget(accountId, year, effectiveMonth, targetAmount, notes);
+			redirectAttributes.addFlashAttribute("successMessage", "Budget saved.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "YEARLY".equalsIgnoreCase(scope)
+				? "redirect:/accounting/budgets?scope=YEARLY&year=" + year
+				: "redirect:/accounting/budgets?scope=MONTHLY&year=" + year + "&month=" + effectiveMonth;
+	}
+
+	@PostMapping("/budgets/copy-previous")
+	public String copyPreviousMonthBudgets(
+			@RequestParam int year,
+			@RequestParam int month,
+			RedirectAttributes redirectAttributes) {
+		try {
+			int copied = budgetService.copyFromPreviousMonth(year, month);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Copied " + copied + " budget(s) from the previous month.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/budgets?scope=MONTHLY&year=" + year + "&month=" + month;
+	}
+
+	@PostMapping("/budgets/{id}/delete")
+	public String deleteBudget(
+			@PathVariable UUID id,
+			@RequestParam int year,
+			@RequestParam(required = false) @Nullable Integer month,
+			@RequestParam(defaultValue = "MONTHLY") String scope,
+			RedirectAttributes redirectAttributes) {
+		try {
+			budgetService.deleteBudget(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Budget removed.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "YEARLY".equalsIgnoreCase(scope)
+				? "redirect:/accounting/budgets?scope=YEARLY&year=" + year
+				: "redirect:/accounting/budgets?scope=MONTHLY&year=" + year + "&month=" + month;
+	}
+
+	// ================= Phase 3: Receipt Attachments (ADR 007) =================
+
+	@PostMapping("/transactions/{id}/attachments")
+	public String uploadAttachment(
+			@PathVariable UUID id,
+			@RequestParam("file") MultipartFile file,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var att = attachmentService.store(id, file);
+			redirectAttributes.addFlashAttribute("successMessage", "Attached receipt: " + att.getOriginalFilename());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Attachment upload failed: " + ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
+	@GetMapping("/attachments/{id}")
+	public ResponseEntity<byte[]> downloadAttachment(@PathVariable UUID id) {
+		try {
+			AccountingAttachment att = attachmentService.getAttachment(id);
+			byte[] bytes = attachmentService.loadBytes(att);
+			HttpHeaders headers = new HttpHeaders();
+			headers.setContentType(MediaType.parseMediaType(att.getContentType()));
+			headers.setContentDisposition(ContentDisposition.inline().filename(att.getOriginalFilename()).build());
+			return ResponseEntity.ok().headers(headers).body(bytes);
+		} catch (Exception ex) {
+			return ResponseEntity.notFound().build();
+		}
+	}
+
+	@PostMapping("/attachments/{id}/delete")
+	public String deleteAttachment(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			attachmentService.delete(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Attachment deleted.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
+	// ================= Phase 3: Year-End Closing =================
+
+	@GetMapping("/year-end-close")
+	public String yearEndClosePage(
+			@RequestParam(required = false) @Nullable Integer year,
+			Model model) {
+		int effectiveYear = year != null ? year : LocalDate.now(TimeZoneConfig.getZoneId()).getYear() - 1;
+		List<AccountingAccount> equityAccounts = accountRepo.findByPlaceholderFalseOrderByFullNameAsc().stream()
+				.filter(a -> a.getAccountType() == AccountType.EQUITY)
+				.toList();
+		model.addAttribute("preview", yearEndService.previewClosing(effectiveYear));
+		model.addAttribute("selectedYear", effectiveYear);
+		model.addAttribute("equityAccounts", equityAccounts);
+		return "accounting-year-end";
+	}
+
+	@PostMapping("/year-end-close")
+	public String executeYearEndClose(
+			@RequestParam int year,
+			@RequestParam UUID equityAccountId,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var tx = yearEndService.executeClosing(year, equityAccountId);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Posted year-end closing entry '" + tx.getDescription() + "' on " + tx.getEntryDate() + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Year-end closing failed: " + ex.getMessage());
+		}
+		return "redirect:/accounting/year-end-close?year=" + year;
 	}
 
 	private static BigDecimal parseDecimal(@Nullable List<String> list, int index) {

@@ -1581,3 +1581,36 @@ With the core double-entry ledger and GnuCash account tree CSV round-trip establ
   - One-click BAföG 50/50 booking, statement reconciliation, bank CSV ingestion with duplicate protection, and visual financial analytics directly inside SLM.
 - **Constraints**:
   - Existing databases must apply [`migration_2026-12-13_2.sql`](src/main/resources/migration_2026-12-13_2.sql) before using multi-split templates.
+
+---
+
+## ADR 041: Double-Entry Accounting Phase 3 — Full GnuCash XML Import, Strict Import Guards, Scheduled Recurrence, Budgets, Receipt Attachments, Multi-Currency & Year-End Closing
+
+### Status
+Accepted (v0.0.3-rc22)
+
+### Context
+To enable seamless migration from existing GnuCash books (`.gnucash` / `.xml`) without accidental overwrites, and to round out personal finance automation, Phase 3 delivers full GnuCash XML import with empty-ledger guards, recurring scheduled transactions, monthly/yearly budgeting, ADR 007-compliant receipt attachments, multi-currency split tracking, and fiscal year-end closing entries.
+
+### Decision
+1. **Full GnuCash XML Book Import (`.gnucash` / `.xml`) & Strict Import Guards**:
+   - Implemented [`AccountingGnuCashXmlService.java`](src/main/java/de/oberamsystems/slm/service/AccountingGnuCashXmlService.java) with transparent gzip detection (`0x1F 0x8B`), XXE-hardened DOM parsing, topological account import (skipping `ROOT`), rational fraction (`numerator/denominator`) parsing, reconcile state mapping (`n`/`c`/`y`), and strict scoping to direct children of `<gnc:book>` so `<gnc:template-transactions>` are excluded.
+   - Enforced both UI-disabled states and server-side guards in [`AccountingController.java`](src/main/java/de/oberamsystems/slm/controller/AccountingController.java) and [`AccountingGnuCashXmlService.java`](src/main/java/de/oberamsystems/slm/service/AccountingGnuCashXmlService.java): GnuCash Accounts CSV import and GCCA seed are permitted only when `accountCount == 0`; full GnuCash XML import is permitted only when `accountCount == 0 && transactionCount == 0`.
+2. **Scheduled / Recurring Transactions (`/accounting/scheduled`)**:
+   - Added `schedule_frequency` enum (`DAILY`, `WEEKLY`, `BIWEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY`), [`AccountingScheduledTx.java`](src/main/java/de/oberamsystems/slm/model/AccountingScheduledTx.java), [`AccountingScheduledService.java`](src/main/java/de/oberamsystems/slm/service/AccountingScheduledService.java), [`accounting-scheduled.html`](src/main/resources/templates/accounting-scheduled.html), and a due-reminder banner with one-click **Post All Due** on [`accounting.html`](src/main/resources/templates/accounting.html).
+3. **Monthly & Yearly Budgeting (`/accounting/budgets`)**:
+   - Added [`AccountingBudget.java`](src/main/java/de/oberamsystems/slm/model/AccountingBudget.java), [`AccountingBudgetService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBudgetService.java), and [`accounting-budgets.html`](src/main/resources/templates/accounting-budgets.html) comparing budgeted targets against rolled-up actual period balances, with one-click "Copy Previous Month".
+4. **Receipt Attachments (ADR 007), Multi-Currency & Year-End Closing (`/accounting/year-end-close`)**:
+   - Added [`AccountingAttachment.java`](src/main/java/de/oberamsystems/slm/model/AccountingAttachment.java) and [`AccountingAttachmentStorageService.java`](src/main/java/de/oberamsystems/slm/service/AccountingAttachmentStorageService.java) enforcing canonical path boundary checks (`targetPath.normalize().toAbsolutePath().startsWith(baseDir)`) and storing original bytes for `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.heic`.
+   - Extended [`AccountingSplit.java`](src/main/java/de/oberamsystems/slm/model/AccountingSplit.java) with `native_amount` and `exchange_rate` so base `amount` remains in EUR and `SUM(amount) == 0.00` always holds.
+   - Added [`AccountingYearEndService.java`](src/main/java/de/oberamsystems/slm/service/AccountingYearEndService.java) and [`accounting-year-end.html`](src/main/resources/templates/accounting-year-end.html) to preview and post a balanced `YYYY-12-31` closing entry zeroing `INCOME`/`EXPENSE` into `EQUITY`.
+5. **MCP Tools & Schema Synchronization**:
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listScheduledTransactions`, `postDueScheduledTransactions`, `listBudgets`, `setBudget`, and `previewYearEndClose`.
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and created transactional migration [`migration_2026-12-13_3.sql`](src/main/resources/migration_2026-12-13_3.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - One-click migration of full GnuCash books (106 accounts and 519 transactions verified against `gnucash.gnucash`) with zero risk of overwriting populated ledgers.
+  - Complete personal accounting workflow covering recurrence, budgeting, receipt archiving, foreign currencies, and annual closing.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_3.sql`](src/main/resources/migration_2026-12-13_3.sql) before using Phase 3 accounting features.

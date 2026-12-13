@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Scheduled Transactions — Accounting')}"></head>
+
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Scheduled Transactions', 'Recurring templates & one-click due posting', 'bi bi-calendar2-check', 'theme-work', '/accounting', 'Accounting')}"></header>
+
+    <main class="container my-4 mb-5">
+        <!-- Sub-Navigation -->
+        <div class="d-flex gap-2 mb-4 flex-wrap">
+            <a th:href="@{/accounting}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
+            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
+            <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
+            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
+            <a th:href="@{/accounting/scheduled}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-calendar2-check me-1"></i> Scheduled</a>
+            <a th:href="@{/accounting/budgets}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-piggy-bank me-1"></i> Budgets</a>
+            <a th:href="@{/accounting/year-end-close}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-check me-1"></i> Year-End Close</a>
+        </div>
+
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Due Banner -->
+        <div th:if="${!#lists.isEmpty(dueSchedules)}" class="alert alert-warning shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div>
+                <i class="bi bi-bell-fill me-2"></i>
+                <strong th:text="${#lists.size(dueSchedules)} + ' scheduled transaction(s) are due today or overdue.'">Due</strong>
+            </div>
+            <form th:action="@{/accounting/scheduled/post-due}" method="post" class="d-inline">
+                <input type="hidden" name="returnTo" value="/accounting/scheduled">
+                <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                    <i class="bi bi-check2-all me-1"></i> Post All Due
+                </button>
+            </form>
+        </div>
+
+        <!-- New Schedule Form -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-plus-circle me-2 text-primary"></i>New Recurring Schedule</h5>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/accounting/scheduled}" method="post" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Schedule Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. Monthly BAföG" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold small">Split Template <span class="text-danger">*</span></label>
+                        <select name="templateId" class="form-select form-select-sm" required>
+                            <option value="">-- Select Template --</option>
+                            <option th:each="tpl : ${templates}" th:value="${tpl.id}"
+                                    th:text="${tpl.name} + (${tpl.percentageBased} ? ' (%)' : ' (fixed)')"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Default Amount (€)</label>
+                        <input type="number" step="0.01" min="0.01" name="defaultAmount" class="form-control form-control-sm" placeholder="e.g. 934.00">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Frequency</label>
+                        <select name="frequency" class="form-select form-select-sm" required>
+                            <option th:each="f : ${frequencies}" th:value="${f.name()}" th:text="${f.displayName}"
+                                    th:selected="${f.name() == 'MONTHLY'}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">Next Run Date</label>
+                        <input type="date" name="nextRunDate" class="form-control form-control-sm" th:value="${today}" required>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label fw-semibold small">End Date (Optional)</label>
+                        <input type="date" name="endDate" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label fw-semibold small">Notes</label>
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional notes">
+                    </div>
+                    <div class="col-md-3 text-end">
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold w-100"
+                                th:disabled="${#lists.isEmpty(templates)}">
+                            <i class="bi bi-calendar-plus me-1"></i> Create Schedule
+                        </button>
+                    </div>
+                </form>
+                <div th:if="${#lists.isEmpty(templates)}" class="small text-muted mt-2">
+                    Tip: Create a split template (like the <strong>BAföG 50/50 Preset</strong>) on the Chart of Accounts page first.
+                </div>
+            </div>
+        </div>
+
+        <!-- Scheduled List -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-clock-history me-2 text-primary"></i>Configured Schedules</h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Name</th>
+                            <th>Template</th>
+                            <th>Frequency</th>
+                            <th class="text-end">Amount</th>
+                            <th>Next Run</th>
+                            <th>Last Run</th>
+                            <th>Status</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="s : ${schedules}">
+                            <td class="ps-3 fw-semibold" th:text="${s.name}">Monthly BAföG</td>
+                            <td class="small text-muted" th:text="${s.template.name}">BAföG 50/50 Payout</td>
+                            <td><span class="badge bg-info-subtle text-info-emphasis" th:text="${s.frequency.displayName}">Monthly</span></td>
+                            <td class="text-end font-monospace"
+                                th:text="${s.amount != null ? #numbers.formatDecimal(s.amount, 1, 'COMMA', 2, 'POINT') + ' €' : 'Fixed'}">934.00 €</td>
+                            <td class="font-monospace small" th:text="${s.nextRunDate}">2026-12-01</td>
+                            <td class="font-monospace small text-muted" th:text="${s.lastRunDate != null ? s.lastRunDate : '—'}">—</td>
+                            <td>
+                                <span th:if="${s.active}" class="badge bg-success-subtle text-success">Active</span>
+                                <span th:unless="${s.active}" class="badge bg-secondary-subtle text-secondary">Paused</span>
+                            </td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <form th:action="@{/accounting/scheduled/{id}/post(id=${s.id})}" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary" title="Post Next Occurrence Now">
+                                        <i class="bi bi-play-fill"></i> Post
+                                    </button>
+                                </form>
+                                <form th:action="@{/accounting/scheduled/{id}/toggle(id=${s.id})}" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" th:title="${s.active} ? 'Pause' : 'Resume'">
+                                        <i th:class="${s.active} ? 'bi bi-pause-fill' : 'bi bi-play-circle'"></i>
+                                    </button>
+                                </form>
+                                <form th:action="@{/accounting/scheduled/{id}/delete(id=${s.id})}" method="post" class="d-inline"
+                                      onsubmit="return confirm('Delete this schedule?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(schedules)}">
+                            <td colspan="8" class="text-center py-4 text-muted">No scheduled transactions configured yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

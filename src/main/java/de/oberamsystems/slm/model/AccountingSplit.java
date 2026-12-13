@@ -37,6 +37,12 @@ public class AccountingSplit {
 	@Column(name = "amount", nullable = false, precision = 14, scale = 2)
 	private BigDecimal amount = BigDecimal.ZERO;
 
+	@Column(name = "native_amount", precision = 14, scale = 2)
+	private @Nullable BigDecimal nativeAmount;
+
+	@Column(name = "exchange_rate", nullable = false, precision = 12, scale = 6)
+	private BigDecimal exchangeRate = BigDecimal.ONE;
+
 	@Column(name = "memo", columnDefinition = "TEXT")
 	private @Nullable String memo;
 
@@ -84,6 +90,22 @@ public class AccountingSplit {
 
 	public void setAmount(BigDecimal amount) {
 		this.amount = amount;
+	}
+
+	public @Nullable BigDecimal getNativeAmount() {
+		return nativeAmount;
+	}
+
+	public void setNativeAmount(@Nullable BigDecimal nativeAmount) {
+		this.nativeAmount = nativeAmount;
+	}
+
+	public BigDecimal getExchangeRate() {
+		return exchangeRate;
+	}
+
+	public void setExchangeRate(BigDecimal exchangeRate) {
+		this.exchangeRate = exchangeRate;
 	}
 
 	public @Nullable String getMemo() {

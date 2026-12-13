@@ -19,20 +19,27 @@ import org.springframework.stereotype.Service;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
+import de.oberamsystems.slm.model.AccountingBudget;
+import de.oberamsystems.slm.model.AccountingScheduledTx;
 import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingTemplate;
 import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
+import de.oberamsystems.slm.service.AccountingBudgetService;
+import de.oberamsystems.slm.service.AccountingBudgetService.BudgetOverview;
 import de.oberamsystems.slm.service.AccountingReportService;
 import de.oberamsystems.slm.service.AccountingReportService.DateWindow;
 import de.oberamsystems.slm.service.AccountingReportService.FinancialReport;
+import de.oberamsystems.slm.service.AccountingScheduledService;
 import de.oberamsystems.slm.service.AccountingService;
 import de.oberamsystems.slm.service.AccountingService.AccountTreeRow;
 import de.oberamsystems.slm.service.AccountingService.LedgerSummary;
 import de.oberamsystems.slm.service.AccountingService.SplitInput;
 import de.oberamsystems.slm.service.AccountingTemplateService;
+import de.oberamsystems.slm.service.AccountingYearEndService;
+import de.oberamsystems.slm.service.AccountingYearEndService.YearEndPreview;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,6 +49,9 @@ public class McpAccountingTools {
 	private final AccountingService accountingService;
 	private final AccountingTemplateService templateService;
 	private final AccountingReportService reportService;
+	private final AccountingScheduledService scheduledService;
+	private final AccountingBudgetService budgetService;
+	private final AccountingYearEndService yearEndService;
 	private final AccountingTransactionRepository transactionRepo;
 	private final ObjectMapper objectMapper;
 
@@ -49,11 +59,17 @@ public class McpAccountingTools {
 			AccountingService accountingService,
 			AccountingTemplateService templateService,
 			AccountingReportService reportService,
+			AccountingScheduledService scheduledService,
+			AccountingBudgetService budgetService,
+			AccountingYearEndService yearEndService,
 			AccountingTransactionRepository transactionRepo,
 			ObjectMapper objectMapper) {
 		this.accountingService = accountingService;
 		this.templateService = templateService;
 		this.reportService = reportService;
+		this.scheduledService = scheduledService;
+		this.budgetService = budgetService;
+		this.yearEndService = yearEndService;
 		this.transactionRepo = transactionRepo;
 		this.objectMapper = objectMapper;
 	}
@@ -268,6 +284,100 @@ public class McpAccountingTools {
 		res.put("accountFullName", updated.getAccount().getFullName());
 		res.put("reconcileState", updated.getReconcileState().name());
 		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "List all configured recurring/scheduled double-entry transactions with their frequency, next run date, and whether they are currently due")
+	public List<Map<String, Object>> listScheduledTransactions(
+			@ToolParam(description = "If true, return only active schedules due today or overdue (default false)", required = false) @Nullable Boolean dueOnly) {
+		List<AccountingScheduledTx> list = Boolean.TRUE.equals(dueOnly)
+				? scheduledService.getDueSchedules()
+				: scheduledService.listAll();
+		return list.stream().map(s -> {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", String.valueOf(s.getId()));
+			m.put("name", s.getName());
+			m.put("templateName", s.getTemplate().getName());
+			m.put("frequency", s.getFrequency().name());
+			m.put("defaultAmount", s.getAmount());
+			m.put("nextRunDate", s.getNextRunDate().toString());
+			m.put("lastRunDate", s.getLastRunDate() != null ? s.getLastRunDate().toString() : null);
+			m.put("active", s.isActive());
+			return m;
+		}).collect(Collectors.toList());
+	}
+
+	@Tool(description = "Post all active scheduled double-entry transactions that are due on or before today (or a specified date) and advance their next run dates")
+	public Map<String, Object> postDueScheduledTransactions(
+			@ToolParam(description = "Optional cutoff date YYYY-MM-DD (defaults to today)", required = false) @Nullable String asOfDateStr) {
+		LocalDate asOf = (asOfDateStr != null && !asOfDateStr.isBlank())
+				? LocalDate.parse(asOfDateStr.trim())
+				: LocalDate.now(TimeZoneConfig.getZoneId());
+		List<AccountingTransaction> posted = scheduledService.postAllDue(asOf);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("postedCount", posted.size());
+		res.put("transactions", posted.stream().map(this::toTransactionMap).toList());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Get account budgets vs. actual spending for a given year and optional month (omit month for yearly budgets)")
+	public Map<String, Object> listBudgets(
+			@ToolParam(description = "Budget year, e.g. 2026 (optional, defaults to current year)", required = false) @Nullable Integer year,
+			@ToolParam(description = "Optional month 1-12 for monthly budgets; omit for yearly budgets", required = false) @Nullable Integer month) {
+		int y = (year != null) ? year : LocalDate.now(TimeZoneConfig.getZoneId()).getYear();
+		BudgetOverview ov = budgetService.getBudgetOverview(y, month);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("year", ov.year());
+		res.put("month", ov.month());
+		res.put("totalTarget", ov.totalTarget());
+		res.put("totalActual", ov.totalActual());
+		res.put("totalRemaining", ov.totalRemaining());
+		res.put("overBudgetCount", ov.overBudgetCount());
+		res.put("rows", ov.rows().stream().map(r -> {
+			Map<String, Object> rm = new LinkedHashMap<>();
+			rm.put("accountFullName", r.accountFullName());
+			rm.put("targetAmount", r.targetAmount());
+			rm.put("actualAmount", r.actualAmount());
+			rm.put("remainingAmount", r.remainingAmount());
+			rm.put("percentUsed", r.percentUsed());
+			rm.put("overBudget", r.overBudget());
+			return rm;
+		}).toList());
+		return res;
+	}
+
+	@Tool(description = "Create or update a monthly or yearly budget target for a double-entry account")
+	public Map<String, Object> setBudget(
+			@ToolParam(description = "Full hierarchical path of the account (e.g. 'Aufwendungen:Lebensmittel')") String accountFullName,
+			@ToolParam(description = "Budget year (e.g. 2026)") int year,
+			@ToolParam(description = "Optional month 1-12; omit for a yearly budget", required = false) @Nullable Integer month,
+			@ToolParam(description = "Target budget amount in EUR (e.g. 400.00)") BigDecimal targetAmount,
+			@ToolParam(description = "Optional notes", required = false) @Nullable String notes) {
+		AccountingAccount acc = accountingService.resolveAccountByIdOrFullName(null, accountFullName);
+		AccountingBudget saved = budgetService.setBudget(Objects.requireNonNull(acc.getId()), year, month, targetAmount, notes);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(saved.getId()));
+		res.put("accountFullName", acc.getFullName());
+		res.put("year", saved.getBudgetYear());
+		res.put("month", saved.getBudgetMonth());
+		res.put("targetAmount", saved.getTargetAmount());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Preview the fiscal year-end closing entry for a given year (non-zero Income and Expense accounts and net profit/loss to transfer to Equity)")
+	public Map<String, Object> previewYearEndClose(
+			@ToolParam(description = "Fiscal year to preview (e.g. 2026)") int year) {
+		YearEndPreview p = yearEndService.previewClosing(year);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("year", p.year());
+		res.put("closingDate", p.closingDate().toString());
+		res.put("totalIncome", p.totalIncome());
+		res.put("totalExpense", p.totalExpense());
+		res.put("netResult", p.netResult());
+		res.put("incomeAccountsCount", p.incomeLines().size());
+		res.put("expenseAccountsCount", p.expenseLines().size());
 		return res;
 	}
 

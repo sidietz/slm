@@ -12,6 +12,9 @@
             <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
             <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
             <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
+            <a th:href="@{/accounting/scheduled}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar2-check me-1"></i> Scheduled</a>
+            <a th:href="@{/accounting/budgets}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-piggy-bank me-1"></i> Budgets</a>
+            <a th:href="@{/accounting/year-end-close}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-check me-1"></i> Year-End Close</a>
         </div>
 
         <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
