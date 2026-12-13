@@ -1526,3 +1526,31 @@ Accepted (v0.0.3-rc22)
   - Simplifies both the `/car-trips` UI (with a quick Swap Points button) and MCP tool workflows (`listPoints` → `logCarTrip`).
 - **Constraints**:
   - Legacy databases must execute [`migration_2026-12-12.sql`](src/main/resources/migration_2026-12-12.sql) before deploying `v0.0.3-rc21+`.
+
+## ADR 039: Double-Entry Accounting Module with GnuCash CSV Compatibility (`parent_id` + `full_name` Hierarchy)
+
+### Status
+Accepted (v0.0.3-rc22)
+
+### Context
+SLM's Spend Management previously offered simple single-entry `Purchase` and `Contract` lists without double-entry balance guarantees, hierarchical account trees, asset/liability tracking, or multi-split transactions (such as German BAföG payouts splitting 50% into `INCOME` `Erträge:BAFöG` and 50% into `LIABILITY` `Fremdkapital:Kredite:BAFöG`). Users also needed lossless import/export compatibility with GnuCash account trees (`MYKR.csv` and `GCCA.csv`).
+
+### Decision
+1. **Normalized Adjacency List + Materialized GnuCash Path (Over `ltree`)**:
+   - Evaluated PostgreSQL's `ltree` extension and rejected it because `ltree` forbids spaces, slashes, and colons in labels (breaking real accounts such as `Girokonto comdirect`, `Musik/Kino`, and umlauts like `Barvermögen` / `BAFöG`), requires custom Hibernate `UserType` mappings, and is unnecessary for personal Charts of Accounts (~100–300 nodes).
+   - Modeled [`AccountingAccount.java`](src/main/java/de/oberamsystems/slm/model/AccountingAccount.java) (`accounting_account`) with `parent_id UUID REFERENCES accounting_account(id) ON DELETE RESTRICT`, `full_name TEXT NOT NULL UNIQUE` (with case-insensitive unique index `LOWER(full_name)`), `account_type` enum (`ASSET`, `BANK`, `CASH`, `CREDIT`, `LIABILITY`, `INCOME`, `EXPENSE`, `EQUITY`), and GnuCash metadata (`code`, `description`, `color`, `notes`, `currency`, `namespace`, `hidden`, `tax_related`, `placeholder`).
+2. **Strict Multi-Split Double-Entry Ledger**:
+   - Added [`AccountingTransaction.java`](src/main/java/de/oberamsystems/slm/model/AccountingTransaction.java) (`accounting_transaction`) and [`AccountingSplit.java`](src/main/java/de/oberamsystems/slm/model/AccountingSplit.java) (`accounting_split`) with native UUIDv7 PKs and `NUMERIC(14, 2)` signed amounts (`+` Debit / `-` Credit).
+   - [`AccountingService.java`](src/main/java/de/oberamsystems/slm/service/AccountingService.java) enforces `SUM(splits) == 0.00`, blocks posting to `placeholder = true` accounts, and computes recursive subtree rollups, Net Worth, Assets, Liabilities, and monthly cash flow in `< 1 ms`.
+3. **GnuCash CSV Round-Trip, UI & MCP Tools**:
+   - Implemented [`AccountingCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingCsvService.java) supporting German & English 12-column GnuCash CSVs (`MYKR.csv` and bundled `GCCA.csv`), RFC 4180 quoting, and case-insensitive `full_name` upsert.
+   - Added the **Accounting** tile on [`spend-management.html`](src/main/resources/templates/spend-management.html), [`AccountingController.java`](src/main/java/de/oberamsystems/slm/controller/AccountingController.java), [`accounting.html`](src/main/resources/templates/accounting.html) (Chart of Accounts tree + first-class multi-split modal with live imbalance readout), and [`accounting-register.html`](src/main/resources/templates/accounting-register.html).
+   - Registered [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) (`listAccountingAccounts`, `getAccountingSummary`, `listLedgerTransactions`, `recordLedgerTransfer`, `recordMultiSplitTransaction`) in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+   - Legacy `Purchase` and `Contract` tables remain untouched (no migration).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Mathematically balanced double-entry accounting with first-class support for 3+ split entries (BAföG 50/50 grant+loan, gross-to-net salary) and full-path disambiguation for duplicate short names.
+  - Lossless round-trip compatibility with GnuCash CSV account trees.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13.sql`](src/main/resources/migration_2026-12-13.sql) before accessing `/accounting`.
