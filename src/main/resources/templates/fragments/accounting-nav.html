@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="accounting-nav(activeTab, currentPath)">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div class="d-flex gap-2 flex-wrap">
+            <a th:href="@{/accounting}" class="btn btn-sm"
+               th:classappend="${activeTab == 'accounts'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-diagram-3 me-1"></i> Chart of Accounts
+            </a>
+            <a th:href="@{/accounting/reports}" class="btn btn-sm"
+               th:classappend="${activeTab == 'reports'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-graph-up-arrow me-1"></i> Reports
+            </a>
+            <a th:href="@{/accounting/ledger}" class="btn btn-sm"
+               th:classappend="${activeTab == 'ledger'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-search me-1"></i> Ledger Search
+            </a>
+            <a th:href="@{/accounting/import-transactions}" class="btn btn-sm"
+               th:classappend="${activeTab == 'import'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import
+            </a>
+            <a th:href="@{/accounting/scheduled}" class="btn btn-sm"
+               th:classappend="${activeTab == 'scheduled'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-calendar2-check me-1"></i> Scheduled
+            </a>
+            <a th:href="@{/accounting/budgets}" class="btn btn-sm"
+               th:classappend="${activeTab == 'budgets'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-piggy-bank me-1"></i> Budgets
+            </a>
+            <a th:href="@{/accounting/year-end-close}" class="btn btn-sm"
+               th:classappend="${activeTab == 'yearend'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-calendar-range me-1"></i> Fiscal Years &amp; Rollover
+            </a>
+        </div>
+
+        <!-- Fiscal Year Selector -->
+        <form th:if="${accountingBooks != null and !#lists.isEmpty(accountingBooks)}"
+              th:action="${currentPath}" method="get" class="d-flex align-items-center gap-2">
+            <label class="small text-muted fw-semibold mb-0 text-nowrap">
+                <i class="bi bi-book me-1"></i>Fiscal Year:
+            </label>
+            <select name="year" class="form-select form-select-sm fw-semibold" style="width: auto;" onchange="this.form.submit()">
+                <option th:each="b : ${accountingBooks}"
+                        th:value="${b.fiscalYear}"
+                        th:selected="${activeBook != null and b.fiscalYear == activeBook.fiscalYear}"
+                        th:text="${b.fiscalYear} + (${b.closed} ? ' (Closed)' : ' (Open)')">2026 (Open)</option>
+            </select>
+        </form>
+    </div>
+
+    <!-- Closed Book Read-Only Archive Banner -->
+    <div th:if="${activeBook != null and activeBook.closed}" class="alert alert-secondary shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <i class="bi bi-lock-fill me-2"></i>
+            <strong>Fiscal Year <span th:text="${activeBook.fiscalYear}">2025</span> is closed (read-only archive).</strong>
+            Switch to an open year above to record new transactions.
+        </div>
+        <a th:href="@{/accounting/year-end-close(year=${activeBook.fiscalYear})}" class="btn btn-sm btn-outline-dark">
+            Manage Fiscal Years
+        </a>
+    </div>
+</div>
+</body>
+</html>

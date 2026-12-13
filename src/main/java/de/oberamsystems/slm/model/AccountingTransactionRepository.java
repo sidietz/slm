@@ -16,6 +16,12 @@ public interface AccountingTransactionRepository extends JpaRepository<Accountin
 	List<AccountingTransaction> findAllWithSplitsOrderByEntryDateDesc();
 
 	@Query("SELECT DISTINCT t FROM AccountingTransaction t JOIN FETCH t.splits s JOIN FETCH s.account "
+			+ "WHERE t.book.id = :bookId ORDER BY t.entryDate DESC, t.createdAt DESC")
+	List<AccountingTransaction> findByBookIdWithSplitsOrderByEntryDateDesc(@Param("bookId") UUID bookId);
+
+	long countByBookId(UUID bookId);
+
+	@Query("SELECT DISTINCT t FROM AccountingTransaction t JOIN FETCH t.splits s JOIN FETCH s.account "
 			+ "WHERE t.id IN (SELECT sp.transaction.id FROM AccountingSplit sp WHERE sp.account.id = :accountId) "
 			+ "ORDER BY t.entryDate ASC, t.createdAt ASC")
 	List<AccountingTransaction> findByAccountIdOrderByEntryDateAsc(@Param("accountId") UUID accountId);

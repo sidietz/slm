@@ -42,25 +42,32 @@ public class AccountingYearEndService {
 
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingService accountingService;
+	private final AccountingBookService bookService;
 
 	public AccountingYearEndService(
 			AccountingAccountRepository accountRepo,
-			AccountingService accountingService) {
+			AccountingService accountingService,
+			AccountingBookService bookService) {
 		this.accountRepo = accountRepo;
 		this.accountingService = accountingService;
+		this.bookService = bookService;
 	}
 
 	public YearEndPreview previewClosing(int year) {
+		return previewClosing(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()), year);
+	}
+
+	public YearEndPreview previewClosing(UUID bookId, int year) {
 		LocalDate from = LocalDate.of(year, 1, 1);
 		LocalDate to = LocalDate.of(year, 12, 31);
-		Map<UUID, BigDecimal> rawBalances = accountingService.getRawBalancesByAccountBetween(from, to);
+		Map<UUID, BigDecimal> rawBalances = accountingService.getRawBalancesByAccountForBookBetween(bookId, from, to);
 
 		List<ClosingLine> incomeLines = new ArrayList<>();
 		List<ClosingLine> expenseLines = new ArrayList<>();
 		BigDecimal totalIncome = BigDecimal.ZERO;
 		BigDecimal totalExpense = BigDecimal.ZERO;
 
-		List<AccountingAccount> accounts = accountRepo.findByPlaceholderFalseOrderByFullNameAsc();
+		List<AccountingAccount> accounts = accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(bookId);
 		for (AccountingAccount acc : accounts) {
 			if (acc.getAccountType() != AccountType.INCOME && acc.getAccountType() != AccountType.EXPENSE) {
 				continue;
@@ -109,8 +116,9 @@ public class AccountingYearEndService {
 		if (equityAccount.isPlaceholder()) {
 			throw new IllegalArgumentException("Cannot post year-end closing entry to a placeholder account.");
 		}
+		bookService.assertOpen(equityAccount.getBook());
 
-		YearEndPreview preview = previewClosing(year);
+		YearEndPreview preview = previewClosing(Objects.requireNonNull(equityAccount.getBook().getId()), year);
 		if (preview.incomeLines().isEmpty() && preview.expenseLines().isEmpty()) {
 			throw new IllegalStateException(
 					"No non-zero income or expense accounts found for fiscal year " + year + ".");

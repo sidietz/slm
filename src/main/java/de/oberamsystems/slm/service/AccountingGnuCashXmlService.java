@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 
 import javax.xml.parsers.DocumentBuilder;
@@ -30,6 +32,7 @@ import org.xml.sax.SAXException;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
@@ -58,31 +61,42 @@ public class AccountingGnuCashXmlService {
 
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingTransactionRepository transactionRepo;
+	private final AccountingBookService bookService;
 
 	public AccountingGnuCashXmlService(
 			AccountingAccountRepository accountRepo,
-			AccountingTransactionRepository transactionRepo) {
+			AccountingTransactionRepository transactionRepo,
+			AccountingBookService bookService) {
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
+		this.bookService = bookService;
 	}
 
 	@Transactional
 	public XmlImportResult importGnuCashXml(InputStream rawInputStream) throws IOException {
-		if (accountRepo.count() > 0 || transactionRepo.count() > 0) {
+		return importGnuCashXml(bookService.getOrCreateDefaultBook(), rawInputStream);
+	}
+
+	@Transactional
+	public XmlImportResult importGnuCashXml(AccountingBook book, InputStream rawInputStream) throws IOException {
+		bookService.assertOpen(book);
+		UUID bookId = Objects.requireNonNull(book.getId());
+		if (accountRepo.countByBookId(bookId) > 0 || transactionRepo.countByBookId(bookId) > 0) {
 			throw new IllegalStateException(
-					"GnuCash XML import is only allowed when no accounts or transactions exist yet.");
+					"GnuCash XML import is only allowed when no accounts or transactions exist yet in fiscal year "
+							+ book.getFiscalYear() + ".");
 		}
 
 		Document doc = parseDocument(rawInputStream);
-		Element book = findBookElement(doc);
-		if (book == null) {
+		Element bookEl = findBookElement(doc);
+		if (bookEl == null) {
 			throw new IllegalArgumentException("Invalid GnuCash XML: missing <gnc:book> element.");
 		}
 
 		// 1. Collect direct child <gnc:account> elements of <gnc:book> (excludes <gnc:template-transactions>)
 		String rootGuid = null;
 		Map<String, ParsedAccount> parsedByGuid = new LinkedHashMap<>();
-		for (Element accEl : directChildElements(book, "gnc:account")) {
+		for (Element accEl : directChildElements(bookEl, "gnc:account")) {
 			String guid = directChildText(accEl, "act:id");
 			String rawType = directChildText(accEl, "act:type");
 			String name = directChildText(accEl, "act:name");
@@ -141,6 +155,7 @@ public class AccountingGnuCashXmlService {
 					}
 				}
 				AccountingAccount entity = new AccountingAccount();
+				entity.setBook(book);
 				entity.setParent(parent);
 				entity.setAccountType(mapAccountType(pa.rawType()));
 				entity.setName(pa.name());
@@ -161,7 +176,7 @@ public class AccountingGnuCashXmlService {
 
 		// 3. Import direct child <gnc:transaction> elements of <gnc:book> (skips <gnc:template-transactions>)
 		int txImported = 0;
-		for (Element txEl : directChildElements(book, "gnc:transaction")) {
+		for (Element txEl : directChildElements(bookEl, "gnc:transaction")) {
 			LocalDate entryDate = extractTransactionDate(txEl);
 			String desc = directChildText(txEl, "trn:description");
 			String cleanDesc = (desc == null || desc.isBlank()) ? "(No description)" : desc.trim();
@@ -179,6 +194,7 @@ public class AccountingGnuCashXmlService {
 			}
 
 			AccountingTransaction tx = new AccountingTransaction();
+			tx.setBook(book);
 			tx.setEntryDate(entryDate);
 			tx.setDescription(cleanDesc);
 			tx.setNum(num);

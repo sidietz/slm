@@ -6,23 +6,8 @@
     <header th:replace="~{fragments/layout :: header('Double-Entry Accounting', 'GnuCash-compatible Chart of Accounts, multi-split ledger & real-time balances', 'bi bi-journal-bookmark-fill', 'theme-work', '/spend-management', 'Spend Management')}"></header>
 
     <main class="container my-4 mb-5">
-        <!-- Sub-Navigation -->
-        <div class="d-flex gap-2 mb-4 flex-wrap">
-            <a th:href="@{/accounting}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
-            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
-            <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
-            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-secondary btn-sm"
-               th:classappend="${summary.accountCount == 0} ? 'disabled' : ''"
-               th:title="${summary.accountCount == 0} ? 'Import or create accounts first' : 'Import bank statement CSV'">
-                <i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import
-            </a>
-            <a th:href="@{/accounting/scheduled}" class="btn btn-outline-secondary btn-sm">
-                <i class="bi bi-calendar2-check me-1"></i> Scheduled
-                <span th:if="${!#lists.isEmpty(dueSchedules)}" class="badge bg-warning text-dark ms-1" th:text="${#lists.size(dueSchedules)}">1</span>
-            </a>
-            <a th:href="@{/accounting/budgets}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-piggy-bank me-1"></i> Budgets</a>
-            <a th:href="@{/accounting/year-end-close}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-check me-1"></i> Year-End Close</a>
-        </div>
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('accounts', '/accounting')}"></div>
 
         <!-- Flash Messages -->
         <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
@@ -107,22 +92,23 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newTransactionModal"
-                        th:disabled="${#lists.isEmpty(postableAccounts)}">
+                        th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
                     <i class="bi bi-plus-circle me-1"></i> New Transaction
                 </button>
-                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#newAccountModal">
+                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#newAccountModal"
+                        th:disabled="${activeBook.closed}">
                     <i class="bi bi-folder-plus me-1"></i> New Account
                 </button>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importXmlModal"
-                        th:disabled="${summary.accountCount > 0 or summary.transactionCount > 0}"
-                        th:title="${summary.accountCount > 0 or summary.transactionCount > 0} ? 'Only available on an empty ledger (no existing accounts or transactions)' : 'Import full GnuCash .gnucash / .xml book (accounts + transactions)'">
+                        th:disabled="${activeBook.closed or summary.accountCount > 0 or summary.transactionCount > 0}"
+                        th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0 or summary.transactionCount > 0} ? 'Only available on an empty fiscal year book' : 'Import full GnuCash .gnucash / .xml book')">
                     <i class="bi bi-filetype-xml me-1"></i> Import GnuCash XML
                 </button>
                 <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#importCsvModal"
-                        th:disabled="${summary.accountCount > 0}"
-                        th:title="${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Import GnuCash Account Tree CSV (e.g. MYKR.csv)'">
+                        th:disabled="${activeBook.closed or summary.accountCount > 0}"
+                        th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Import GnuCash Account Tree CSV')">
                     <i class="bi bi-upload me-1"></i> Import GnuCash CSV
                 </button>
                 <a th:href="@{/accounting/export-csv}" class="btn btn-outline-secondary">
@@ -133,8 +119,8 @@
                 </a>
                 <form th:action="@{/accounting/seed-gcca}" method="post" class="d-inline">
                     <button type="submit" class="btn btn-outline-info"
-                            th:disabled="${summary.accountCount > 0}"
-                            th:title="${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Load German Standard GnuCash Chart of Accounts (GCCA.csv)'">
+                            th:disabled="${activeBook.closed or summary.accountCount > 0}"
+                            th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Load German Standard Chart of Accounts (GCCA.csv)')">
                         <i class="bi bi-magic me-1"></i> Load German Standard (GCCA)
                     </button>
                 </form>

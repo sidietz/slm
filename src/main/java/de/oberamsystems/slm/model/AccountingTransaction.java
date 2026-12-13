@@ -14,7 +14,10 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
@@ -26,6 +29,10 @@ public class AccountingTransaction {
 	@Id
 	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)
 	private @Nullable UUID id;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "book_id", nullable = false)
+	private AccountingBook book;
 
 	@Column(name = "entry_date", nullable = false, columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
@@ -70,6 +77,14 @@ public class AccountingTransaction {
 
 	public void setId(@Nullable UUID id) {
 		this.id = id;
+	}
+
+	public AccountingBook getBook() {
+		return book;
+	}
+
+	public void setBook(AccountingBook book) {
+		this.book = book;
 	}
 
 	public LocalDate getEntryDate() {

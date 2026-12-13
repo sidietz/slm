@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -20,6 +21,7 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingSplitRepository;
 import de.oberamsystems.slm.model.AccountingTransaction;
@@ -88,14 +90,17 @@ public class AccountingService {
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingTransactionRepository transactionRepo;
 	private final AccountingSplitRepository splitRepo;
+	private final AccountingBookService bookService;
 
 	public AccountingService(
 			AccountingAccountRepository accountRepo,
 			AccountingTransactionRepository transactionRepo,
-			AccountingSplitRepository splitRepo) {
+			AccountingSplitRepository splitRepo,
+			AccountingBookService bookService) {
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
 		this.splitRepo = splitRepo;
+		this.bookService = bookService;
 	}
 
 	public static BigDecimal toDisplayBalance(AccountType type, BigDecimal rawNetDebit) {
@@ -116,6 +121,27 @@ public class AccountingService {
 			boolean placeholder,
 			boolean hidden,
 			boolean taxRelated) {
+		return createAccount(bookService.getOrCreateDefaultBook(), parentId, accountType, name, code, description,
+				color, notes, currency, placeholder, hidden, taxRelated);
+	}
+
+	@Transactional
+	public AccountingAccount createAccount(
+			AccountingBook book,
+			@Nullable UUID parentId,
+			AccountType accountType,
+			String name,
+			@Nullable String code,
+			@Nullable String description,
+			@Nullable String color,
+			@Nullable String notes,
+			String currency,
+			boolean placeholder,
+			boolean hidden,
+			boolean taxRelated) {
+
+		bookService.assertOpen(book);
+		UUID bookId = Objects.requireNonNull(book.getId());
 
 		String cleanName = name.trim();
 		if (cleanName.isEmpty()) {
@@ -130,14 +156,18 @@ public class AccountingService {
 		if (parentId != null) {
 			parent = accountRepo.findById(parentId)
 					.orElseThrow(() -> new IllegalArgumentException("Parent account not found: " + parentId));
+			if (!bookId.equals(parent.getBook().getId())) {
+				throw new IllegalArgumentException("Parent account belongs to a different fiscal year.");
+			}
 			fullName = parent.getFullName() + ":" + cleanName;
 		}
 
-		if (accountRepo.findByFullNameIgnoreCase(fullName).isPresent()) {
+		if (accountRepo.findByBookIdAndFullNameIgnoreCase(bookId, fullName).isPresent()) {
 			throw new IllegalArgumentException("An account with path '" + fullName + "' already exists.");
 		}
 
 		AccountingAccount account = new AccountingAccount();
+		account.setBook(book);
 		account.setParent(parent);
 		account.setAccountType(accountType);
 		account.setName(cleanName);
@@ -176,6 +206,7 @@ public class AccountingService {
 		tx.setNum(blankToNull(num));
 		tx.setNotes(blankToNull(notes));
 
+		AccountingBook book = null;
 		for (SplitInput si : splitInputs) {
 			if (si.amount() == null || si.amount().compareTo(BigDecimal.ZERO) == 0) {
 				throw new IllegalArgumentException("Every split must have a non-zero amount.");
@@ -185,6 +216,12 @@ public class AccountingService {
 					.orElseThrow(() -> new IllegalArgumentException("Account not found: " + si.accountId()));
 			if (account.isPlaceholder()) {
 				throw new IllegalArgumentException("Cannot post to placeholder account: " + account.getFullName());
+			}
+			if (book == null) {
+				book = account.getBook();
+				bookService.assertOpen(book);
+			} else if (!Objects.equals(book.getId(), account.getBook().getId())) {
+				throw new IllegalArgumentException("All splits in a transaction must belong to the same fiscal year.");
 			}
 			sum = sum.add(scaledAmount);
 			AccountingSplit split = new AccountingSplit(account, scaledAmount, blankToNull(si.memo()));
@@ -197,6 +234,12 @@ public class AccountingService {
 			tx.addSplit(split);
 		}
 
+		if (book == null) {
+			book = bookService.getOrCreateDefaultBook();
+			bookService.assertOpen(book);
+		}
+		tx.setBook(book);
+
 		if (sum.compareTo(BigDecimal.ZERO) != 0) {
 			throw new IllegalArgumentException(
 					"Transaction is unbalanced by " + sum.toPlainString() + " EUR (splits must sum to 0.00).");
@@ -207,10 +250,10 @@ public class AccountingService {
 
 	@Transactional
 	public void deleteTransaction(UUID transactionId) {
-		if (!transactionRepo.existsById(transactionId)) {
-			throw new IllegalArgumentException("Transaction not found: " + transactionId);
-		}
-		transactionRepo.deleteById(transactionId);
+		AccountingTransaction tx = transactionRepo.findById(transactionId)
+				.orElseThrow(() -> new IllegalArgumentException("Transaction not found: " + transactionId));
+		bookService.assertOpen(tx.getBook());
+		transactionRepo.delete(tx);
 	}
 
 	public Map<UUID, BigDecimal> getRawBalancesByAccount() {
@@ -233,9 +276,33 @@ public class AccountingService {
 		return map;
 	}
 
+	public Map<UUID, BigDecimal> getRawBalancesByAccountForBook(UUID bookId) {
+		Map<UUID, BigDecimal> map = new HashMap<>();
+		for (Object[] row : splitRepo.sumAmountsByAccountForBook(bookId)) {
+			UUID accountId = (UUID) row[0];
+			BigDecimal amount = row[1] instanceof BigDecimal bd ? bd : new BigDecimal(row[1].toString());
+			map.put(accountId, amount.setScale(2, RoundingMode.HALF_UP));
+		}
+		return map;
+	}
+
+	public Map<UUID, BigDecimal> getRawBalancesByAccountForBookBetween(UUID bookId, LocalDate from, LocalDate to) {
+		Map<UUID, BigDecimal> map = new HashMap<>();
+		for (Object[] row : splitRepo.sumAmountsByAccountForBookBetween(bookId, from, to)) {
+			UUID accountId = (UUID) row[0];
+			BigDecimal amount = row[1] instanceof BigDecimal bd ? bd : new BigDecimal(row[1].toString());
+			map.put(accountId, amount.setScale(2, RoundingMode.HALF_UP));
+		}
+		return map;
+	}
+
 	public List<AccountTreeRow> getAccountTreeRows() {
-		List<AccountingAccount> all = accountRepo.findAllByOrderByFullNameAsc();
-		Map<UUID, BigDecimal> rawBalances = getRawBalancesByAccount();
+		return getAccountTreeRows(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()));
+	}
+
+	public List<AccountTreeRow> getAccountTreeRows(UUID bookId) {
+		List<AccountingAccount> all = accountRepo.findByBookIdOrderByFullNameAsc(bookId);
+		Map<UUID, BigDecimal> rawBalances = getRawBalancesByAccountForBook(bookId);
 		Map<UUID, List<AccountingAccount>> childrenByParent = new HashMap<>();
 		List<AccountingAccount> roots = new ArrayList<>();
 
@@ -268,12 +335,16 @@ public class AccountingService {
 	}
 
 	public LedgerSummary getLedgerSummary() {
-		List<AccountingAccount> all = accountRepo.findAll();
-		Map<UUID, BigDecimal> allTimeRaw = getRawBalancesByAccount();
+		return getLedgerSummary(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()));
+	}
+
+	public LedgerSummary getLedgerSummary(UUID bookId) {
+		List<AccountingAccount> all = accountRepo.findByBookIdOrderByFullNameAsc(bookId);
+		Map<UUID, BigDecimal> allTimeRaw = getRawBalancesByAccountForBook(bookId);
 
 		LocalDate today = LocalDate.now(TimeZoneConfig.getZoneId());
 		LocalDate monthStart = today.withDayOfMonth(1);
-		Map<UUID, BigDecimal> monthRaw = getRawBalancesByAccountBetween(monthStart, today);
+		Map<UUID, BigDecimal> monthRaw = getRawBalancesByAccountForBookBetween(bookId, monthStart, today);
 
 		BigDecimal totalAssets = BigDecimal.ZERO;
 		BigDecimal totalLiabilities = BigDecimal.ZERO;
@@ -308,7 +379,7 @@ public class AccountingService {
 				monthExpense.setScale(2, RoundingMode.HALF_UP),
 				monthIncome.subtract(monthExpense).setScale(2, RoundingMode.HALF_UP),
 				all.size(),
-				transactionRepo.count());
+				transactionRepo.countByBookId(bookId));
 	}
 
 	public List<RegisterRow> getRegisterRows(AccountingAccount account) {
@@ -362,6 +433,7 @@ public class AccountingService {
 	public AccountingSplit updateSplitReconcileState(UUID splitId, ReconcileState state) {
 		AccountingSplit split = splitRepo.findById(splitId)
 				.orElseThrow(() -> new IllegalArgumentException("Split not found: " + splitId));
+		bookService.assertOpen(split.getAccount().getBook());
 		split.setReconcileState(state);
 		return splitRepo.save(split);
 	}
@@ -370,6 +442,7 @@ public class AccountingService {
 	public AccountingSplit cycleSplitReconcileState(UUID splitId) {
 		AccountingSplit split = splitRepo.findById(splitId)
 				.orElseThrow(() -> new IllegalArgumentException("Split not found: " + splitId));
+		bookService.assertOpen(split.getAccount().getBook());
 		ReconcileState next = switch (split.getReconcileState()) {
 			case NEW -> ReconcileState.CLEARED;
 			case CLEARED -> ReconcileState.RECONCILED;
@@ -413,6 +486,9 @@ public class AccountingService {
 
 	@Transactional
 	public int finalizeReconciliation(UUID accountId, LocalDate statementDate) {
+		AccountingAccount acc = accountRepo.findById(accountId)
+				.orElseThrow(() -> new IllegalArgumentException("Account not found: " + accountId));
+		bookService.assertOpen(acc.getBook());
 		int promoted = 0;
 		for (AccountingTransaction tx : transactionRepo.findByAccountIdOrderByEntryDateAsc(accountId)) {
 			if (tx.getEntryDate().isAfter(statementDate)) {
@@ -437,6 +513,19 @@ public class AccountingService {
 			@Nullable BigDecimal minAmount,
 			@Nullable BigDecimal maxAmount,
 			@Nullable ReconcileState reconcileState) {
+		return searchTransactions(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()),
+				query, accountId, from, to, minAmount, maxAmount, reconcileState);
+	}
+
+	public List<AccountingTransaction> searchTransactions(
+			UUID bookId,
+			@Nullable String query,
+			@Nullable UUID accountId,
+			@Nullable LocalDate from,
+			@Nullable LocalDate to,
+			@Nullable BigDecimal minAmount,
+			@Nullable BigDecimal maxAmount,
+			@Nullable ReconcileState reconcileState) {
 
 		String needle = (query != null && !query.isBlank()) ? query.trim().toLowerCase(Locale.ROOT) : null;
 		String accountPrefixLower = null;
@@ -448,7 +537,7 @@ public class AccountingService {
 		}
 		final String prefix = accountPrefixLower;
 
-		return transactionRepo.findAllWithSplitsOrderByEntryDateDesc().stream()
+		return transactionRepo.findByBookIdWithSplitsOrderByEntryDateDesc(bookId).stream()
 				.filter(tx -> from == null || !tx.getEntryDate().isBefore(from))
 				.filter(tx -> to == null || !tx.getEntryDate().isAfter(to))
 				.filter(tx -> needle == null
@@ -525,6 +614,14 @@ public class AccountingService {
 	}
 
 	public AccountingAccount resolveAccountByIdOrFullName(@Nullable String accountIdStr, @Nullable String fullName) {
+		return resolveAccountByIdOrFullName(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()),
+				accountIdStr, fullName);
+	}
+
+	public AccountingAccount resolveAccountByIdOrFullName(
+			UUID bookId,
+			@Nullable String accountIdStr,
+			@Nullable String fullName) {
 		if (accountIdStr != null && !accountIdStr.isBlank()) {
 			UUID id = UUID.fromString(accountIdStr.trim());
 			return accountRepo.findById(id)
@@ -532,7 +629,7 @@ public class AccountingService {
 		}
 		if (fullName != null && !fullName.isBlank()) {
 			String needle = fullName.trim();
-			return accountRepo.findByFullNameIgnoreCase(needle)
+			return accountRepo.findByBookIdAndFullNameIgnoreCase(bookId, needle)
 					.orElseThrow(() -> new IllegalArgumentException("Account not found with fullName: " + fullName));
 		}
 		throw new IllegalArgumentException("Either accountId or accountFullName must be provided.");

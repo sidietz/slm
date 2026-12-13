@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingTemplate;
 import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTemplateRepository;
@@ -33,18 +34,25 @@ public class AccountingTemplateService {
 	private final AccountingTemplateRepository templateRepo;
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingService accountingService;
+	private final AccountingBookService bookService;
 
 	public AccountingTemplateService(
 			AccountingTemplateRepository templateRepo,
 			AccountingAccountRepository accountRepo,
-			AccountingService accountingService) {
+			AccountingService accountingService,
+			AccountingBookService bookService) {
 		this.templateRepo = templateRepo;
 		this.accountRepo = accountRepo;
 		this.accountingService = accountingService;
+		this.bookService = bookService;
 	}
 
 	public List<AccountingTemplate> listTemplates() {
-		return templateRepo.findAllWithLinesOrderByNameAsc();
+		return listTemplates(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()));
+	}
+
+	public List<AccountingTemplate> listTemplates(UUID bookId) {
+		return templateRepo.findByBookIdWithLinesOrderByNameAsc(bookId);
 	}
 
 	@Transactional
@@ -53,13 +61,26 @@ public class AccountingTemplateService {
 			String defaultDescription,
 			@Nullable String notes,
 			List<TemplateLineInput> lines) {
+		return createTemplate(bookService.getOrCreateDefaultBook(), name, defaultDescription, notes, lines);
+	}
+
+	@Transactional
+	public AccountingTemplate createTemplate(
+			AccountingBook book,
+			String name,
+			String defaultDescription,
+			@Nullable String notes,
+			List<TemplateLineInput> lines) {
+
+		bookService.assertOpen(book);
+		UUID bookId = Objects.requireNonNull(book.getId());
 
 		String cleanName = name.trim();
 		String cleanDesc = defaultDescription.trim();
 		if (cleanName.isEmpty() || cleanDesc.isEmpty()) {
 			throw new IllegalArgumentException("Template name and default description are required.");
 		}
-		if (templateRepo.findByNameIgnoreCaseWithLines(cleanName).isPresent()) {
+		if (templateRepo.findByBookIdAndNameIgnoreCaseWithLines(bookId, cleanName).isPresent()) {
 			throw new IllegalArgumentException("A template named '" + cleanName + "' already exists.");
 		}
 		if (lines == null || lines.size() < 2) {
@@ -77,6 +98,7 @@ public class AccountingTemplateService {
 
 		BigDecimal sum = BigDecimal.ZERO;
 		AccountingTemplate template = new AccountingTemplate();
+		template.setBook(book);
 		template.setName(cleanName);
 		template.setDefaultDescription(cleanDesc);
 		template.setNotes(notes != null && !notes.isBlank() ? notes.trim() : null);
@@ -109,22 +131,30 @@ public class AccountingTemplateService {
 
 	@Transactional
 	public AccountingTemplate createBafogPreset() {
-		var existing = templateRepo.findByNameIgnoreCaseWithLines("BAföG 50/50 Payout");
+		return createBafogPreset(bookService.getOrCreateDefaultBook());
+	}
+
+	@Transactional
+	public AccountingTemplate createBafogPreset(AccountingBook book) {
+		bookService.assertOpen(book);
+		UUID bookId = Objects.requireNonNull(book.getId());
+		var existing = templateRepo.findByBookIdAndNameIgnoreCaseWithLines(bookId, "BAföG 50/50 Payout");
 		if (existing.isPresent()) {
 			return existing.get();
 		}
 
-		AccountingAccount giro = accountRepo.findByFullNameIgnoreCase("Aktiva:Barvermögen:Girokonto")
+		AccountingAccount giro = accountRepo.findByBookIdAndFullNameIgnoreCase(bookId, "Aktiva:Barvermögen:Girokonto")
 				.orElseThrow(() -> new IllegalArgumentException(
 						"Account 'Aktiva:Barvermögen:Girokonto' not found. Import GCCA.csv or MYKR.csv first."));
-		AccountingAccount grant = accountRepo.findByFullNameIgnoreCase("Erträge:BAFöG")
+		AccountingAccount grant = accountRepo.findByBookIdAndFullNameIgnoreCase(bookId, "Erträge:BAFöG")
 				.orElseThrow(() -> new IllegalArgumentException(
 						"Account 'Erträge:BAFöG' (or 'Erträge:BAföG') not found."));
-		AccountingAccount loan = accountRepo.findByFullNameIgnoreCase("Fremdkapital:Kredite:BAFöG")
+		AccountingAccount loan = accountRepo.findByBookIdAndFullNameIgnoreCase(bookId, "Fremdkapital:Kredite:BAFöG")
 				.orElseThrow(() -> new IllegalArgumentException(
 						"Account 'Fremdkapital:Kredite:BAFöG' not found."));
 
 		return createTemplate(
+				book,
 				"BAföG 50/50 Payout",
 				"BAföG Auszahlung",
 				"Splits monthly BAföG payout 50% into non-repayable grant (Income) and 50% into interest-free loan (Liability).",
@@ -148,7 +178,9 @@ public class AccountingTemplateService {
 			template = templateRepo.findById(templateId)
 					.orElseThrow(() -> new IllegalArgumentException("Template not found: " + templateId));
 		} else if (templateName != null && !templateName.isBlank()) {
-			template = templateRepo.findByNameIgnoreCaseWithLines(templateName.trim())
+			UUID defaultBookId = Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId());
+			template = templateRepo.findByBookIdAndNameIgnoreCaseWithLines(defaultBookId, templateName.trim())
+					.or(() -> templateRepo.findByNameIgnoreCaseWithLines(templateName.trim()))
 					.orElseThrow(() -> new IllegalArgumentException("Template not found: " + templateName));
 		} else {
 			throw new IllegalArgumentException("Either templateId or templateName must be provided.");
@@ -195,9 +227,9 @@ public class AccountingTemplateService {
 
 	@Transactional
 	public void deleteTemplate(UUID templateId) {
-		if (!templateRepo.existsById(templateId)) {
-			throw new IllegalArgumentException("Template not found: " + templateId);
-		}
-		templateRepo.deleteById(templateId);
+		AccountingTemplate tpl = templateRepo.findById(templateId)
+				.orElseThrow(() -> new IllegalArgumentException("Template not found: " + templateId));
+		bookService.assertOpen(tpl.getBook());
+		templateRepo.delete(tpl);
 	}
 }

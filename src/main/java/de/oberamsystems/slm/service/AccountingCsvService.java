@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
@@ -20,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingBook;
 
 @Service
 public class AccountingCsvService {
@@ -55,19 +57,31 @@ public class AccountingCsvService {
 	}
 
 	private final AccountingAccountRepository accountRepo;
+	private final AccountingBookService bookService;
 
-	public AccountingCsvService(AccountingAccountRepository accountRepo) {
+	public AccountingCsvService(
+			AccountingAccountRepository accountRepo,
+			AccountingBookService bookService) {
 		this.accountRepo = accountRepo;
+		this.bookService = bookService;
 	}
 
 	@Transactional
 	public ImportResult importGnuCashAccountsCsv(InputStream inputStream) throws IOException {
+		return importGnuCashAccountsCsv(bookService.getOrCreateDefaultBook(), inputStream);
+	}
+
+	@Transactional
+	public ImportResult importGnuCashAccountsCsv(AccountingBook book, InputStream inputStream) throws IOException {
+		bookService.assertOpen(book);
+		java.util.UUID bookId = Objects.requireNonNull(book.getId());
+
 		List<ParsedRow> rows = parseGnuCashCsv(inputStream);
 		rows.sort(Comparator.comparingInt(ParsedRow::depth)
 				.thenComparing(ParsedRow::fullName, String.CASE_INSENSITIVE_ORDER));
 
 		Map<String, AccountingAccount> cacheByLowerFullName = new HashMap<>();
-		for (AccountingAccount existing : accountRepo.findAll()) {
+		for (AccountingAccount existing : accountRepo.findByBookIdOrderByFullNameAsc(bookId)) {
 			cacheByLowerFullName.put(existing.getFullName().toLowerCase(Locale.ROOT), existing);
 		}
 
@@ -76,7 +90,7 @@ public class AccountingCsvService {
 
 		for (ParsedRow row : rows) {
 			String key = row.fullName().toLowerCase(Locale.ROOT);
-			AccountingAccount parent = resolveOrCreateParent(row.fullName(), row.accountType(), row.currency(),
+			AccountingAccount parent = resolveOrCreateParent(book, row.fullName(), row.accountType(), row.currency(),
 					row.namespace(), cacheByLowerFullName);
 
 			AccountingAccount existing = cacheByLowerFullName.get(key);
@@ -86,6 +100,7 @@ public class AccountingCsvService {
 				updated++;
 			} else {
 				account = new AccountingAccount();
+				account.setBook(book);
 				created++;
 			}
 
@@ -112,14 +127,23 @@ public class AccountingCsvService {
 
 	@Transactional
 	public ImportResult seedGermanStandardChartOfAccounts() throws IOException {
+		return seedGermanStandardChartOfAccounts(bookService.getOrCreateDefaultBook());
+	}
+
+	@Transactional
+	public ImportResult seedGermanStandardChartOfAccounts(AccountingBook book) throws IOException {
 		ClassPathResource resource = new ClassPathResource("accounting/GCCA.csv");
 		try (InputStream is = resource.getInputStream()) {
-			return importGnuCashAccountsCsv(is);
+			return importGnuCashAccountsCsv(book, is);
 		}
 	}
 
 	public String exportGnuCashAccountsCsv() {
-		List<AccountingAccount> all = accountRepo.findAllByOrderByFullNameAsc();
+		return exportGnuCashAccountsCsv(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()));
+	}
+
+	public String exportGnuCashAccountsCsv(java.util.UUID bookId) {
+		List<AccountingAccount> all = accountRepo.findByBookIdOrderByFullNameAsc(bookId);
 		Map<java.util.UUID, List<AccountingAccount>> childrenByParent = new HashMap<>();
 		List<AccountingAccount> roots = new ArrayList<>();
 
@@ -174,6 +198,7 @@ public class AccountingCsvService {
 	}
 
 	private @Nullable AccountingAccount resolveOrCreateParent(
+			AccountingBook book,
 			String fullName,
 			AccountType fallbackType,
 			String currency,
@@ -189,11 +214,12 @@ public class AccountingCsvService {
 		if (existing != null) {
 			return existing;
 		}
-		AccountingAccount grandParent = resolveOrCreateParent(parentFullName, fallbackType, currency, namespace, cache);
+		AccountingAccount grandParent = resolveOrCreateParent(book, parentFullName, fallbackType, currency, namespace, cache);
 		int prevColon = parentFullName.lastIndexOf(':');
 		String parentShortName = prevColon >= 0 ? parentFullName.substring(prevColon + 1) : parentFullName;
 
 		AccountingAccount created = new AccountingAccount();
+		created.setBook(book);
 		created.setParent(grandParent);
 		created.setAccountType(fallbackType);
 		created.setName(parentShortName);

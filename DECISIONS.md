@@ -1614,3 +1614,34 @@ To enable seamless migration from existing GnuCash books (`.gnucash` / `.xml`) w
   - Complete personal accounting workflow covering recurrence, budgeting, receipt archiving, foreign currencies, and annual closing.
 - **Constraints**:
   - Existing databases must apply [`migration_2026-12-13_3.sql`](src/main/resources/migration_2026-12-13_3.sql) before using Phase 3 accounting features.
+
+---
+
+## ADR 042: Double-Entry Accounting Phase 4 — Year-Wise Fiscal Books & Automatic Annual Rollover
+
+### Status
+Accepted (v0.0.3-rc22)
+
+### Context
+Personal double-entry accounting in German / GnuCash workflows commonly isolates each calendar fiscal year into its own book (`2025`, `2026`, `2027`), locking past years as read-only archives and starting each new year with a clean Chart of Accounts and carried-forward Balance Sheet opening balances (`Anfangsbestand`).
+
+### Decision
+1. **Fiscal Year Book Container (`accounting_book`)**:
+   - Added [`AccountingBook.java`](src/main/java/de/oberamsystems/slm/model/AccountingBook.java) (`accounting_book` with native UUIDv7, unique `fiscal_year`, `closed`, `closed_at`, `notes`) and scoped `accounting_account`, `accounting_transaction`, and `accounting_template` via `book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT`.
+   - Scoped uniqueness per book (`(book_id, LOWER(full_name))` on accounts, `(book_id, LOWER(name))` on templates) and dropped global uniqueness on `accounting_scheduled_tx.name`.
+   - Authored non-destructive transactional migration [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) (`BEGIN;` ... `COMMIT;`) that automatically backfills existing accounts, transactions, and templates into an inferred fiscal year book before enforcing `NOT NULL`.
+2. **Atomic "Close Year `Y` & Open Year `Y+1`" Rollover (`AccountingBookService`)**:
+   - Implemented [`AccountingBookService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java) with `previewRollover(sourceYear)` and atomic `closeAndOpenNextYear(sourceYear, openingEquityAccountId, postClosingEntry)`:
+     - Optionally posts a balanced `Y-12-31` closing entry (`CLOSE-Y`) in Year `Y`.
+     - Locks Year `Y` (`closed = true`), blocking all mutating service calls (`assertOpen(...)`) while providing an explicit `reopenBook(fiscalYear)` safety valve.
+     - Creates Year `Y+1`, topologically clones the complete Chart of Accounts (preserving hierarchy, codes, types, currencies, placeholders, and notes), clones all multi-split templates and active schedules (advancing `nextRunDate` into `Y+1`), and posts a balanced `(Y+1)-01-01` **`Anfangsbestand` opening transaction** carrying forward every non-zero Balance Sheet account's ending balance against `Anfangsbestand` while `INCOME` and `EXPENSE` accounts start cleanly at `0.00`.
+3. **Fiscal Year Switcher, Per-Book Import Guards & MCP Tools**:
+   - Extracted [`fragments/accounting-nav.html`](src/main/resources/templates/fragments/accounting-nav.html) with a session-persisted **Fiscal Year Selector** (`?year=YYYY`) and read-only archive banner across all accounting views, and upgraded [`accounting-year-end.html`](src/main/resources/templates/accounting-year-end.html) into the **Fiscal Years & Rollover** wizard.
+   - Scoped Phase 3's empty-ledger CSV/GCCA/XML import guards to the active book (`countByBookId`), enabling historical `.gnucash` imports into separate empty year books.
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listFiscalYears`, `previewFiscalYearRollover`, and `closeAndOpenNextFiscalYear`.
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Clean annual separation with immutable archived years, instant one-click rollover preserving exact opening balances (`Anfangsbestand`) and BAföG 50/50 templates/schedules, and historical multi-year browsing.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) before using Phase 4 year-wise books.

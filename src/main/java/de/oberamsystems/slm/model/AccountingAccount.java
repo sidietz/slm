@@ -26,6 +26,10 @@ public class AccountingAccount {
 	private @Nullable UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "book_id", nullable = false)
+	private AccountingBook book;
+
+	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "parent_id", referencedColumnName = "id")
 	private @Nullable AccountingAccount parent;
 
@@ -37,7 +41,7 @@ public class AccountingAccount {
 	@Column(name = "name", nullable = false, columnDefinition = "TEXT")
 	private String name = "";
 
-	@Column(name = "full_name", nullable = false, unique = true, columnDefinition = "TEXT")
+	@Column(name = "full_name", nullable = false, columnDefinition = "TEXT")
 	private String fullName = "";
 
 	@Column(name = "code", columnDefinition = "TEXT")
@@ -76,6 +80,14 @@ public class AccountingAccount {
 
 	public void setId(@Nullable UUID id) {
 		this.id = id;
+	}
+
+	public AccountingBook getBook() {
+		return book;
+	}
+
+	public void setBook(AccountingBook book) {
+		this.book = book;
 	}
 
 	public @Nullable AccountingAccount getParent() {

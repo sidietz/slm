@@ -51,14 +51,17 @@ public class AccountingBudgetService {
 	private final AccountingBudgetRepository budgetRepo;
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingService accountingService;
+	private final AccountingBookService bookService;
 
 	public AccountingBudgetService(
 			AccountingBudgetRepository budgetRepo,
 			AccountingAccountRepository accountRepo,
-			AccountingService accountingService) {
+			AccountingService accountingService,
+			AccountingBookService bookService) {
 		this.budgetRepo = budgetRepo;
 		this.accountRepo = accountRepo;
 		this.accountingService = accountingService;
+		this.bookService = bookService;
 	}
 
 	@Transactional
@@ -81,6 +84,7 @@ public class AccountingBudgetService {
 
 		AccountingAccount account = accountRepo.findById(accountId)
 				.orElseThrow(() -> new IllegalArgumentException("Account not found: " + accountId));
+		bookService.assertOpen(account.getBook());
 
 		Optional<AccountingBudget> existing = (month == null)
 				? budgetRepo.findByAccountIdAndBudgetYearAndBudgetMonthIsNull(accountId, year)
@@ -104,6 +108,10 @@ public class AccountingBudgetService {
 	}
 
 	public BudgetOverview getBudgetOverview(int year, @Nullable Integer month) {
+		return getBudgetOverview(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()), year, month);
+	}
+
+	public BudgetOverview getBudgetOverview(UUID bookId, int year, @Nullable Integer month) {
 		LocalDate from;
 		LocalDate to;
 		List<AccountingBudget> budgets;
@@ -111,15 +119,15 @@ public class AccountingBudgetService {
 			YearMonth ym = YearMonth.of(year, month);
 			from = ym.atDay(1);
 			to = ym.atEndOfMonth();
-			budgets = budgetRepo.findByBudgetYearAndBudgetMonthOrderByAccountFullNameAsc(year, month);
+			budgets = budgetRepo.findByAccountBookIdAndBudgetYearAndBudgetMonthOrderByAccountFullNameAsc(bookId, year, month);
 		} else {
 			from = LocalDate.of(year, 1, 1);
 			to = LocalDate.of(year, 12, 31);
-			budgets = budgetRepo.findByBudgetYearAndBudgetMonthIsNullOrderByAccountFullNameAsc(year);
+			budgets = budgetRepo.findByAccountBookIdAndBudgetYearAndBudgetMonthIsNullOrderByAccountFullNameAsc(bookId, year);
 		}
 
-		Map<UUID, BigDecimal> rawBalances = accountingService.getRawBalancesByAccountBetween(from, to);
-		List<AccountingAccount> allAccounts = accountRepo.findAll();
+		Map<UUID, BigDecimal> rawBalances = accountingService.getRawBalancesByAccountForBookBetween(bookId, from, to);
+		List<AccountingAccount> allAccounts = accountRepo.findByBookIdOrderByFullNameAsc(bookId);
 
 		List<BudgetRow> rows = new ArrayList<>(budgets.size());
 		BigDecimal totalTarget = BigDecimal.ZERO;

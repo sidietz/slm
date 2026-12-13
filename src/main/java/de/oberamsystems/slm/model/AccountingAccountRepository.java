@@ -13,9 +13,18 @@ public interface AccountingAccountRepository extends JpaRepository<AccountingAcc
 	@Query("SELECT a FROM AccountingAccount a WHERE LOWER(a.fullName) = LOWER(:fullName)")
 	Optional<AccountingAccount> findByFullNameIgnoreCase(@Param("fullName") String fullName);
 
+	@Query("SELECT a FROM AccountingAccount a WHERE a.book.id = :bookId AND LOWER(a.fullName) = LOWER(:fullName)")
+	Optional<AccountingAccount> findByBookIdAndFullNameIgnoreCase(@Param("bookId") UUID bookId, @Param("fullName") String fullName);
+
 	List<AccountingAccount> findAllByOrderByFullNameAsc();
 
+	List<AccountingAccount> findByBookIdOrderByFullNameAsc(UUID bookId);
+
 	List<AccountingAccount> findByPlaceholderFalseOrderByFullNameAsc();
+
+	List<AccountingAccount> findByBookIdAndPlaceholderFalseOrderByFullNameAsc(UUID bookId);
+
+	long countByBookId(UUID bookId);
 
 	boolean existsByParentId(UUID parentId);
 }

@@ -28,7 +28,7 @@ public class AccountingScheduledTx {
 	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)
 	private @Nullable UUID id;
 
-	@Column(name = "name", nullable = false, unique = true, columnDefinition = "TEXT")
+	@Column(name = "name", nullable = false, columnDefinition = "TEXT")
 	private String name = "";
 
 	@ManyToOne(fetch = FetchType.EAGER)

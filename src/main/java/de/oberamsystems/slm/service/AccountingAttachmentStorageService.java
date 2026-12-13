@@ -44,6 +44,10 @@ public class AccountingAttachmentStorageService {
 		}
 		AccountingTransaction tx = transactionRepo.findById(transactionId)
 				.orElseThrow(() -> new IllegalArgumentException("Transaction not found: " + transactionId));
+		if (tx.getBook() != null && tx.getBook().isClosed()) {
+			throw new IllegalStateException(
+					"Fiscal year " + tx.getBook().getFiscalYear() + " is closed and read-only.");
+		}
 
 		String originalName = file.getOriginalFilename();
 		String safeOriginal = (originalName != null && !originalName.isBlank())
@@ -96,6 +100,11 @@ public class AccountingAttachmentStorageService {
 	@Transactional
 	public void delete(UUID attachmentId) throws IOException {
 		AccountingAttachment attachment = getAttachment(attachmentId);
+		if (attachment.getTransaction() != null && attachment.getTransaction().getBook() != null
+				&& attachment.getTransaction().getBook().isClosed()) {
+			throw new IllegalStateException(
+					"Fiscal year " + attachment.getTransaction().getBook().getFiscalYear() + " is closed and read-only.");
+		}
 		Path path = resolveSafePath(attachment.getStoredFilename());
 		attachmentRepo.delete(attachment);
 		Files.deleteIfExists(path);

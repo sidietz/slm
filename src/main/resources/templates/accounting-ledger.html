@@ -6,16 +6,8 @@
     <header th:replace="~{fragments/layout :: header('Cross-Ledger Search', 'Search & filter transactions across all accounts and subtrees', 'bi bi-search', 'theme-work', '/accounting', 'Accounting')}"></header>
 
     <main class="container my-4 mb-5">
-        <!-- Sub-Navigation -->
-        <div class="d-flex gap-2 mb-4 flex-wrap">
-            <a th:href="@{/accounting}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
-            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
-            <a th:href="@{/accounting/ledger}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-search me-1"></i> Ledger Search</a>
-            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
-            <a th:href="@{/accounting/scheduled}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar2-check me-1"></i> Scheduled</a>
-            <a th:href="@{/accounting/budgets}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-piggy-bank me-1"></i> Budgets</a>
-            <a th:href="@{/accounting/year-end-close}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar-check me-1"></i> Year-End Close</a>
-        </div>
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('ledger', '/accounting/ledger')}"></div>
 
         <!-- Filter Form -->
         <div class="card border-0 shadow-sm mb-4">

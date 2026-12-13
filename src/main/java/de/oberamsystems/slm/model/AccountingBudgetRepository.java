@@ -10,7 +10,13 @@ public interface AccountingBudgetRepository extends JpaRepository<AccountingBudg
 
 	List<AccountingBudget> findByBudgetYearAndBudgetMonthOrderByAccountFullNameAsc(int budgetYear, Integer budgetMonth);
 
+	List<AccountingBudget> findByAccountBookIdAndBudgetYearAndBudgetMonthOrderByAccountFullNameAsc(
+			UUID bookId, int budgetYear, Integer budgetMonth);
+
 	List<AccountingBudget> findByBudgetYearAndBudgetMonthIsNullOrderByAccountFullNameAsc(int budgetYear);
+
+	List<AccountingBudget> findByAccountBookIdAndBudgetYearAndBudgetMonthIsNullOrderByAccountFullNameAsc(
+			UUID bookId, int budgetYear);
 
 	Optional<AccountingBudget> findByAccountIdAndBudgetYearAndBudgetMonth(UUID accountId, int budgetYear, Integer budgetMonth);
 

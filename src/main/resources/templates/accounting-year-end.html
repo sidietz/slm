@@ -1,21 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: standard-head('Year-End Close — Accounting')}"></head>
+<head th:replace="~{fragments/layout :: standard-head('Fiscal Years &amp; Rollover — Accounting')}"></head>
 
 <body class="bg-light">
-    <header th:replace="~{fragments/layout :: header('Year-End Closing Entry', 'Close fiscal year Income & Expense accounts into Equity', 'bi bi-calendar-check', 'theme-work', '/accounting', 'Accounting')}"></header>
+    <header th:replace="~{fragments/layout :: header('Fiscal Years &amp; Annual Rollover', 'Close a fiscal year, lock it as archive, and open the next year with Anfangsbestand carry-forward', 'bi bi-calendar-range', 'theme-work', '/accounting', 'Accounting')}"></header>
 
     <main class="container my-4 mb-5">
-        <!-- Sub-Navigation -->
-        <div class="d-flex gap-2 mb-4 flex-wrap">
-            <a th:href="@{/accounting}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
-            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
-            <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
-            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
-            <a th:href="@{/accounting/scheduled}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-calendar2-check me-1"></i> Scheduled</a>
-            <a th:href="@{/accounting/budgets}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-piggy-bank me-1"></i> Budgets</a>
-            <a th:href="@{/accounting/year-end-close}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-calendar-check me-1"></i> Year-End Close</a>
-        </div>
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('yearend', '/accounting/year-end-close')}"></div>
 
         <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
             <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
@@ -26,131 +18,186 @@
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
 
-        <!-- Fiscal Year Picker -->
+        <!-- Configured Fiscal Year Books + Create Empty Book -->
         <div class="card shadow-sm border-0 mb-4">
-            <div class="card-body d-flex justify-content-between align-items-end flex-wrap gap-3">
-                <form th:action="@{/accounting/year-end-close}" method="get" class="d-flex gap-2 align-items-end">
-                    <div>
-                        <label class="form-label small fw-semibold mb-1">Fiscal Year</label>
-                        <input type="number" name="year" class="form-control form-control-sm" style="width: 110px;"
-                               min="2000" max="2100" th:value="${selectedYear}" required>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-sm">Preview Closing</button>
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-bookshelf me-2 text-primary"></i>Fiscal Year Books</h5>
+                <form th:action="@{/accounting/books}" method="post" class="d-flex gap-2 align-items-center">
+                    <input type="number" name="fiscalYear" class="form-control form-control-sm" style="width: 105px;"
+                           min="1970" max="2100" placeholder="e.g. 2024" required>
+                    <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">
+                        <i class="bi bi-plus-circle me-1"></i> Create Empty Year
+                    </button>
                 </form>
-                <div class="text-muted small">
-                    Closing Date: <strong th:text="${preview.closingDate}">2025-12-31</strong>
-                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Fiscal Year</th>
+                            <th>Status</th>
+                            <th>Closed At</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="b : ${accountingBooks}" th:classappend="${b.fiscalYear == activeBook.fiscalYear} ? 'table-primary' : ''">
+                            <td class="ps-3 fw-bold">
+                                <a th:href="@{/accounting(year=${b.fiscalYear})}" class="text-decoration-none text-dark" th:text="${b.fiscalYear}">2026</a>
+                                <span th:if="${b.fiscalYear == activeBook.fiscalYear}" class="badge bg-primary ms-1">Active View</span>
+                            </td>
+                            <td>
+                                <span th:if="${b.closed}" class="badge bg-secondary"><i class="bi bi-lock-fill me-1"></i>Closed (Archive)</span>
+                                <span th:unless="${b.closed}" class="badge bg-success-subtle text-success">Open</span>
+                            </td>
+                            <td class="small text-muted" th:text="${b.closedAt != null ? b.closedAt : '—'}">—</td>
+                            <td class="text-end pe-3">
+                                <a th:href="@{/accounting/year-end-close(year=${b.fiscalYear})}" class="btn btn-sm btn-outline-secondary me-1">Inspect</a>
+                                <form th:if="${b.closed}" th:action="@{/accounting/books/{y}/reopen(y=${b.fiscalYear})}" method="post" class="d-inline"
+                                      onsubmit="return confirm('Reopen this closed fiscal year for retroactive edits?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning">
+                                        <i class="bi bi-unlock me-1"></i> Reopen
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        <!-- Summary Strip -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-4">
-                <div class="card border-0 shadow-sm border-start border-4 border-success">
-                    <div class="card-body">
-                        <div class="text-muted small text-uppercase fw-semibold">Total Income</div>
-                        <div class="fs-4 fw-bold text-success" th:text="${#numbers.formatDecimal(preview.totalIncome, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
-                    </div>
-                </div>
+        <!-- Annual Rollover Wizard: Close Year Y & Open Year Y+1 -->
+        <div class="card shadow-sm border-0 border-top border-4 border-primary mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold">
+                    <i class="bi bi-arrow-right-circle-fill me-2 text-primary"></i>
+                    Close <span th:text="${rolloverPreview.sourceYear}">2026</span> &amp; Open <span th:text="${rolloverPreview.targetYear}">2027</span>
+                </h5>
             </div>
-            <div class="col-md-4">
-                <div class="card border-0 shadow-sm border-start border-4 border-danger">
-                    <div class="card-body">
-                        <div class="text-muted small text-uppercase fw-semibold">Total Expenses</div>
-                        <div class="fs-4 fw-bold text-danger" th:text="${#numbers.formatDecimal(preview.totalExpense, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card border-0 shadow-sm border-start border-4 border-primary">
-                    <div class="card-body">
-                        <div class="text-muted small text-uppercase fw-semibold">Net Profit / Loss to Equity</div>
-                        <div class="fs-4 fw-bold"
-                             th:classappend="${preview.netResult.signum() < 0} ? 'text-danger' : 'text-success'"
-                             th:text="${#numbers.formatDecimal(preview.netResult, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Execute Closing Form -->
-        <div class="card shadow-sm border-0 mb-4" th:if="${!#lists.isEmpty(preview.incomeLines) or !#lists.isEmpty(preview.expenseLines)}">
             <div class="card-body">
-                <form th:action="@{/accounting/year-end-close}" method="post" class="row g-3 align-items-end"
-                      onsubmit="return confirm('Post balanced year-end closing entry on Dec 31?');">
-                    <input type="hidden" name="year" th:value="${selectedYear}">
-                    <div class="col-md-7">
-                        <label class="form-label small fw-semibold">Target Equity Account <span class="text-danger">*</span></label>
-                        <select name="equityAccountId" class="form-select form-select-sm" required>
+                <p class="text-muted small mb-3">
+                    Automatically locks <strong th:text="${rolloverPreview.sourceYear}">2026</strong> as a read-only archive,
+                    clones all <strong th:text="${rolloverPreview.accountsToCopy}">0</strong> accounts (Chart of Accounts),
+                    <strong th:text="${rolloverPreview.templatesToCopy}">0</strong> template(s), and
+                    <strong th:text="${rolloverPreview.schedulesToCopy}">0</strong> active schedule(s) into
+                    <strong th:text="${rolloverPreview.targetYear}">2027</strong>, and posts a balanced
+                    <strong>Anfangsbestand</strong> opening transaction on
+                    <code th:text="${rolloverPreview.targetYear} + '-01-01'">2027-01-01</code> carrying forward every Balance Sheet account's ending balance.
+                </p>
+
+                <div th:if="${rolloverPreview.targetAlreadyExists}" class="alert alert-info small mb-3">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Fiscal year <strong th:text="${rolloverPreview.targetYear}">2027</strong> already exists.
+                    <a th:href="@{/accounting(year=${rolloverPreview.targetYear})}" class="alert-link">Switch to <span th:text="${rolloverPreview.targetYear}">2027</span></a>.
+                </div>
+
+                <form th:unless="${rolloverPreview.targetAlreadyExists}"
+                      th:action="@{/accounting/books/{y}/rollover(y=${rolloverPreview.sourceYear})}" method="post"
+                      class="row g-3 align-items-end mb-4"
+                      onsubmit="return confirm('Close this fiscal year and open the next year with automatic Anfangsbestand carry-forward?');">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Anfangsbestand (Opening Equity Account) <span class="text-danger">*</span></label>
+                        <select name="openingEquityAccountId" class="form-select form-select-sm" required>
                             <option value="">-- Select Equity Account --</option>
-                            <option th:each="eq : ${equityAccounts}" th:value="${eq.id}" th:text="${eq.fullName}"></option>
+                            <option th:each="eqAcc : ${equityAccounts}" th:value="${eqAcc.id}" th:text="${eqAcc.fullName}"
+                                    th:selected="${rolloverPreview.defaultOpeningEquityId != null and eqAcc.id == rolloverPreview.defaultOpeningEquityId}"></option>
                         </select>
                     </div>
-                    <div class="col-md-5">
+                    <div class="col-md-3">
+                        <div class="form-check mt-3">
+                            <input class="form-check-input" type="checkbox" id="postClosingEntry" name="postClosingEntry" value="true" checked>
+                            <label class="form-check-label small" for="postClosingEntry">
+                                Post Dec 31 closing entry in <span th:text="${rolloverPreview.sourceYear}">2026</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
                         <button type="submit" class="btn btn-primary btn-sm fw-semibold w-100"
-                                th:disabled="${#lists.isEmpty(equityAccounts)}">
-                            <i class="bi bi-lock-fill me-1"></i> Post Year-End Closing Entry (<span th:text="${preview.closingDate}"></span>)
+                                th:disabled="${rolloverPreview.accountsToCopy == 0 or #lists.isEmpty(equityAccounts)}">
+                            <i class="bi bi-lock-fill me-1"></i> Close <span th:text="${rolloverPreview.sourceYear}">2026</span> &amp; Open <span th:text="${rolloverPreview.targetYear}">2027</span>
                         </button>
                     </div>
                 </form>
+
+                <!-- Carry-Forward Opening Balances Preview -->
+                <h6 class="fw-bold small text-uppercase text-muted mb-2">
+                    Anfangsbestand Carry-Forward Preview (<span th:text="${rolloverPreview.targetYear} + '-01-01'">2027-01-01</span>)
+                </h6>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Balance Sheet Account</th>
+                                <th>Type</th>
+                                <th class="text-end pe-3">Opening Balance in <span th:text="${rolloverPreview.targetYear}">2027</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="line : ${rolloverPreview.carryForwardLines}">
+                                <td class="ps-3 small" th:text="${line.accountFullName}">Account</td>
+                                <td><span class="badge rounded-pill" th:classappend="${line.accountType.badgeClass}" th:text="${line.accountType.name()}">BANK</span></td>
+                                <td class="text-end pe-3 font-monospace small"
+                                    th:text="${#numbers.formatDecimal(line.displayEndingBalance, 1, 'COMMA', 2, 'POINT')} + ' ' + ${line.currency}">0.00 EUR</td>
+                            </tr>
+                            <tr th:if="${!#lists.isEmpty(rolloverPreview.carryForwardLines)}" class="table-light fw-bold">
+                                <td class="ps-3 small" colspan="2">
+                                    Balancing Counter-Split → <span th:text="${rolloverPreview.defaultOpeningEquityFullName != null ? rolloverPreview.defaultOpeningEquityFullName : 'Anfangsbestand'}">Anfangsbestand</span>
+                                </td>
+                                <td class="text-end pe-3 font-monospace small"
+                                    th:text="${#numbers.formatDecimal(rolloverPreview.openingEquityDisplayBalance, 1, 'COMMA', 2, 'POINT')} + ' EUR'">0.00 EUR</td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(rolloverPreview.carryForwardLines)}">
+                                <td colspan="3" class="text-center py-3 text-muted small">No non-zero Balance Sheet balances to carry forward.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
 
-        <!-- Preview Breakdown -->
-        <div class="row g-4">
-            <div class="col-md-6">
-                <div class="card shadow-sm border-0 h-100">
-                    <div class="card-header bg-white py-3">
-                        <h6 class="mb-0 fw-bold text-success">Income Accounts to Close</h6>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th class="ps-3">Account</th>
-                                    <th class="text-end pe-3">Year Balance</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr th:each="line : ${preview.incomeLines}">
-                                    <td class="ps-3 small" th:text="${line.accountFullName}">Income</td>
-                                    <td class="text-end pe-3 font-monospace small"
-                                        th:text="${#numbers.formatDecimal(line.periodBalance, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
-                                </tr>
-                                <tr th:if="${#lists.isEmpty(preview.incomeLines)}">
-                                    <td colspan="2" class="text-center py-3 text-muted small">No non-zero income accounts for this year.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+        <!-- Standalone Year-End Closing Entry Summary -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold">
+                    <i class="bi bi-calendar-check me-2 text-secondary"></i>
+                    Year-End Closing Entry Preview (<span th:text="${preview.closingDate}">2026-12-31</span>)
+                </h6>
             </div>
-            <div class="col-md-6">
-                <div class="card shadow-sm border-0 h-100">
-                    <div class="card-header bg-white py-3">
-                        <h6 class="mb-0 fw-bold text-danger">Expense Accounts to Close</h6>
+            <div class="card-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 bg-light">
+                            <div class="text-muted small">Total Income</div>
+                            <div class="fw-bold text-success font-monospace" th:text="${#numbers.formatDecimal(preview.totalIncome, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        </div>
                     </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th class="ps-3">Account</th>
-                                    <th class="text-end pe-3">Year Balance</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr th:each="line : ${preview.expenseLines}">
-                                    <td class="ps-3 small" th:text="${line.accountFullName}">Expense</td>
-                                    <td class="text-end pe-3 font-monospace small"
-                                        th:text="${#numbers.formatDecimal(line.periodBalance, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
-                                </tr>
-                                <tr th:if="${#lists.isEmpty(preview.expenseLines)}">
-                                    <td colspan="2" class="text-center py-3 text-muted small">No non-zero expense accounts for this year.</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 bg-light">
+                            <div class="text-muted small">Total Expenses</div>
+                            <div class="fw-bold text-danger font-monospace" th:text="${#numbers.formatDecimal(preview.totalExpense, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="border rounded p-2 bg-light">
+                            <div class="text-muted small">Net Profit / Loss</div>
+                            <div class="fw-bold font-monospace"
+                                 th:classappend="${preview.netResult.signum() < 0} ? 'text-danger' : 'text-success'"
+                                 th:text="${#numbers.formatDecimal(preview.netResult, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        </div>
                     </div>
                 </div>
+                <form th:if="${!activeBook.closed and (!#lists.isEmpty(preview.incomeLines) or !#lists.isEmpty(preview.expenseLines))}"
+                      th:action="@{/accounting/year-end-close}" method="post" class="d-flex gap-2 align-items-center flex-wrap"
+                      onsubmit="return confirm('Post balanced Dec 31 closing entry without creating a new year?');">
+                    <input type="hidden" name="year" th:value="${selectedYear}">
+                    <select name="equityAccountId" class="form-select form-select-sm" style="max-width: 320px;" required>
+                        <option value="">-- Select Equity Account --</option>
+                        <option th:each="eqAcc : ${equityAccounts}" th:value="${eqAcc.id}" th:text="${eqAcc.fullName}"></option>
+                    </select>
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                        Post Closing Entry Only (<span th:text="${preview.closingDate}"></span>)
+                    </button>
+                </form>
             </div>
         </div>
     </main>

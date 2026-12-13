@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -30,11 +31,14 @@ import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
 import de.oberamsystems.slm.model.AccountingAttachment;
+import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
 import de.oberamsystems.slm.model.ScheduleFrequency;
 import de.oberamsystems.slm.service.AccountingAttachmentStorageService;
+import de.oberamsystems.slm.service.AccountingBookService;
+import de.oberamsystems.slm.service.AccountingBookService.RolloverResult;
 import de.oberamsystems.slm.service.AccountingBudgetService;
 import de.oberamsystems.slm.service.AccountingCsvService;
 import de.oberamsystems.slm.service.AccountingCsvService.ImportResult;
@@ -52,12 +56,16 @@ import de.oberamsystems.slm.service.AccountingTemplateService.TemplateLineInput;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService.ParsedBankRow;
 import de.oberamsystems.slm.service.AccountingYearEndService;
+import jakarta.servlet.http.HttpSession;
 
 @Controller
 @RequestMapping("/accounting")
 public class AccountingController {
 
+	private static final String SESSION_BOOK_YEAR = "activeAccountingYear";
+
 	private final AccountingService accountingService;
+	private final AccountingBookService bookService;
 	private final AccountingCsvService csvService;
 	private final AccountingGnuCashXmlService xmlService;
 	private final AccountingTemplateService templateService;
@@ -72,6 +80,7 @@ public class AccountingController {
 
 	public AccountingController(
 			AccountingService accountingService,
+			AccountingBookService bookService,
 			AccountingCsvService csvService,
 			AccountingGnuCashXmlService xmlService,
 			AccountingTemplateService templateService,
@@ -84,6 +93,7 @@ public class AccountingController {
 			AccountingAccountRepository accountRepo,
 			AccountingTransactionRepository transactionRepo) {
 		this.accountingService = accountingService;
+		this.bookService = bookService;
 		this.csvService = csvService;
 		this.xmlService = xmlService;
 		this.templateService = templateService;
@@ -97,9 +107,41 @@ public class AccountingController {
 		this.transactionRepo = transactionRepo;
 	}
 
+	private AccountingBook resolveActiveBook(@Nullable Integer requestedYear, HttpSession session) {
+		if (requestedYear != null) {
+			try {
+				AccountingBook book = bookService.resolveBook(requestedYear);
+				session.setAttribute(SESSION_BOOK_YEAR, book.getFiscalYear());
+				return book;
+			} catch (IllegalArgumentException ignored) {
+				// Fall back to default book if requested year does not exist yet
+			}
+		}
+		Object stored = session.getAttribute(SESSION_BOOK_YEAR);
+		if (stored instanceof Integer storedYear) {
+			try {
+				return bookService.resolveBook(storedYear);
+			} catch (IllegalArgumentException ignored) {
+				session.removeAttribute(SESSION_BOOK_YEAR);
+			}
+		}
+		AccountingBook def = bookService.getOrCreateDefaultBook();
+		session.setAttribute(SESSION_BOOK_YEAR, def.getFiscalYear());
+		return def;
+	}
+
+	private void addBookAttributes(Model model, AccountingBook activeBook) {
+		model.addAttribute("activeBook", activeBook);
+		model.addAttribute("accountingBooks", bookService.listBooks());
+	}
+
 	@GetMapping
-	public String overview(Model model) {
-		List<AccountingTransaction> recent = transactionRepo.findAllWithSplitsOrderByEntryDateDesc()
+	public String overview(@RequestParam(required = false) @Nullable Integer year, HttpSession session, Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
+		List<AccountingTransaction> recent = transactionRepo.findByBookIdWithSplitsOrderByEntryDateDesc(bookId)
 				.stream().limit(25).toList();
 		Map<UUID, List<AccountingAttachment>> attachmentsByTx = new HashMap<>();
 		for (AccountingTransaction tx : recent) {
@@ -108,12 +150,12 @@ public class AccountingController {
 			}
 		}
 
-		model.addAttribute("summary", accountingService.getLedgerSummary());
-		model.addAttribute("accountRows", accountingService.getAccountTreeRows());
-		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
-		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
-		model.addAttribute("templates", templateService.listTemplates());
-		model.addAttribute("dueSchedules", scheduledService.getDueSchedules());
+		model.addAttribute("summary", accountingService.getLedgerSummary(bookId));
+		model.addAttribute("accountRows", accountingService.getAccountTreeRows(bookId));
+		model.addAttribute("postableAccounts", accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(bookId));
+		model.addAttribute("allAccounts", accountRepo.findByBookIdOrderByFullNameAsc(bookId));
+		model.addAttribute("templates", templateService.listTemplates(bookId));
+		model.addAttribute("dueSchedules", scheduledService.getDueSchedules(bookId, LocalDate.now(TimeZoneConfig.getZoneId())));
 		model.addAttribute("recentTransactions", recent);
 		model.addAttribute("attachmentsByTx", attachmentsByTx);
 		model.addAttribute("accountTypes", AccountType.values());
@@ -147,19 +189,27 @@ public class AccountingController {
 		model.addAttribute("statementBalance", statementBalance);
 		model.addAttribute("statementDifference",
 				statementBalance != null ? statementBalance.subtract(reconcileSnap.clearedBalance()) : null);
-		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
+		addBookAttributes(model, account.getBook());
+		model.addAttribute("postableAccounts",
+				accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(Objects.requireNonNull(account.getBook().getId())));
 		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
 		return "accounting-register";
 	}
 
 	@GetMapping("/reports")
 	public String reports(
+			@RequestParam(required = false) @Nullable Integer year,
 			@RequestParam(defaultValue = "MTD") String period,
 			@RequestParam(required = false) @Nullable LocalDate from,
 			@RequestParam(required = false) @Nullable LocalDate to,
+			HttpSession session,
 			Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
 		DateWindow window = reportService.resolveWindow(period, from, to);
-		FinancialReport report = reportService.buildReport(window);
+		FinancialReport report = reportService.buildReport(bookId, window);
 		model.addAttribute("report", report);
 		model.addAttribute("activePeriod", window.periodKey());
 		model.addAttribute("fromDate", window.from().toString());
@@ -169,6 +219,7 @@ public class AccountingController {
 
 	@GetMapping("/ledger")
 	public String ledgerSearch(
+			@RequestParam(required = false) @Nullable Integer year,
 			@RequestParam(required = false) @Nullable String q,
 			@RequestParam(required = false) @Nullable UUID accountId,
 			@RequestParam(required = false) @Nullable LocalDate from,
@@ -176,12 +227,17 @@ public class AccountingController {
 			@RequestParam(required = false) @Nullable BigDecimal minAmount,
 			@RequestParam(required = false) @Nullable BigDecimal maxAmount,
 			@RequestParam(required = false) @Nullable ReconcileState reconcileState,
+			HttpSession session,
 			Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
 		List<AccountingTransaction> transactions = accountingService.searchTransactions(
-				q, accountId, from, to, minAmount, maxAmount, reconcileState);
+				bookId, q, accountId, from, to, minAmount, maxAmount, reconcileState);
 
 		model.addAttribute("transactions", transactions);
-		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
+		model.addAttribute("allAccounts", accountRepo.findByBookIdOrderByFullNameAsc(bookId));
 		model.addAttribute("reconcileStates", ReconcileState.values());
 		model.addAttribute("q", q);
 		model.addAttribute("selectedAccountId", accountId);
@@ -212,10 +268,12 @@ public class AccountingController {
 			@RequestParam(defaultValue = "false") boolean placeholder,
 			@RequestParam(defaultValue = "false") boolean hidden,
 			@RequestParam(defaultValue = "false") boolean taxRelated,
+			HttpSession session,
 			RedirectAttributes redirectAttributes) {
 		try {
+			AccountingBook activeBook = resolveActiveBook(null, session);
 			AccountingAccount created = accountingService.createAccount(
-					parentId, accountType, name, code, description, color, notes, currency, placeholder, hidden, taxRelated);
+					activeBook, parentId, accountType, name, code, description, color, notes, currency, placeholder, hidden, taxRelated);
 			redirectAttributes.addFlashAttribute("successMessage", "Created account: " + created.getFullName());
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
@@ -347,9 +405,10 @@ public class AccountingController {
 	}
 
 	@PostMapping("/templates/seed-bafog")
-	public String seedBafogTemplate(RedirectAttributes redirectAttributes) {
+	public String seedBafogTemplate(HttpSession session, RedirectAttributes redirectAttributes) {
 		try {
-			var tpl = templateService.createBafogPreset();
+			AccountingBook activeBook = resolveActiveBook(null, session);
+			var tpl = templateService.createBafogPreset(activeBook);
 			redirectAttributes.addFlashAttribute("successMessage", "Ready to use template: " + tpl.getName());
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
@@ -386,10 +445,13 @@ public class AccountingController {
 	}
 
 	@PostMapping("/import-csv")
-	public String importCsv(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
-		if (accountRepo.count() > 0) {
+	public String importCsv(@RequestParam("file") MultipartFile file, HttpSession session, RedirectAttributes redirectAttributes) {
+		AccountingBook activeBook = resolveActiveBook(null, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		if (accountRepo.countByBookId(bookId) > 0) {
 			redirectAttributes.addFlashAttribute("errorMessage",
-					"GnuCash Accounts CSV import is only allowed when no accounts exist yet.");
+					"GnuCash Accounts CSV import is only allowed when no accounts exist yet in fiscal year "
+							+ activeBook.getFiscalYear() + ".");
 			return "redirect:/accounting";
 		}
 		if (file.isEmpty()) {
@@ -397,9 +459,10 @@ public class AccountingController {
 			return "redirect:/accounting";
 		}
 		try {
-			ImportResult res = csvService.importGnuCashAccountsCsv(file.getInputStream());
+			ImportResult res = csvService.importGnuCashAccountsCsv(activeBook, file.getInputStream());
 			redirectAttributes.addFlashAttribute("successMessage",
-					String.format("Imported %d accounts (%d created, %d updated).", res.totalProcessed(), res.created(), res.updated()));
+					String.format("Imported %d accounts (%d created, %d updated) into %d.",
+							res.totalProcessed(), res.created(), res.updated(), activeBook.getFiscalYear()));
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "CSV import failed: " + ex.getMessage());
 		}
@@ -407,10 +470,13 @@ public class AccountingController {
 	}
 
 	@PostMapping("/import-gnucash-xml")
-	public String importGnuCashXml(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
-		if (accountRepo.count() > 0 || transactionRepo.count() > 0) {
+	public String importGnuCashXml(@RequestParam("file") MultipartFile file, HttpSession session, RedirectAttributes redirectAttributes) {
+		AccountingBook activeBook = resolveActiveBook(null, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		if (accountRepo.countByBookId(bookId) > 0 || transactionRepo.countByBookId(bookId) > 0) {
 			redirectAttributes.addFlashAttribute("errorMessage",
-					"GnuCash XML import is only allowed when no accounts or transactions exist yet.");
+					"GnuCash XML import is only allowed when no accounts or transactions exist yet in fiscal year "
+							+ activeBook.getFiscalYear() + ".");
 			return "redirect:/accounting";
 		}
 		if (file.isEmpty()) {
@@ -418,10 +484,10 @@ public class AccountingController {
 			return "redirect:/accounting";
 		}
 		try {
-			XmlImportResult res = xmlService.importGnuCashXml(file.getInputStream());
+			XmlImportResult res = xmlService.importGnuCashXml(activeBook, file.getInputStream());
 			redirectAttributes.addFlashAttribute("successMessage",
-					String.format("Imported GnuCash book: %d accounts and %d transactions.",
-							res.accountsImported(), res.transactionsImported()));
+					String.format("Imported GnuCash book into %d: %d accounts and %d transactions.",
+							activeBook.getFiscalYear(), res.accountsImported(), res.transactionsImported()));
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "GnuCash XML import failed: " + ex.getMessage());
 		}
@@ -429,17 +495,20 @@ public class AccountingController {
 	}
 
 	@PostMapping("/seed-gcca")
-	public String seedGcca(RedirectAttributes redirectAttributes) {
-		if (accountRepo.count() > 0) {
+	public String seedGcca(HttpSession session, RedirectAttributes redirectAttributes) {
+		AccountingBook activeBook = resolveActiveBook(null, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		if (accountRepo.countByBookId(bookId) > 0) {
 			redirectAttributes.addFlashAttribute("errorMessage",
-					"German Standard (GCCA) Chart of Accounts can only be loaded when no accounts exist yet.");
+					"German Standard (GCCA) Chart of Accounts can only be loaded when no accounts exist yet in fiscal year "
+							+ activeBook.getFiscalYear() + ".");
 			return "redirect:/accounting";
 		}
 		try {
-			ImportResult res = csvService.seedGermanStandardChartOfAccounts();
+			ImportResult res = csvService.seedGermanStandardChartOfAccounts(activeBook);
 			redirectAttributes.addFlashAttribute("successMessage",
-					String.format("Loaded German standard Chart of Accounts (GCCA): %d created, %d updated.",
-							res.created(), res.updated()));
+					String.format("Loaded German standard Chart of Accounts (GCCA) into %d: %d created, %d updated.",
+							activeBook.getFiscalYear(), res.created(), res.updated()));
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Failed to load GCCA template: " + ex.getMessage());
 		}
@@ -447,8 +516,9 @@ public class AccountingController {
 	}
 
 	@GetMapping("/export-csv")
-	public ResponseEntity<byte[]> exportCsv() {
-		String csv = csvService.exportGnuCashAccountsCsv();
+	public ResponseEntity<byte[]> exportCsv(HttpSession session) {
+		AccountingBook activeBook = resolveActiveBook(null, session);
+		String csv = csvService.exportGnuCashAccountsCsv(Objects.requireNonNull(activeBook.getId()));
 		byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
 
 		HttpHeaders headers = new HttpHeaders();
@@ -462,8 +532,11 @@ public class AccountingController {
 			@RequestParam(required = false) @Nullable String q,
 			@RequestParam(required = false) @Nullable UUID accountId,
 			@RequestParam(required = false) @Nullable LocalDate from,
-			@RequestParam(required = false) @Nullable LocalDate to) {
-		List<AccountingTransaction> txs = accountingService.searchTransactions(q, accountId, from, to, null, null, null);
+			@RequestParam(required = false) @Nullable LocalDate to,
+			HttpSession session) {
+		AccountingBook activeBook = resolveActiveBook(null, session);
+		List<AccountingTransaction> txs = accountingService.searchTransactions(
+				Objects.requireNonNull(activeBook.getId()), q, accountId, from, to, null, null, null);
 		String csv = txCsvService.exportTransactionsCsv(txs);
 		byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
 
@@ -474,8 +547,11 @@ public class AccountingController {
 	}
 
 	@GetMapping("/import-transactions")
-	public String importTransactionsPage(Model model) {
-		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
+	public String importTransactionsPage(@RequestParam(required = false) @Nullable Integer year, HttpSession session, Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		addBookAttributes(model, activeBook);
+		model.addAttribute("postableAccounts",
+				accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(Objects.requireNonNull(activeBook.getId())));
 		return "accounting-import";
 	}
 
@@ -549,10 +625,14 @@ public class AccountingController {
 	// ================= Phase 3: Scheduled / Recurring Transactions =================
 
 	@GetMapping("/scheduled")
-	public String scheduledPage(Model model) {
-		model.addAttribute("schedules", scheduledService.listAll());
-		model.addAttribute("dueSchedules", scheduledService.getDueSchedules());
-		model.addAttribute("templates", templateService.listTemplates());
+	public String scheduledPage(@RequestParam(required = false) @Nullable Integer year, HttpSession session, Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
+		model.addAttribute("schedules", scheduledService.listAll(bookId));
+		model.addAttribute("dueSchedules", scheduledService.getDueSchedules(bookId, LocalDate.now(TimeZoneConfig.getZoneId())));
+		model.addAttribute("templates", templateService.listTemplates(bookId));
 		model.addAttribute("frequencies", ScheduleFrequency.values());
 		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
 		return "accounting-scheduled";
@@ -634,16 +714,21 @@ public class AccountingController {
 			@RequestParam(required = false) @Nullable Integer year,
 			@RequestParam(required = false) @Nullable Integer month,
 			@RequestParam(defaultValue = "MONTHLY") String scope,
+			HttpSession session,
 			Model model) {
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
 		LocalDate today = LocalDate.now(TimeZoneConfig.getZoneId());
-		int effectiveYear = year != null ? year : today.getYear();
+		int effectiveYear = activeBook.getFiscalYear();
 		Integer effectiveMonth = "YEARLY".equalsIgnoreCase(scope) ? null : (month != null ? month : today.getMonthValue());
 
-		model.addAttribute("overview", budgetService.getBudgetOverview(effectiveYear, effectiveMonth));
+		model.addAttribute("overview", budgetService.getBudgetOverview(bookId, effectiveYear, effectiveMonth));
 		model.addAttribute("scope", effectiveMonth == null ? "YEARLY" : "MONTHLY");
 		model.addAttribute("selectedYear", effectiveYear);
 		model.addAttribute("selectedMonth", effectiveMonth != null ? effectiveMonth : today.getMonthValue());
-		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
+		model.addAttribute("allAccounts", accountRepo.findByBookIdOrderByFullNameAsc(bookId));
 		return "accounting-budgets";
 	}
 
@@ -742,17 +827,23 @@ public class AccountingController {
 		return "redirect:/accounting";
 	}
 
-	// ================= Phase 3: Year-End Closing =================
+	// ================= Phase 3 & 4: Fiscal Years, Year-End Closing & Annual Rollover =================
 
 	@GetMapping("/year-end-close")
 	public String yearEndClosePage(
 			@RequestParam(required = false) @Nullable Integer year,
+			HttpSession session,
 			Model model) {
-		int effectiveYear = year != null ? year : LocalDate.now(TimeZoneConfig.getZoneId()).getYear() - 1;
-		List<AccountingAccount> equityAccounts = accountRepo.findByPlaceholderFalseOrderByFullNameAsc().stream()
+		AccountingBook activeBook = resolveActiveBook(year, session);
+		UUID bookId = Objects.requireNonNull(activeBook.getId());
+		addBookAttributes(model, activeBook);
+
+		int effectiveYear = activeBook.getFiscalYear();
+		List<AccountingAccount> equityAccounts = accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(bookId).stream()
 				.filter(a -> a.getAccountType() == AccountType.EQUITY)
 				.toList();
-		model.addAttribute("preview", yearEndService.previewClosing(effectiveYear));
+		model.addAttribute("preview", yearEndService.previewClosing(bookId, effectiveYear));
+		model.addAttribute("rolloverPreview", bookService.previewRollover(effectiveYear));
 		model.addAttribute("selectedYear", effectiveYear);
 		model.addAttribute("equityAccounts", equityAccounts);
 		return "accounting-year-end";
@@ -771,6 +862,60 @@ public class AccountingController {
 			redirectAttributes.addFlashAttribute("errorMessage", "Year-end closing failed: " + ex.getMessage());
 		}
 		return "redirect:/accounting/year-end-close?year=" + year;
+	}
+
+	@PostMapping("/books")
+	public String createEmptyFiscalYear(
+			@RequestParam int fiscalYear,
+			@RequestParam(required = false) @Nullable String notes,
+			HttpSession session,
+			RedirectAttributes redirectAttributes) {
+		try {
+			AccountingBook created = bookService.createEmptyBook(fiscalYear, notes);
+			session.setAttribute(SESSION_BOOK_YEAR, created.getFiscalYear());
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Created empty fiscal year " + created.getFiscalYear() + ". You can now import a GnuCash book or CSV into it.");
+			return "redirect:/accounting?year=" + created.getFiscalYear();
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+			return "redirect:/accounting/year-end-close";
+		}
+	}
+
+	@PostMapping("/books/{sourceYear}/rollover")
+	public String closeAndOpenNextYear(
+			@PathVariable int sourceYear,
+			@RequestParam(required = false) @Nullable UUID openingEquityAccountId,
+			@RequestParam(defaultValue = "true") boolean postClosingEntry,
+			HttpSession session,
+			RedirectAttributes redirectAttributes) {
+		try {
+			RolloverResult res = bookService.closeAndOpenNextYear(sourceYear, openingEquityAccountId, postClosingEntry);
+			session.setAttribute(SESSION_BOOK_YEAR, res.targetYear());
+			redirectAttributes.addFlashAttribute("successMessage",
+					String.format("Closed %d and opened %d: copied %d accounts, %d template(s), %d schedule(s), and carried forward %d opening balance(s) via Anfangsbestand.",
+							res.sourceYear(), res.targetYear(), res.accountsCopied(),
+							res.templatesCopied(), res.schedulesCopied(), res.openingBalancesCarried()));
+			return "redirect:/accounting?year=" + res.targetYear();
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Annual rollover failed: " + ex.getMessage());
+			return "redirect:/accounting/year-end-close?year=" + sourceYear;
+		}
+	}
+
+	@PostMapping("/books/{fiscalYear}/reopen")
+	public String reopenFiscalYear(
+			@PathVariable int fiscalYear,
+			HttpSession session,
+			RedirectAttributes redirectAttributes) {
+		try {
+			bookService.reopenBook(fiscalYear);
+			session.setAttribute(SESSION_BOOK_YEAR, fiscalYear);
+			redirectAttributes.addFlashAttribute("successMessage", "Fiscal year " + fiscalYear + " has been reopened.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/year-end-close?year=" + fiscalYear;
 	}
 
 	private static BigDecimal parseDecimal(@Nullable List<String> list, int index) {

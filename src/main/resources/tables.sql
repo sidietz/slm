@@ -545,13 +545,24 @@ CREATE INDEX idx_romantic_date_start ON romantic_date(starttime DESC);
 CREATE INDEX idx_romantic_date_status ON romantic_date(status);
 
 
--- Double-Entry Accounting (GnuCash-Inspired, Native UUIDv7)
+-- Double-Entry Accounting (GnuCash-Inspired, Native UUIDv7, Fiscal Year Books)
+CREATE TABLE accounting_book (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    fiscal_year INTEGER NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    closed BOOLEAN NOT NULL DEFAULT FALSE,
+    closed_at TIMESTAMPTZ,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE accounting_account (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
     parent_id UUID REFERENCES accounting_account(id) ON DELETE RESTRICT,
     account_type account_type NOT NULL,
     name TEXT NOT NULL,
-    full_name TEXT NOT NULL UNIQUE,
+    full_name TEXT NOT NULL,
     code TEXT,
     description TEXT,
     color TEXT,
@@ -563,11 +574,13 @@ CREATE TABLE accounting_account (
     placeholder BOOLEAN NOT NULL DEFAULT FALSE
 );
 
+CREATE INDEX idx_accounting_account_book ON accounting_account(book_id);
 CREATE INDEX idx_accounting_account_parent ON accounting_account(parent_id);
-CREATE UNIQUE INDEX idx_accounting_account_full_name_lower ON accounting_account(LOWER(full_name));
+CREATE UNIQUE INDEX idx_accounting_account_book_full_name_lower ON accounting_account(book_id, LOWER(full_name));
 
 CREATE TABLE accounting_transaction (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
     entry_date DATE NOT NULL,
     num TEXT,
     description TEXT NOT NULL,
@@ -576,7 +589,7 @@ CREATE TABLE accounting_transaction (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX idx_accounting_transaction_date ON accounting_transaction(entry_date DESC, created_at DESC);
+CREATE INDEX idx_accounting_transaction_book_date ON accounting_transaction(book_id, entry_date DESC, created_at DESC);
 
 CREATE TABLE accounting_split (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -595,11 +608,14 @@ CREATE INDEX idx_accounting_split_account ON accounting_split(account_id);
 -- Double-Entry Accounting Templates (Phase 2, Native UUIDv7)
 CREATE TABLE accounting_template (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
-    name TEXT NOT NULL UNIQUE,
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
     default_description TEXT NOT NULL,
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE UNIQUE INDEX idx_accounting_template_book_name_lower ON accounting_template(book_id, LOWER(name));
 
 CREATE TABLE accounting_template_line (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -616,7 +632,7 @@ CREATE INDEX idx_accounting_template_line_tpl ON accounting_template_line(templa
 -- Double-Entry Accounting Phase 3: Scheduled Transactions, Budgets, Attachments (Native UUIDv7)
 CREATE TABLE accounting_scheduled_tx (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
-    name TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
     template_id UUID NOT NULL REFERENCES accounting_template(id) ON DELETE CASCADE,
     amount NUMERIC(14, 2),
     frequency schedule_frequency NOT NULL DEFAULT 'MONTHLY',

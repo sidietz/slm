@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
+import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingBudget;
 import de.oberamsystems.slm.model.AccountingScheduledTx;
 import de.oberamsystems.slm.model.AccountingSplit;
@@ -27,6 +28,9 @@ import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
+import de.oberamsystems.slm.service.AccountingBookService;
+import de.oberamsystems.slm.service.AccountingBookService.RolloverPreview;
+import de.oberamsystems.slm.service.AccountingBookService.RolloverResult;
 import de.oberamsystems.slm.service.AccountingBudgetService;
 import de.oberamsystems.slm.service.AccountingBudgetService.BudgetOverview;
 import de.oberamsystems.slm.service.AccountingReportService;
@@ -47,6 +51,7 @@ import tools.jackson.databind.ObjectMapper;
 public class McpAccountingTools {
 
 	private final AccountingService accountingService;
+	private final AccountingBookService bookService;
 	private final AccountingTemplateService templateService;
 	private final AccountingReportService reportService;
 	private final AccountingScheduledService scheduledService;
@@ -57,6 +62,7 @@ public class McpAccountingTools {
 
 	public McpAccountingTools(
 			AccountingService accountingService,
+			AccountingBookService bookService,
 			AccountingTemplateService templateService,
 			AccountingReportService reportService,
 			AccountingScheduledService scheduledService,
@@ -65,6 +71,7 @@ public class McpAccountingTools {
 			AccountingTransactionRepository transactionRepo,
 			ObjectMapper objectMapper) {
 		this.accountingService = accountingService;
+		this.bookService = bookService;
 		this.templateService = templateService;
 		this.reportService = reportService;
 		this.scheduledService = scheduledService;
@@ -378,6 +385,69 @@ public class McpAccountingTools {
 		res.put("netResult", p.netResult());
 		res.put("incomeAccountsCount", p.incomeLines().size());
 		res.put("expenseAccountsCount", p.expenseLines().size());
+		return res;
+	}
+
+	@Tool(description = "List all fiscal year accounting books ordered newest first, with closed status, account count, transaction count, and net worth")
+	public List<Map<String, Object>> listFiscalYears() {
+		return bookService.listBooks().stream().map(book -> {
+			UUID bookId = Objects.requireNonNull(book.getId());
+			LedgerSummary s = accountingService.getLedgerSummary(bookId);
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", bookId.toString());
+			m.put("fiscalYear", book.getFiscalYear());
+			m.put("name", book.getName());
+			m.put("closed", book.isClosed());
+			m.put("accountCount", s.accountCount());
+			m.put("transactionCount", s.transactionCount());
+			m.put("netWorth", s.netWorth());
+			return m;
+		}).collect(Collectors.toList());
+	}
+
+	@Tool(description = "Preview closing a fiscal year and opening the next year (shows accounts to clone and Balance Sheet opening balances to carry forward via Anfangsbestand)")
+	public Map<String, Object> previewFiscalYearRollover(
+			@ToolParam(description = "Source fiscal year to close (e.g. 2025)") int sourceYear) {
+		RolloverPreview p = bookService.previewRollover(sourceYear);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("sourceYear", p.sourceYear());
+		res.put("targetYear", p.targetYear());
+		res.put("targetAlreadyExists", p.targetAlreadyExists());
+		res.put("accountsToCopy", p.accountsToCopy());
+		res.put("templatesToCopy", p.templatesToCopy());
+		res.put("schedulesToCopy", p.schedulesToCopy());
+		res.put("defaultOpeningEquityFullName", p.defaultOpeningEquityFullName());
+		res.put("openingEquityDisplayBalance", p.openingEquityDisplayBalance());
+		res.put("carryForwardCount", p.carryForwardLines().size());
+		res.put("carryForwardLines", p.carryForwardLines().stream().map(l -> Map.of(
+				"accountFullName", l.accountFullName(),
+				"accountType", l.accountType().name(),
+				"balance", l.displayEndingBalance())).toList());
+		return res;
+	}
+
+	@Tool(description = "Atomically close a fiscal year (locking it as read-only) and open the next fiscal year by cloning all accounts, templates, active schedules, and carrying forward all Balance Sheet ending balances via Anfangsbestand")
+	public Map<String, Object> closeAndOpenNextFiscalYear(
+			@ToolParam(description = "Source fiscal year to close (e.g. 2025)") int sourceYear,
+			@ToolParam(description = "Optional fullName of the EQUITY opening balance account (e.g. 'Anfangsbestand'); auto-detected if omitted", required = false) @Nullable String openingEquityAccountFullName,
+			@ToolParam(description = "Whether to post a Dec 31 closing entry in the source year before locking (default true)", required = false) @Nullable Boolean postClosingEntry) {
+		UUID openingEquityId = null;
+		if (openingEquityAccountFullName != null && !openingEquityAccountFullName.isBlank()) {
+			AccountingBook src = bookService.resolveBook(sourceYear);
+			AccountingAccount acc = accountingService.resolveAccountByIdOrFullName(
+					Objects.requireNonNull(src.getId()), null, openingEquityAccountFullName);
+			openingEquityId = acc.getId();
+		}
+		boolean closePnl = postClosingEntry == null || postClosingEntry;
+		RolloverResult r = bookService.closeAndOpenNextYear(sourceYear, openingEquityId, closePnl);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("sourceYear", r.sourceYear());
+		res.put("targetYear", r.targetYear());
+		res.put("accountsCopied", r.accountsCopied());
+		res.put("openingBalancesCarried", r.openingBalancesCarried());
+		res.put("templatesCopied", r.templatesCopied());
+		res.put("schedulesCopied", r.schedulesCopied());
+		res.put("status", "SUCCESS");
 		return res;
 	}
 

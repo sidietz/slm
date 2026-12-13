@@ -26,27 +26,38 @@ public class AccountingScheduledService {
 	private final AccountingScheduledTxRepository scheduledRepo;
 	private final AccountingTemplateRepository templateRepo;
 	private final AccountingTemplateService templateService;
+	private final AccountingBookService bookService;
 
 	public AccountingScheduledService(
 			AccountingScheduledTxRepository scheduledRepo,
 			AccountingTemplateRepository templateRepo,
-			AccountingTemplateService templateService) {
+			AccountingTemplateService templateService,
+			AccountingBookService bookService) {
 		this.scheduledRepo = scheduledRepo;
 		this.templateRepo = templateRepo;
 		this.templateService = templateService;
+		this.bookService = bookService;
 	}
 
 	public List<AccountingScheduledTx> listAll() {
-		return scheduledRepo.findAllByOrderByNextRunDateAsc();
+		return listAll(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()));
+	}
+
+	public List<AccountingScheduledTx> listAll(UUID bookId) {
+		return scheduledRepo.findByTemplateBookIdOrderByNextRunDateAsc(bookId);
 	}
 
 	public List<AccountingScheduledTx> getDueSchedules() {
-		LocalDate today = LocalDate.now(TimeZoneConfig.getZoneId());
-		return scheduledRepo.findByActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(today);
+		return getDueSchedules(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()),
+				LocalDate.now(TimeZoneConfig.getZoneId()));
 	}
 
 	public List<AccountingScheduledTx> getDueSchedules(LocalDate asOf) {
-		return scheduledRepo.findByActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(asOf);
+		return getDueSchedules(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()), asOf);
+	}
+
+	public List<AccountingScheduledTx> getDueSchedules(UUID bookId, LocalDate asOf) {
+		return scheduledRepo.findByTemplateBookIdAndActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(bookId, asOf);
 	}
 
 	@Transactional
@@ -65,6 +76,7 @@ public class AccountingScheduledService {
 		}
 		AccountingTemplate template = templateRepo.findById(templateId)
 				.orElseThrow(() -> new IllegalArgumentException("Template not found: " + templateId));
+		bookService.assertOpen(template.getBook());
 
 		if (template.isPercentageBased() && (defaultAmount == null || defaultAmount.compareTo(BigDecimal.ZERO) <= 0)) {
 			throw new IllegalArgumentException(
@@ -127,13 +139,20 @@ public class AccountingScheduledService {
 
 	@Transactional
 	public List<AccountingTransaction> postAllDue() {
-		return postAllDue(LocalDate.now(TimeZoneConfig.getZoneId()));
+		return postAllDue(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()),
+				LocalDate.now(TimeZoneConfig.getZoneId()));
 	}
 
 	@Transactional
 	public List<AccountingTransaction> postAllDue(LocalDate asOf) {
+		return postAllDue(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()), asOf);
+	}
+
+	@Transactional
+	public List<AccountingTransaction> postAllDue(UUID bookId, LocalDate asOf) {
 		List<AccountingTransaction> posted = new ArrayList<>();
-		List<AccountingScheduledTx> due = scheduledRepo.findByActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(asOf);
+		List<AccountingScheduledTx> due = scheduledRepo
+				.findByTemplateBookIdAndActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(bookId, asOf);
 		for (AccountingScheduledTx sched : due) {
 			posted.add(postSchedule(Objects.requireNonNull(sched.getId())));
 		}

@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -58,12 +59,15 @@ public class AccountingReportService {
 
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingSplitRepository splitRepo;
+	private final AccountingBookService bookService;
 
 	public AccountingReportService(
 			AccountingAccountRepository accountRepo,
-			AccountingSplitRepository splitRepo) {
+			AccountingSplitRepository splitRepo,
+			AccountingBookService bookService) {
 		this.accountRepo = accountRepo;
 		this.splitRepo = splitRepo;
+		this.bookService = bookService;
 	}
 
 	public DateWindow resolveWindow(@Nullable String periodKey, @Nullable LocalDate customFrom, @Nullable LocalDate customTo) {
@@ -101,9 +105,13 @@ public class AccountingReportService {
 	}
 
 	public FinancialReport buildReport(DateWindow window) {
-		List<AccountingAccount> accounts = accountRepo.findAllByOrderByFullNameAsc();
-		Map<UUID, BigDecimal> asOfRaw = toMap(splitRepo.sumAmountsByAccountUpTo(window.to()));
-		Map<UUID, BigDecimal> periodRaw = toMap(splitRepo.sumAmountsByAccountBetween(window.from(), window.to()));
+		return buildReport(Objects.requireNonNull(bookService.getOrCreateDefaultBook().getId()), window);
+	}
+
+	public FinancialReport buildReport(UUID bookId, DateWindow window) {
+		List<AccountingAccount> accounts = accountRepo.findByBookIdOrderByFullNameAsc(bookId);
+		Map<UUID, BigDecimal> asOfRaw = toMap(splitRepo.sumAmountsByAccountForBookUpTo(bookId, window.to()));
+		Map<UUID, BigDecimal> periodRaw = toMap(splitRepo.sumAmountsByAccountForBookBetween(bookId, window.from(), window.to()));
 
 		List<AccountAmountRow> assetRows = new ArrayList<>();
 		List<AccountAmountRow> liabilityRows = new ArrayList<>();
@@ -172,7 +180,7 @@ public class AccountingReportService {
 				})
 				.toList();
 
-		List<MonthlyPoint> trend = buildTrailing12MonthsTrend(accounts, window.to());
+		List<MonthlyPoint> trend = buildTrailing12MonthsTrend(bookId, accounts, window.to());
 
 		return new FinancialReport(
 				window,
@@ -191,7 +199,7 @@ public class AccountingReportService {
 				trend);
 	}
 
-	private List<MonthlyPoint> buildTrailing12MonthsTrend(List<AccountingAccount> accounts, LocalDate anchorDate) {
+	private List<MonthlyPoint> buildTrailing12MonthsTrend(UUID bookId, List<AccountingAccount> accounts, LocalDate anchorDate) {
 		YearMonth endYm = YearMonth.from(anchorDate);
 		List<MonthlyPoint> points = new ArrayList<>(12);
 
@@ -200,8 +208,8 @@ public class AccountingReportService {
 			LocalDate start = ym.atDay(1);
 			LocalDate end = ym.atEndOfMonth();
 
-			Map<UUID, BigDecimal> mRaw = toMap(splitRepo.sumAmountsByAccountBetween(start, end));
-			Map<UUID, BigDecimal> cumRaw = toMap(splitRepo.sumAmountsByAccountUpTo(end));
+			Map<UUID, BigDecimal> mRaw = toMap(splitRepo.sumAmountsByAccountForBookBetween(bookId, start, end));
+			Map<UUID, BigDecimal> cumRaw = toMap(splitRepo.sumAmountsByAccountForBookUpTo(bookId, end));
 
 			BigDecimal inc = BigDecimal.ZERO;
 			BigDecimal exp = BigDecimal.ZERO;
