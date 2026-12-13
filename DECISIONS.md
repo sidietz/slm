@@ -1554,3 +1554,30 @@ SLM's Spend Management previously offered simple single-entry `Purchase` and `Co
   - Lossless round-trip compatibility with GnuCash CSV account trees.
 - **Constraints**:
   - Existing databases must apply [`migration_2026-12-13.sql`](src/main/resources/migration_2026-12-13.sql) before accessing `/accounting`.
+
+## ADR 040: Double-Entry Accounting Phase 2 — Multi-Split Templates, Financial Reports, Reconciliation, Bank CSV Import & Cross-Ledger Search
+
+### Status
+Accepted (v0.0.3-rc22)
+
+### Context
+With the core double-entry ledger and GnuCash account tree CSV round-trip established in ADR 039, daily personal finance workflows still needed one-click reusable multi-split presets (especially for BAföG 50/50 grant+loan payouts), visual Balance Sheet & Income Statement analytics, bank statement reconciliation, transaction CSV import/export, and cross-account search with quick-entry autocomplete.
+
+### Decision
+1. **Reusable Multi-Split Templates (`accounting_template`, `accounting_template_line`)**:
+   - Added [`AccountingTemplate.java`](src/main/java/de/oberamsystems/slm/model/AccountingTemplate.java), [`AccountingTemplateLine.java`](src/main/java/de/oberamsystems/slm/model/AccountingTemplateLine.java), and [`AccountingTemplateService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTemplateService.java) supporting both percentage-based (with automatic `±0.01` rounding remainder absorption on the final split to guarantee exact `0.00` balance) and fixed-amount templates, plus a one-click **BAföG 50/50 Payout** preset.
+2. **Financial Reports (`/accounting/reports`)**:
+   - Implemented [`AccountingReportService.java`](src/main/java/de/oberamsystems/slm/service/AccountingReportService.java) and [`accounting-reports.html`](src/main/resources/templates/accounting-reports.html) providing period-scoped Balance Sheet (Assets vs. Liabilities vs. Net Worth), Income Statement (Income, Expenses, Net Savings, Savings Rate %), Expense Category Doughnut Chart, and a trailing 12-month Cash Flow & Net Worth Chart.js trend.
+3. **Split Reconciliation, Bank CSV Import/Export & Cross-Ledger Search**:
+   - Added clickable `N`/`C`/`R` split state cycling and a Statement Reconciliation bar (`Target − Cleared`) with one-click finalization on [`accounting-register.html`](src/main/resources/templates/accounting-register.html).
+   - Added [`AccountingTransactionCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTransactionCsvService.java) and [`accounting-import.html`](src/main/resources/templates/accounting-import.html) for GnuCash multiline transaction CSV export and 2-step bank CSV import (auto-detecting `;`/`,`, German/ISO dates, German/US decimals, duplicate flagging, and historical counter-account suggestions).
+   - Added subtree-aware [`accounting-ledger.html`](src/main/resources/templates/accounting-ledger.html) (`/accounting/ledger`) and JSON autocomplete (`/accounting/api/suggestions`).
+4. **MCP Tool Synchronization**:
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listAccountingTemplates`, `applyAccountingTemplate`, `getFinancialReport`, `searchLedgerTransactions`, and `updateSplitReconcileState`.
+   - Synchronized baseline schemas (`tables.sql`, `init.sql`, `schema-init.sql`) and authored transactional migration [`migration_2026-12-13_2.sql`](src/main/resources/migration_2026-12-13_2.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - One-click BAföG 50/50 booking, statement reconciliation, bank CSV ingestion with duplicate protection, and visual financial analytics directly inside SLM.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_2.sql`](src/main/resources/migration_2026-12-13_2.sql) before using multi-split templates.

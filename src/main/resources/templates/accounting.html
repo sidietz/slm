@@ -6,6 +6,14 @@
     <header th:replace="~{fragments/layout :: header('Double-Entry Accounting', 'GnuCash-compatible Chart of Accounts, multi-split ledger & real-time balances', 'bi bi-journal-bookmark-fill', 'theme-work', '/spend-management', 'Spend Management')}"></header>
 
     <main class="container my-4 mb-5">
+        <!-- Sub-Navigation -->
+        <div class="d-flex gap-2 mb-4 flex-wrap">
+            <a th:href="@{/accounting}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
+            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
+            <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
+            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
+        </div>
+
         <!-- Flash Messages -->
         <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
             <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
@@ -81,13 +89,63 @@
                     <i class="bi bi-upload me-1"></i> Import GnuCash CSV
                 </button>
                 <a th:href="@{/accounting/export-csv}" class="btn btn-outline-secondary">
-                    <i class="bi bi-download me-1"></i> Export CSV
+                    <i class="bi bi-download me-1"></i> Export Accounts CSV
+                </a>
+                <a th:href="@{/accounting/export-transactions-csv}" class="btn btn-outline-secondary">
+                    <i class="bi bi-filetype-csv me-1"></i> Export Tx CSV
                 </a>
                 <form th:action="@{/accounting/seed-gcca}" method="post" class="d-inline">
                     <button type="submit" class="btn btn-outline-info" title="Load German Standard GnuCash Chart of Accounts (GCCA.csv)">
                         <i class="bi bi-magic me-1"></i> Load German Standard (GCCA)
                     </button>
                 </form>
+            </div>
+        </div>
+
+        <!-- Reusable Multi-Split Templates (e.g. BAföG 50/50) -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-lightning-charge-fill me-2 text-warning"></i>Multi-Split Templates &amp; Presets
+                </h5>
+                <div class="d-flex gap-2">
+                    <form th:action="@{/accounting/templates/seed-bafog}" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold">
+                            <i class="bi bi-stars me-1"></i> Add BAföG 50/50 Preset
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <div class="card-body py-3">
+                <div class="row g-3" th:if="${!#lists.isEmpty(templates)}">
+                    <div class="col-md-6" th:each="tpl : ${templates}">
+                        <div class="border rounded p-3 bg-light h-100 d-flex flex-column justify-content-between gap-2">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <strong class="text-dark" th:text="${tpl.name}">Template</strong>
+                                    <form th:action="@{/accounting/templates/{id}/delete(id=${tpl.id})}" method="post"
+                                          onsubmit="return confirm('Delete this template?');">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-x-lg"></i></button>
+                                    </form>
+                                </div>
+                                <div class="small text-muted mb-2" th:each="line : ${tpl.lines}">
+                                    <span th:text="${line.account.fullName}">Account</span>:
+                                    <strong th:if="${line.percentage != null}" th:text="${line.percentage.stripTrailingZeros().toPlainString()} + '%'">50%</strong>
+                                    <strong th:if="${line.fixedAmount != null}" th:text="${line.fixedAmount} + ' €'">0.00 €</strong>
+                                </div>
+                            </div>
+                            <form th:action="@{/accounting/templates/{id}/apply(id=${tpl.id})}" method="post" class="d-flex gap-2 align-items-center flex-wrap">
+                                <input type="date" name="entryDate" class="form-control form-control-sm" style="max-width: 135px;" th:value="${today}" required>
+                                <input th:if="${tpl.percentageBased}" type="number" step="0.01" min="0.01" name="totalAmount"
+                                       class="form-control form-control-sm" style="max-width: 120px;" placeholder="Total €" required>
+                                <button type="submit" class="btn btn-sm btn-primary fw-semibold">Book</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-muted small mb-0" th:if="${#lists.isEmpty(templates)}">
+                    No split templates yet. Click <strong>Add BAföG 50/50 Preset</strong> to create a one-click 50% Grant + 50% Loan multi-split template.
+                </p>
             </div>
         </div>
 
@@ -221,7 +279,9 @@
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label fw-semibold">Description <span class="text-danger">*</span></label>
-                                <input type="text" name="description" class="form-control" placeholder="e.g. BAföG Payout, REWE Groceries" required>
+                                <input type="text" id="txDescriptionInput" name="description" list="txSuggestionsList"
+                                       class="form-control" placeholder="e.g. BAföG Payout, REWE Groceries" autocomplete="off" required>
+                                <datalist id="txSuggestionsList"></datalist>
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label fw-semibold">Ref / Num</label>
@@ -380,6 +440,33 @@
             document.querySelectorAll('#accountsTable tbody tr[data-search]').forEach(tr => {
                 tr.style.display = (!q || tr.dataset.search.includes(q)) ? '' : 'none';
             });
+        });
+
+        let suggestionCache = [];
+        document.getElementById('txDescriptionInput')?.addEventListener('input', async function () {
+            const val = this.value.trim();
+            if (val.length < 2) return;
+            try {
+                const resp = await fetch('/accounting/api/suggestions?q=' + encodeURIComponent(val));
+                suggestionCache = await resp.json();
+                const dl = document.getElementById('txSuggestionsList');
+                dl.innerHTML = '';
+                suggestionCache.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.description;
+                    dl.appendChild(opt);
+                });
+            } catch (e) { /* ignore autocomplete network error */ }
+        });
+
+        document.getElementById('txDescriptionInput')?.addEventListener('change', function () {
+            const match = suggestionCache.find(s => s.description === this.value);
+            if (match && match.counterAccountId) {
+                const firstSelect = document.querySelector('#splitsBody .split-row select');
+                if (firstSelect && !firstSelect.value) {
+                    firstSelect.value = match.counterAccountId;
+                }
+            }
         });
 
         function addSplitRow() {

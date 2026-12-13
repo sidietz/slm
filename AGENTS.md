@@ -110,6 +110,12 @@ Whenever database schemas, tables, triggers, or functions are modified, agents m
   - Incremental scripts (`src/main/resources/migration_YYYY-MM-DD[_N].sql`) exist **solely to upgrade existing / legacy databases** (e.g. running developer or production instances) without data loss.
   - Migrations do not define the target architecture; they are non-destructive transitions bridging previous states to the current `tables.sql`.
 
+- **Migration Naming & Format Convention (`migration_YYYY-MM-DD[_N].sql`)**:
+  - Always use the **actual current calendar date** (`YYYY-MM-DD`); never future-date migrations to avoid filename collisions.
+  - Use `src/main/resources/migration_YYYY-MM-DD.sql` for the **first** migration authored on a given day.
+  - If additional migrations are created on the **same day**, append a 1-based sequence suffix starting at `_2` (`migration_YYYY-MM-DD_2.sql`, `migration_YYYY-MM-DD_3.sql`, etc.).
+  - Every migration file must be idempotent where practical (`IF NOT EXISTS` / `IF EXISTS` / `DO $$ ... EXCEPTION WHEN duplicate_object THEN NULL; END $$;`), start with a descriptive `-- Migration: ...` header comment, and wrap all statements in `BEGIN;` ... `COMMIT;`.
+
 - **Mandatory Transactional DDL (`BEGIN;` ... `COMMIT;`)**:
   - PostgreSQL supports transactional DDL for table alterations, constraint changes, index creation, and data transformations.
   - All incremental migration scripts (`src/main/resources/migration_YYYY-MM-DD[_N].sql`) **must start with `BEGIN;` and terminate with `COMMIT;`**.

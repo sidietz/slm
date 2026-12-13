@@ -24,6 +24,7 @@ import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingSplitRepository;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
+import de.oberamsystems.slm.model.ReconcileState;
 
 @Service
 public class AccountingService {
@@ -41,6 +42,7 @@ public class AccountingService {
 
 	public record RegisterRow(
 			UUID transactionId,
+			UUID splitId,
 			LocalDate entryDate,
 			@Nullable String num,
 			String description,
@@ -48,7 +50,20 @@ public class AccountingService {
 			@Nullable String memo,
 			BigDecimal splitDelta,
 			BigDecimal runningBalance,
+			ReconcileState reconcileState,
 			int splitCount) {
+	}
+
+	public record ReconciliationSnapshot(
+			BigDecimal reconciledBalance,
+			BigDecimal clearedBalance,
+			int clearedCount) {
+	}
+
+	public record DescriptionSuggestion(
+			String description,
+			@Nullable UUID counterAccountId,
+			@Nullable String counterAccountFullName) {
 	}
 
 	public record LedgerSummary(
@@ -310,6 +325,7 @@ public class AccountingService {
 
 					rows.add(new RegisterRow(
 							tx.getId() != null ? tx.getId() : accountId,
+							sp.getId() != null ? sp.getId() : accountId,
 							tx.getEntryDate(),
 							tx.getNum(),
 							tx.getDescription(),
@@ -317,6 +333,7 @@ public class AccountingService {
 							sp.getMemo(),
 							delta,
 							running,
+							sp.getReconcileState(),
 							splits.size()));
 				}
 			}
@@ -324,6 +341,172 @@ public class AccountingService {
 
 		Collections.reverse(rows);
 		return rows;
+	}
+
+	@Transactional
+	public AccountingSplit updateSplitReconcileState(UUID splitId, ReconcileState state) {
+		AccountingSplit split = splitRepo.findById(splitId)
+				.orElseThrow(() -> new IllegalArgumentException("Split not found: " + splitId));
+		split.setReconcileState(state);
+		return splitRepo.save(split);
+	}
+
+	@Transactional
+	public AccountingSplit cycleSplitReconcileState(UUID splitId) {
+		AccountingSplit split = splitRepo.findById(splitId)
+				.orElseThrow(() -> new IllegalArgumentException("Split not found: " + splitId));
+		ReconcileState next = switch (split.getReconcileState()) {
+			case NEW -> ReconcileState.CLEARED;
+			case CLEARED -> ReconcileState.RECONCILED;
+			case RECONCILED -> ReconcileState.NEW;
+		};
+		split.setReconcileState(next);
+		return splitRepo.save(split);
+	}
+
+	public ReconciliationSnapshot getReconciliationSnapshot(AccountingAccount account, @Nullable LocalDate statementDate) {
+		UUID accountId = account.getId();
+		if (accountId == null) {
+			return new ReconciliationSnapshot(BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2), 0);
+		}
+		BigDecimal reconciledRaw = BigDecimal.ZERO;
+		BigDecimal clearedRaw = BigDecimal.ZERO;
+		int clearedCount = 0;
+
+		for (AccountingTransaction tx : transactionRepo.findByAccountIdOrderByEntryDateAsc(accountId)) {
+			if (statementDate != null && tx.getEntryDate().isAfter(statementDate)) {
+				continue;
+			}
+			for (AccountingSplit sp : tx.getSplits()) {
+				if (accountId.equals(sp.getAccount().getId())) {
+					if (sp.getReconcileState() == ReconcileState.RECONCILED) {
+						reconciledRaw = reconciledRaw.add(sp.getAmount());
+						clearedRaw = clearedRaw.add(sp.getAmount());
+					} else if (sp.getReconcileState() == ReconcileState.CLEARED) {
+						clearedRaw = clearedRaw.add(sp.getAmount());
+						clearedCount++;
+					}
+				}
+			}
+		}
+
+		return new ReconciliationSnapshot(
+				toDisplayBalance(account.getAccountType(), reconciledRaw),
+				toDisplayBalance(account.getAccountType(), clearedRaw),
+				clearedCount);
+	}
+
+	@Transactional
+	public int finalizeReconciliation(UUID accountId, LocalDate statementDate) {
+		int promoted = 0;
+		for (AccountingTransaction tx : transactionRepo.findByAccountIdOrderByEntryDateAsc(accountId)) {
+			if (tx.getEntryDate().isAfter(statementDate)) {
+				continue;
+			}
+			for (AccountingSplit sp : tx.getSplits()) {
+				if (accountId.equals(sp.getAccount().getId()) && sp.getReconcileState() == ReconcileState.CLEARED) {
+					sp.setReconcileState(ReconcileState.RECONCILED);
+					splitRepo.save(sp);
+					promoted++;
+				}
+			}
+		}
+		return promoted;
+	}
+
+	public List<AccountingTransaction> searchTransactions(
+			@Nullable String query,
+			@Nullable UUID accountId,
+			@Nullable LocalDate from,
+			@Nullable LocalDate to,
+			@Nullable BigDecimal minAmount,
+			@Nullable BigDecimal maxAmount,
+			@Nullable ReconcileState reconcileState) {
+
+		String needle = (query != null && !query.isBlank()) ? query.trim().toLowerCase(Locale.ROOT) : null;
+		String accountPrefixLower = null;
+		if (accountId != null) {
+			AccountingAccount acc = accountRepo.findById(accountId).orElse(null);
+			if (acc != null) {
+				accountPrefixLower = acc.getFullName().toLowerCase(Locale.ROOT);
+			}
+		}
+		final String prefix = accountPrefixLower;
+
+		return transactionRepo.findAllWithSplitsOrderByEntryDateDesc().stream()
+				.filter(tx -> from == null || !tx.getEntryDate().isBefore(from))
+				.filter(tx -> to == null || !tx.getEntryDate().isAfter(to))
+				.filter(tx -> needle == null
+						|| tx.getDescription().toLowerCase(Locale.ROOT).contains(needle)
+						|| (tx.getNum() != null && tx.getNum().toLowerCase(Locale.ROOT).contains(needle))
+						|| (tx.getNotes() != null && tx.getNotes().toLowerCase(Locale.ROOT).contains(needle))
+						|| tx.getSplits().stream().anyMatch(sp -> sp.getMemo() != null
+								&& sp.getMemo().toLowerCase(Locale.ROOT).contains(needle)))
+				.filter(tx -> prefix == null || tx.getSplits().stream().anyMatch(sp -> {
+					String fn = sp.getAccount().getFullName().toLowerCase(Locale.ROOT);
+					return fn.equals(prefix) || fn.startsWith(prefix + ":");
+				}))
+				.filter(tx -> reconcileState == null || tx.getSplits().stream()
+						.anyMatch(sp -> sp.getReconcileState() == reconcileState))
+				.filter(tx -> {
+					if (minAmount == null && maxAmount == null) {
+						return true;
+					}
+					BigDecimal txDebitVolume = tx.getSplits().stream()
+							.map(AccountingSplit::getAmount)
+							.filter(a -> a.signum() > 0)
+							.reduce(BigDecimal.ZERO, BigDecimal::add);
+					if (minAmount != null && txDebitVolume.compareTo(minAmount) < 0) return false;
+					if (maxAmount != null && txDebitVolume.compareTo(maxAmount) > 0) return false;
+					return true;
+				})
+				.toList();
+	}
+
+	public List<DescriptionSuggestion> getDescriptionSuggestions(@Nullable String query) {
+		String needle = (query != null && !query.isBlank()) ? query.trim().toLowerCase(Locale.ROOT) : "";
+		Map<String, DescriptionSuggestion> seen = new java.util.LinkedHashMap<>();
+
+		for (AccountingTransaction tx : transactionRepo.findAllWithSplitsOrderByEntryDateDesc()) {
+			String desc = tx.getDescription();
+			String key = desc.toLowerCase(Locale.ROOT);
+			if (!needle.isEmpty() && !key.contains(needle)) {
+				continue;
+			}
+			if (!seen.containsKey(key)) {
+				AccountingAccount counter = tx.getSplits().stream()
+						.map(AccountingSplit::getAccount)
+						.filter(a -> a.getAccountType() == AccountType.EXPENSE || a.getAccountType() == AccountType.INCOME)
+						.findFirst()
+						.orElse(tx.getSplits().isEmpty() ? null : tx.getSplits().get(0).getAccount());
+				seen.put(key, new DescriptionSuggestion(
+						desc,
+						counter != null ? counter.getId() : null,
+						counter != null ? counter.getFullName() : null));
+				if (seen.size() >= 8) {
+					break;
+				}
+			}
+		}
+		return new ArrayList<>(seen.values());
+	}
+
+	public @Nullable UUID suggestCounterAccountId(String description, UUID targetAccountId) {
+		String needle = description.trim().toLowerCase(Locale.ROOT);
+		if (needle.isEmpty()) {
+			return null;
+		}
+		for (AccountingTransaction tx : transactionRepo.findAllWithSplitsOrderByEntryDateDesc()) {
+			String txDesc = tx.getDescription().toLowerCase(Locale.ROOT);
+			if (txDesc.equals(needle) || txDesc.contains(needle) || needle.contains(txDesc)) {
+				for (AccountingSplit sp : tx.getSplits()) {
+					if (sp.getAccount().getId() != null && !targetAccountId.equals(sp.getAccount().getId())) {
+						return sp.getAccount().getId();
+					}
+				}
+			}
+		}
+		return null;
 	}
 
 	public AccountingAccount resolveAccountByIdOrFullName(@Nullable String accountIdStr, @Nullable String fullName) {

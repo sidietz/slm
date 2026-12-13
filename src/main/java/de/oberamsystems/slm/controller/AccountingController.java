@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -26,11 +27,21 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
+import de.oberamsystems.slm.model.ReconcileState;
 import de.oberamsystems.slm.service.AccountingCsvService;
 import de.oberamsystems.slm.service.AccountingCsvService.ImportResult;
+import de.oberamsystems.slm.service.AccountingReportService;
+import de.oberamsystems.slm.service.AccountingReportService.DateWindow;
+import de.oberamsystems.slm.service.AccountingReportService.FinancialReport;
 import de.oberamsystems.slm.service.AccountingService;
+import de.oberamsystems.slm.service.AccountingService.DescriptionSuggestion;
 import de.oberamsystems.slm.service.AccountingService.SplitInput;
+import de.oberamsystems.slm.service.AccountingTemplateService;
+import de.oberamsystems.slm.service.AccountingTemplateService.TemplateLineInput;
+import de.oberamsystems.slm.service.AccountingTransactionCsvService;
+import de.oberamsystems.slm.service.AccountingTransactionCsvService.ParsedBankRow;
 
 @Controller
 @RequestMapping("/accounting")
@@ -38,16 +49,25 @@ public class AccountingController {
 
 	private final AccountingService accountingService;
 	private final AccountingCsvService csvService;
+	private final AccountingTemplateService templateService;
+	private final AccountingReportService reportService;
+	private final AccountingTransactionCsvService txCsvService;
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingTransactionRepository transactionRepo;
 
 	public AccountingController(
 			AccountingService accountingService,
 			AccountingCsvService csvService,
+			AccountingTemplateService templateService,
+			AccountingReportService reportService,
+			AccountingTransactionCsvService txCsvService,
 			AccountingAccountRepository accountRepo,
 			AccountingTransactionRepository transactionRepo) {
 		this.accountingService = accountingService;
 		this.csvService = csvService;
+		this.templateService = templateService;
+		this.reportService = reportService;
+		this.txCsvService = txCsvService;
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
 	}
@@ -58,6 +78,7 @@ public class AccountingController {
 		model.addAttribute("accountRows", accountingService.getAccountTreeRows());
 		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
 		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
+		model.addAttribute("templates", templateService.listTemplates());
 		model.addAttribute("recentTransactions", transactionRepo.findAllWithSplitsOrderByEntryDateDesc()
 				.stream().limit(25).toList());
 		model.addAttribute("accountTypes", AccountType.values());
@@ -66,22 +87,81 @@ public class AccountingController {
 	}
 
 	@GetMapping("/accounts/{id}")
-	public String accountRegister(@PathVariable UUID id, Model model, RedirectAttributes redirectAttributes) {
+	public String accountRegister(
+			@PathVariable UUID id,
+			@RequestParam(required = false) @Nullable LocalDate statementDate,
+			@RequestParam(required = false) @Nullable BigDecimal statementBalance,
+			Model model,
+			RedirectAttributes redirectAttributes) {
 		AccountingAccount account = accountRepo.findById(id).orElse(null);
 		if (account == null) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Account not found.");
 			return "redirect:/accounting";
 		}
 
+		LocalDate effectiveStmtDate = statementDate != null ? statementDate : LocalDate.now(TimeZoneConfig.getZoneId());
 		var registerRows = accountingService.getRegisterRows(account);
 		BigDecimal currentBalance = registerRows.isEmpty() ? BigDecimal.ZERO.setScale(2) : registerRows.get(0).runningBalance();
+		var reconcileSnap = accountingService.getReconciliationSnapshot(account, effectiveStmtDate);
 
 		model.addAttribute("account", account);
 		model.addAttribute("registerRows", registerRows);
 		model.addAttribute("currentBalance", currentBalance);
+		model.addAttribute("reconcileSnap", reconcileSnap);
+		model.addAttribute("statementDate", effectiveStmtDate.toString());
+		model.addAttribute("statementBalance", statementBalance);
+		model.addAttribute("statementDifference",
+				statementBalance != null ? statementBalance.subtract(reconcileSnap.clearedBalance()) : null);
 		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
 		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
 		return "accounting-register";
+	}
+
+	@GetMapping("/reports")
+	public String reports(
+			@RequestParam(defaultValue = "MTD") String period,
+			@RequestParam(required = false) @Nullable LocalDate from,
+			@RequestParam(required = false) @Nullable LocalDate to,
+			Model model) {
+		DateWindow window = reportService.resolveWindow(period, from, to);
+		FinancialReport report = reportService.buildReport(window);
+		model.addAttribute("report", report);
+		model.addAttribute("activePeriod", window.periodKey());
+		model.addAttribute("fromDate", window.from().toString());
+		model.addAttribute("toDate", window.to().toString());
+		return "accounting-reports";
+	}
+
+	@GetMapping("/ledger")
+	public String ledgerSearch(
+			@RequestParam(required = false) @Nullable String q,
+			@RequestParam(required = false) @Nullable UUID accountId,
+			@RequestParam(required = false) @Nullable LocalDate from,
+			@RequestParam(required = false) @Nullable LocalDate to,
+			@RequestParam(required = false) @Nullable BigDecimal minAmount,
+			@RequestParam(required = false) @Nullable BigDecimal maxAmount,
+			@RequestParam(required = false) @Nullable ReconcileState reconcileState,
+			Model model) {
+		List<AccountingTransaction> transactions = accountingService.searchTransactions(
+				q, accountId, from, to, minAmount, maxAmount, reconcileState);
+
+		model.addAttribute("transactions", transactions);
+		model.addAttribute("allAccounts", accountRepo.findAllByOrderByFullNameAsc());
+		model.addAttribute("reconcileStates", ReconcileState.values());
+		model.addAttribute("q", q);
+		model.addAttribute("selectedAccountId", accountId);
+		model.addAttribute("from", from != null ? from.toString() : null);
+		model.addAttribute("to", to != null ? to.toString() : null);
+		model.addAttribute("minAmount", minAmount);
+		model.addAttribute("maxAmount", maxAmount);
+		model.addAttribute("selectedReconcileState", reconcileState);
+		return "accounting-ledger";
+	}
+
+	@GetMapping("/api/suggestions")
+	@ResponseBody
+	public List<DescriptionSuggestion> suggestions(@RequestParam(required = false) @Nullable String q) {
+		return accountingService.getDescriptionSuggestions(q);
 	}
 
 	@PostMapping("/accounts")
@@ -164,6 +244,112 @@ public class AccountingController {
 		return returnAccountId != null ? "redirect:/accounting/accounts/" + returnAccountId : "redirect:/accounting";
 	}
 
+	@PostMapping("/splits/{id}/reconcile")
+	public String toggleSplitReconcile(
+			@PathVariable UUID id,
+			@RequestParam UUID returnAccountId,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var sp = accountingService.cycleSplitReconcileState(id);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Split reconciliation status updated to " + sp.getReconcileState().getDisplayName() + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/accounts/" + returnAccountId;
+	}
+
+	@PostMapping("/accounts/{id}/reconcile-finalize")
+	public String finalizeReconciliation(
+			@PathVariable UUID id,
+			@RequestParam LocalDate statementDate,
+			RedirectAttributes redirectAttributes) {
+		try {
+			int count = accountingService.finalizeReconciliation(id, statementDate);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Reconciled " + count + " cleared split(s) through " + statementDate + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/accounts/" + id + "?statementDate=" + statementDate;
+	}
+
+	@PostMapping("/templates")
+	public String createTemplate(
+			@RequestParam String name,
+			@RequestParam String defaultDescription,
+			@RequestParam(required = false) @Nullable String notes,
+			@RequestParam(defaultValue = "PERCENTAGE") String mode,
+			@RequestParam("tplAccountId") List<String> accountIds,
+			@RequestParam("tplValue") List<String> values,
+			@RequestParam(value = "tplMemo", required = false) @Nullable List<String> memos,
+			RedirectAttributes redirectAttributes) {
+		try {
+			boolean isPercent = "PERCENTAGE".equalsIgnoreCase(mode);
+			List<TemplateLineInput> lines = new ArrayList<>();
+			for (int i = 0; i < accountIds.size(); i++) {
+				String accIdStr = accountIds.get(i);
+				if (accIdStr == null || accIdStr.isBlank()) {
+					continue;
+				}
+				BigDecimal val = parseDecimal(values, i);
+				if (val.compareTo(BigDecimal.ZERO) == 0) {
+					continue;
+				}
+				String memo = (memos != null && i < memos.size()) ? memos.get(i) : null;
+				lines.add(new TemplateLineInput(
+						UUID.fromString(accIdStr.trim()),
+						isPercent ? val : null,
+						isPercent ? null : val,
+						memo));
+			}
+			var tpl = templateService.createTemplate(name, defaultDescription, notes, lines);
+			redirectAttributes.addFlashAttribute("successMessage", "Created split template: " + tpl.getName());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
+	@PostMapping("/templates/seed-bafog")
+	public String seedBafogTemplate(RedirectAttributes redirectAttributes) {
+		try {
+			var tpl = templateService.createBafogPreset();
+			redirectAttributes.addFlashAttribute("successMessage", "Ready to use template: " + tpl.getName());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
+	@PostMapping("/templates/{id}/apply")
+	public String applyTemplate(
+			@PathVariable UUID id,
+			@RequestParam LocalDate entryDate,
+			@RequestParam(required = false) @Nullable BigDecimal totalAmount,
+			@RequestParam(required = false) @Nullable String descriptionOverride,
+			@RequestParam(required = false) @Nullable String num,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var tx = templateService.applyTemplate(id, null, totalAmount, entryDate, descriptionOverride, num);
+			redirectAttributes.addFlashAttribute("successMessage", "Booked transaction from template: " + tx.getDescription());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
+	@PostMapping("/templates/{id}/delete")
+	public String deleteTemplate(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			templateService.deleteTemplate(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Template deleted.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting";
+	}
+
 	@PostMapping("/import-csv")
 	public String importCsv(@RequestParam("file") MultipartFile file, RedirectAttributes redirectAttributes) {
 		if (file.isEmpty()) {
@@ -202,6 +388,95 @@ public class AccountingController {
 		headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
 		headers.setContentDisposition(ContentDisposition.attachment().filename("slm-accounts.csv").build());
 		return ResponseEntity.ok().headers(headers).body(bytes);
+	}
+
+	@GetMapping("/export-transactions-csv")
+	public ResponseEntity<byte[]> exportTransactionsCsv(
+			@RequestParam(required = false) @Nullable String q,
+			@RequestParam(required = false) @Nullable UUID accountId,
+			@RequestParam(required = false) @Nullable LocalDate from,
+			@RequestParam(required = false) @Nullable LocalDate to) {
+		List<AccountingTransaction> txs = accountingService.searchTransactions(q, accountId, from, to, null, null, null);
+		String csv = txCsvService.exportTransactionsCsv(txs);
+		byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
+
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+		headers.setContentDisposition(ContentDisposition.attachment().filename("slm-transactions.csv").build());
+		return ResponseEntity.ok().headers(headers).body(bytes);
+	}
+
+	@GetMapping("/import-transactions")
+	public String importTransactionsPage(Model model) {
+		model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
+		return "accounting-import";
+	}
+
+	@PostMapping("/import-transactions/preview")
+	public String previewBankImport(
+			@RequestParam("file") MultipartFile file,
+			@RequestParam UUID targetAccountId,
+			Model model,
+			RedirectAttributes redirectAttributes) {
+		if (file.isEmpty()) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Please choose a bank statement CSV file.");
+			return "redirect:/accounting/import-transactions";
+		}
+		try {
+			AccountingAccount targetAccount = accountRepo.findById(targetAccountId)
+					.orElseThrow(() -> new IllegalArgumentException("Target account not found."));
+			List<ParsedBankRow> rows = txCsvService.parseBankStatementCsv(file.getInputStream(), targetAccountId);
+			model.addAttribute("targetAccount", targetAccount);
+			model.addAttribute("parsedRows", rows);
+			model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
+			return "accounting-import";
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Failed to parse CSV: " + ex.getMessage());
+			return "redirect:/accounting/import-transactions";
+		}
+	}
+
+	@PostMapping("/import-transactions/commit")
+	public String commitBankImport(
+			@RequestParam UUID targetAccountId,
+			@RequestParam(value = "selectedRow", required = false) @Nullable List<Integer> selectedRows,
+			@RequestParam("rowDate") List<String> rowDates,
+			@RequestParam("rowDesc") List<String> rowDescs,
+			@RequestParam("rowAmount") List<String> rowAmounts,
+			@RequestParam(value = "rowMemo", required = false) @Nullable List<String> rowMemos,
+			@RequestParam("rowCounterAccountId") List<String> rowCounterAccountIds,
+			RedirectAttributes redirectAttributes) {
+		if (selectedRows == null || selectedRows.isEmpty()) {
+			redirectAttributes.addFlashAttribute("errorMessage", "No rows selected for import.");
+			return "redirect:/accounting/import-transactions";
+		}
+		int imported = 0;
+		try {
+			for (Integer idx : selectedRows) {
+				if (idx == null || idx < 0 || idx >= rowDates.size()) {
+					continue;
+				}
+				String counterIdStr = rowCounterAccountIds.get(idx);
+				if (counterIdStr == null || counterIdStr.isBlank()) {
+					throw new IllegalArgumentException("Please select a counter account for row #" + (idx + 1) + ".");
+				}
+				LocalDate date = LocalDate.parse(rowDates.get(idx).trim());
+				String desc = rowDescs.get(idx).trim();
+				BigDecimal amount = new BigDecimal(rowAmounts.get(idx).trim());
+				String memo = (rowMemos != null && idx < rowMemos.size()) ? rowMemos.get(idx) : null;
+				UUID counterId = UUID.fromString(counterIdStr.trim());
+
+				accountingService.recordTransaction(date, desc, null, null, List.of(
+						new SplitInput(targetAccountId, amount, memo),
+						new SplitInput(counterId, amount.negate(), memo)));
+				imported++;
+			}
+			redirectAttributes.addFlashAttribute("successMessage", "Imported " + imported + " bank transactions.");
+			return "redirect:/accounting/accounts/" + targetAccountId;
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Import failed after " + imported + " rows: " + ex.getMessage());
+			return "redirect:/accounting/import-transactions";
+		}
 	}
 
 	private static BigDecimal parseDecimal(@Nullable List<String> list, int index) {

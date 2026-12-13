@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -19,12 +20,19 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingSplit;
+import de.oberamsystems.slm.model.AccountingTemplate;
+import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
+import de.oberamsystems.slm.model.ReconcileState;
+import de.oberamsystems.slm.service.AccountingReportService;
+import de.oberamsystems.slm.service.AccountingReportService.DateWindow;
+import de.oberamsystems.slm.service.AccountingReportService.FinancialReport;
 import de.oberamsystems.slm.service.AccountingService;
 import de.oberamsystems.slm.service.AccountingService.AccountTreeRow;
 import de.oberamsystems.slm.service.AccountingService.LedgerSummary;
 import de.oberamsystems.slm.service.AccountingService.SplitInput;
+import de.oberamsystems.slm.service.AccountingTemplateService;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,14 +40,20 @@ import tools.jackson.databind.ObjectMapper;
 public class McpAccountingTools {
 
 	private final AccountingService accountingService;
+	private final AccountingTemplateService templateService;
+	private final AccountingReportService reportService;
 	private final AccountingTransactionRepository transactionRepo;
 	private final ObjectMapper objectMapper;
 
 	public McpAccountingTools(
 			AccountingService accountingService,
+			AccountingTemplateService templateService,
+			AccountingReportService reportService,
 			AccountingTransactionRepository transactionRepo,
 			ObjectMapper objectMapper) {
 		this.accountingService = accountingService;
+		this.templateService = templateService;
+		this.reportService = reportService;
 		this.transactionRepo = transactionRepo;
 		this.objectMapper = objectMapper;
 	}
@@ -162,6 +176,118 @@ public class McpAccountingTools {
 		Map<String, Object> res = toTransactionMap(tx);
 		res.put("status", "SUCCESS");
 		return res;
+	}
+
+	@Tool(description = "List all saved reusable multi-split accounting templates (e.g. 'BAföG 50/50 Payout') with their split lines")
+	public List<Map<String, Object>> listAccountingTemplates() {
+		return templateService.listTemplates().stream()
+				.map(this::toTemplateMap)
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Apply a saved multi-split accounting template (e.g. 'BAföG 50/50 Payout') with a total amount to record a balanced transaction")
+	public Map<String, Object> applyAccountingTemplate(
+			@ToolParam(description = "Name of the saved template (use listAccountingTemplates to look up)") String templateName,
+			@ToolParam(description = "Positive total amount in EUR for percentage-based templates (e.g. 934.00)", required = false) @Nullable BigDecimal totalAmount,
+			@ToolParam(description = "Entry date in format YYYY-MM-DD (optional, defaults to today)", required = false) @Nullable String entryDateStr,
+			@ToolParam(description = "Optional custom transaction description overriding the template default", required = false) @Nullable String descriptionOverride,
+			@ToolParam(description = "Optional reference/receipt number", required = false) @Nullable String num) {
+
+		LocalDate date = (entryDateStr != null && !entryDateStr.isBlank())
+				? LocalDate.parse(entryDateStr.trim())
+				: LocalDate.now(TimeZoneConfig.getZoneId());
+		AccountingTransaction tx = templateService.applyTemplate(null, templateName, totalAmount, date, descriptionOverride, num);
+		Map<String, Object> res = toTransactionMap(tx);
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Generate a Balance Sheet and Income Statement financial report for a period (MTD, LAST_MONTH, QUARTER, YTD, LAST_YEAR, ALL, or CUSTOM with from/to dates)")
+	public Map<String, Object> getFinancialReport(
+			@ToolParam(description = "Period key: MTD, LAST_MONTH, QUARTER, YTD, LAST_YEAR, ALL, or CUSTOM (default MTD)", required = false) @Nullable String periodKey,
+			@ToolParam(description = "Optional start date YYYY-MM-DD (used when periodKey=CUSTOM)", required = false) @Nullable String fromDateStr,
+			@ToolParam(description = "Optional end date YYYY-MM-DD (used when periodKey=CUSTOM)", required = false) @Nullable String toDateStr) {
+
+		LocalDate from = (fromDateStr != null && !fromDateStr.isBlank()) ? LocalDate.parse(fromDateStr.trim()) : null;
+		LocalDate to = (toDateStr != null && !toDateStr.isBlank()) ? LocalDate.parse(toDateStr.trim()) : null;
+		DateWindow window = reportService.resolveWindow(periodKey, from, to);
+		FinancialReport report = reportService.buildReport(window);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("period", report.window().label());
+		res.put("from", report.window().from().toString());
+		res.put("to", report.window().to().toString());
+		res.put("totalAssets", report.totalAssets());
+		res.put("totalLiabilities", report.totalLiabilities());
+		res.put("netWorth", report.netWorth());
+		res.put("totalIncome", report.totalIncome());
+		res.put("totalExpense", report.totalExpense());
+		res.put("netSavings", report.netSavings());
+		res.put("savingsRatePercent", report.savingsRatePercent());
+		res.put("expenseBreakdown", report.expenseBreakdown().stream().map(c -> Map.of(
+				"category", c.category(),
+				"amount", c.amount(),
+				"sharePercent", c.sharePercent())).toList());
+		return res;
+	}
+
+	@Tool(description = "Search double-entry ledger transactions across all accounts by keyword, account subtree fullName, date range, or reconciliation state")
+	public List<Map<String, Object>> searchLedgerTransactions(
+			@ToolParam(description = "Optional keyword matching description, memo, or ref", required = false) @Nullable String query,
+			@ToolParam(description = "Optional account fullName (matches account and all descendants)", required = false) @Nullable String accountFullName,
+			@ToolParam(description = "Optional start date YYYY-MM-DD", required = false) @Nullable String fromDateStr,
+			@ToolParam(description = "Optional end date YYYY-MM-DD", required = false) @Nullable String toDateStr,
+			@ToolParam(description = "Optional reconcile state filter: NEW, CLEARED, or RECONCILED", required = false) @Nullable String reconcileState,
+			@ToolParam(description = "Maximum number of transactions to return (default 20)", required = false) @Nullable Integer limit) {
+
+		int max = (limit != null && limit > 0) ? limit : 20;
+		UUID accountId = null;
+		if (accountFullName != null && !accountFullName.isBlank()) {
+			accountId = accountingService.resolveAccountByIdOrFullName(null, accountFullName).getId();
+		}
+		LocalDate from = (fromDateStr != null && !fromDateStr.isBlank()) ? LocalDate.parse(fromDateStr.trim()) : null;
+		LocalDate to = (toDateStr != null && !toDateStr.isBlank()) ? LocalDate.parse(toDateStr.trim()) : null;
+		ReconcileState state = (reconcileState != null && !reconcileState.isBlank())
+				? ReconcileState.valueOf(reconcileState.trim().toUpperCase(Locale.ROOT))
+				: null;
+
+		return accountingService.searchTransactions(query, accountId, from, to, null, null, state).stream()
+				.limit(max)
+				.map(this::toTransactionMap)
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Update the reconciliation state of a ledger split by its UUID (NEW, CLEARED, or RECONCILED)")
+	public Map<String, Object> updateSplitReconcileState(
+			@ToolParam(description = "UUID of the accounting split") String splitId,
+			@ToolParam(description = "New state: NEW, CLEARED, or RECONCILED") String state) {
+		ReconcileState newState = ReconcileState.valueOf(state.trim().toUpperCase(Locale.ROOT));
+		AccountingSplit updated = accountingService.updateSplitReconcileState(UUID.fromString(splitId.trim()), newState);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("splitId", String.valueOf(updated.getId()));
+		res.put("accountFullName", updated.getAccount().getFullName());
+		res.put("reconcileState", updated.getReconcileState().name());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	private Map<String, Object> toTemplateMap(AccountingTemplate tpl) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("id", String.valueOf(tpl.getId()));
+		m.put("name", tpl.getName());
+		m.put("defaultDescription", tpl.getDefaultDescription());
+		m.put("percentageBased", tpl.isPercentageBased());
+		List<Map<String, Object>> lineList = new ArrayList<>();
+		for (AccountingTemplateLine l : tpl.getLines()) {
+			Map<String, Object> lm = new LinkedHashMap<>();
+			lm.put("accountFullName", l.getAccount().getFullName());
+			lm.put("percentage", l.getPercentage());
+			lm.put("fixedAmount", l.getFixedAmount());
+			lm.put("memo", l.getMemo());
+			lineList.add(lm);
+		}
+		m.put("lines", lineList);
+		return m;
 	}
 
 	private Map<String, Object> toAccountMap(AccountTreeRow row) {

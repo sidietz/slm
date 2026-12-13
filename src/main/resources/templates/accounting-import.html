@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Bank CSV Import')}"></head>
+
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Bank Statement CSV Import', 'Import Sparkasse, comdirect, N26, Amex, or generic CSV statements with duplicate detection', 'bi bi-file-earmark-arrow-up', 'theme-work', '/accounting', 'Accounting')}"></header>
+
+    <main class="container my-4 mb-5">
+        <!-- Sub-Navigation -->
+        <div class="d-flex gap-2 mb-4 flex-wrap">
+            <a th:href="@{/accounting}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-diagram-3 me-1"></i> Chart of Accounts</a>
+            <a th:href="@{/accounting/reports}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-graph-up-arrow me-1"></i> Reports</a>
+            <a th:href="@{/accounting/ledger}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-search me-1"></i> Ledger Search</a>
+            <a th:href="@{/accounting/import-transactions}" class="btn btn-outline-primary btn-sm active"><i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import</a>
+        </div>
+
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Step 1: Upload Form -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-bold">Step 1: Choose Target Account &amp; Upload CSV</h6>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/accounting/import-transactions/preview}" method="post" enctype="multipart/form-data" class="row g-3 align-items-end">
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold">Target Bank / Card Account <span class="text-danger">*</span></label>
+                        <select name="targetAccountId" class="form-select" required>
+                            <option value="">-- Select Bank / Credit Card Account --</option>
+                            <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                    th:selected="${targetAccount != null and targetAccount.id == acc.id}"
+                                    th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold">Bank Statement CSV <span class="text-danger">*</span></label>
+                        <input type="file" name="file" accept=".csv,text/csv" class="form-control" required>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100 fw-semibold">Preview Rows</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Step 2: Preview & Categorize -->
+        <div class="card border-0 shadow-sm" th:if="${parsedRows != null}">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">
+                    Step 2: Preview &amp; Categorize for <span class="text-primary" th:text="${targetAccount.fullName}">Account</span>
+                </h6>
+                <span class="badge bg-info-subtle text-info-emphasis rounded-pill px-3" th:text="${#lists.size(parsedRows)} + ' rows parsed'">0 rows</span>
+            </div>
+            <form th:action="@{/accounting/import-transactions/commit}" method="post">
+                <input type="hidden" name="targetAccountId" th:value="${targetAccount.id}">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3" style="width: 45px;">Import</th>
+                                <th style="width: 110px;">Date</th>
+                                <th>Description</th>
+                                <th class="text-end" style="width: 110px;">Amount</th>
+                                <th style="width: 34%;">Counter Account</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="r : ${parsedRows}" th:classappend="${r.possibleDuplicate} ? 'table-warning' : ''">
+                                <td class="ps-3">
+                                    <input class="form-check-input" type="checkbox" name="selectedRow" th:value="${r.rowIndex}"
+                                           th:checked="${!r.possibleDuplicate}">
+                                </td>
+                                <td class="font-monospace small">
+                                    <span th:text="${r.entryDate}">2026-12-13</span>
+                                    <input type="hidden" name="rowDate" th:value="${r.entryDate}">
+                                </td>
+                                <td>
+                                    <div class="fw-semibold small" th:text="${r.description}">Desc</div>
+                                    <div th:if="${r.memo != null}" class="text-muted small" th:text="${r.memo}"></div>
+                                    <span th:if="${r.possibleDuplicate}" class="badge text-bg-warning">Possible duplicate</span>
+                                    <input type="hidden" name="rowDesc" th:value="${r.description}">
+                                    <input type="hidden" name="rowMemo" th:value="${r.memo != null ? r.memo : ''}">
+                                </td>
+                                <td class="text-end font-monospace small"
+                                    th:classappend="${r.amount.signum() < 0} ? 'text-danger' : 'text-success'">
+                                    <span th:text="${#numbers.formatDecimal(r.amount, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</span>
+                                    <input type="hidden" name="rowAmount" th:value="${r.amount}">
+                                </td>
+                                <td>
+                                    <select name="rowCounterAccountId" class="form-select form-select-sm">
+                                        <option value="">-- Choose Counter Account --</option>
+                                        <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                                th:selected="${r.suggestedCounterAccountId != null and r.suggestedCounterAccountId == acc.id}"
+                                                th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(parsedRows)}">
+                                <td colspan="5" class="text-center py-4 text-muted">No valid transaction rows could be parsed from this CSV.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="card-footer bg-white py-3 text-end" th:if="${!#lists.isEmpty(parsedRows)}">
+                    <button type="submit" class="btn btn-success fw-semibold px-4">
+                        <i class="bi bi-check2-all me-1"></i> Import Selected Transactions
+                    </button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

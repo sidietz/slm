@@ -18,5 +18,9 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 			+ "WHERE s.transaction.entryDate BETWEEN :from AND :to GROUP BY s.account.id")
 	List<Object[]> sumAmountsByAccountBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
+	@Query("SELECT s.account.id, COALESCE(SUM(s.amount), 0) FROM AccountingSplit s "
+			+ "WHERE s.transaction.entryDate <= :asOf GROUP BY s.account.id")
+	List<Object[]> sumAmountsByAccountUpTo(@Param("asOf") LocalDate asOf);
+
 	boolean existsByAccountId(UUID accountId);
 }
