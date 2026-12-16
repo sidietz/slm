@@ -133,9 +133,15 @@
                 <h5 class="mb-0 fw-bold text-dark">
                     <i class="bi bi-lightning-charge-fill me-2 text-warning"></i>Multi-Split Templates &amp; Presets
                 </h5>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newTemplateModal"
+                            th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
+                        <i class="bi bi-plus-circle me-1"></i> New Split Template
+                    </button>
                     <form th:action="@{/accounting/templates/seed-bafog}" method="post" class="d-inline">
-                        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold">
+                        <input type="hidden" name="returnTo" value="/accounting">
+                        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold"
+                                th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
                             <i class="bi bi-stars me-1"></i> Add BAföG 50/50 Preset
                         </button>
                     </form>
@@ -169,7 +175,7 @@
                     </div>
                 </div>
                 <p class="text-muted small mb-0" th:if="${#lists.isEmpty(templates)}">
-                    No split templates yet. Click <strong>Add BAföG 50/50 Preset</strong> to create a one-click 50% Grant + 50% Loan multi-split template.
+                    No split templates yet. Click <strong>New Split Template</strong> to create your own (fixed € or percentage %) or <strong>Add BAföG 50/50 Preset</strong>.
                 </p>
             </div>
         </div>
@@ -530,6 +536,8 @@
             </div>
         </div>
     </div>
+
+    <div th:replace="~{fragments/accounting-template-modal :: template-modal('/accounting')}"></div>
 
     <footer th:replace="~{fragments/layout :: footer}"></footer>
 

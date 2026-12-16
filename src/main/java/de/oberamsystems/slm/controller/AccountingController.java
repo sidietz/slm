@@ -372,12 +372,17 @@ public class AccountingController {
 			@RequestParam String name,
 			@RequestParam String defaultDescription,
 			@RequestParam(required = false) @Nullable String notes,
-			@RequestParam(defaultValue = "PERCENTAGE") String mode,
+			@RequestParam(defaultValue = "FIXED") String mode,
 			@RequestParam("tplAccountId") List<String> accountIds,
-			@RequestParam("tplValue") List<String> values,
+			@RequestParam(value = "tplValue", required = false) @Nullable List<String> values,
+			@RequestParam(value = "tplDebit", required = false) @Nullable List<String> debits,
+			@RequestParam(value = "tplCredit", required = false) @Nullable List<String> credits,
 			@RequestParam(value = "tplMemo", required = false) @Nullable List<String> memos,
+			@RequestParam(defaultValue = "/accounting") String returnTo,
+			HttpSession session,
 			RedirectAttributes redirectAttributes) {
 		try {
+			AccountingBook activeBook = resolveActiveBook(null, session);
 			boolean isPercent = "PERCENTAGE".equalsIgnoreCase(mode);
 			List<TemplateLineInput> lines = new ArrayList<>();
 			for (int i = 0; i < accountIds.size(); i++) {
@@ -385,7 +390,18 @@ public class AccountingController {
 				if (accIdStr == null || accIdStr.isBlank()) {
 					continue;
 				}
-				BigDecimal val = parseDecimal(values, i);
+				BigDecimal val;
+				if (debits != null || credits != null) {
+					BigDecimal debit = parseDecimal(debits, i);
+					BigDecimal credit = parseDecimal(credits, i);
+					if (debit.compareTo(BigDecimal.ZERO) > 0 && credit.compareTo(BigDecimal.ZERO) > 0) {
+						throw new IllegalArgumentException(
+								"Template row #" + (i + 1) + " cannot have both Debit and Credit.");
+					}
+					val = debit.subtract(credit);
+				} else {
+					val = parseDecimal(values, i);
+				}
 				if (val.compareTo(BigDecimal.ZERO) == 0) {
 					continue;
 				}
@@ -396,16 +412,21 @@ public class AccountingController {
 						isPercent ? null : val,
 						memo));
 			}
-			var tpl = templateService.createTemplate(name, defaultDescription, notes, lines);
+			var tpl = templateService.createTemplate(activeBook, name, defaultDescription, notes, lines);
 			redirectAttributes.addFlashAttribute("successMessage", "Created split template: " + tpl.getName());
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
 		}
-		return "redirect:/accounting";
+		String safeReturn = ("/accounting".equals(returnTo) || "/accounting/scheduled".equals(returnTo))
+				? returnTo : "/accounting";
+		return "redirect:" + safeReturn;
 	}
 
 	@PostMapping("/templates/seed-bafog")
-	public String seedBafogTemplate(HttpSession session, RedirectAttributes redirectAttributes) {
+	public String seedBafogTemplate(
+			@RequestParam(defaultValue = "/accounting") String returnTo,
+			HttpSession session,
+			RedirectAttributes redirectAttributes) {
 		try {
 			AccountingBook activeBook = resolveActiveBook(null, session);
 			var tpl = templateService.createBafogPreset(activeBook);
@@ -413,7 +434,9 @@ public class AccountingController {
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
 		}
-		return "redirect:/accounting";
+		String safeReturn = ("/accounting".equals(returnTo) || "/accounting/scheduled".equals(returnTo))
+				? returnTo : "/accounting";
+		return "redirect:" + safeReturn;
 	}
 
 	@PostMapping("/templates/{id}/apply")
@@ -633,6 +656,7 @@ public class AccountingController {
 		model.addAttribute("schedules", scheduledService.listAll(bookId));
 		model.addAttribute("dueSchedules", scheduledService.getDueSchedules(bookId, LocalDate.now(TimeZoneConfig.getZoneId())));
 		model.addAttribute("templates", templateService.listTemplates(bookId));
+		model.addAttribute("postableAccounts", accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(bookId));
 		model.addAttribute("frequencies", ScheduleFrequency.values());
 		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()).toString());
 		return "accounting-scheduled";

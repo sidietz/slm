@@ -162,4 +162,39 @@ public class AccountingPhase2IT extends AbstractIntegrationTest {
 		assertEquals("SUCCESS", mcpApplied.get("status"));
 		assertTrue(((List<?>) mcpApplied.get("splits")).size() == 3);
 	}
+
+	@Test
+	void createCustomSplitTemplatesViaUiModalOnAccountingAndScheduled() throws Exception {
+		csvService.seedGermanStandardChartOfAccounts();
+		AccountingAccount giro = accountRepo.findByFullNameIgnoreCase("Aktiva:Barvermögen:Girokonto").orElseThrow();
+		AccountingAccount food = accountRepo.findByFullNameIgnoreCase("Aufwendungen:Lebensmittel").orElseThrow();
+
+		// Both /accounting and /accounting/scheduled render the New Split Template modal
+		mockMvc.perform(get("/accounting"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("id=\"newTemplateModal\"")))
+				.andExpect(content().string(containsString("New Split Template")));
+
+		mockMvc.perform(get("/accounting/scheduled"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("id=\"newTemplateModal\"")))
+				.andExpect(content().string(containsString("New Split Template")));
+
+		// Create a Fixed Amount (€) template from /accounting/scheduled using Debit/Credit inputs
+		mockMvc.perform(post("/accounting/templates")
+				.with(csrf())
+				.param("name", "Weekly Groceries Fixed")
+				.param("defaultDescription", "Wocheneinkauf")
+				.param("mode", "FIXED")
+				.param("returnTo", "/accounting/scheduled")
+				.param("tplAccountId", food.getId().toString(), giro.getId().toString())
+				.param("tplDebit", "75.00", "")
+				.param("tplCredit", "", "75.00")
+				.param("tplMemo", "Food", "Bank"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/accounting/scheduled"));
+
+		assertTrue(templateService.listTemplates().stream()
+				.anyMatch(t -> "Weekly Groceries Fixed".equals(t.getName()) && !t.isPercentageBased()));
+	}
 }
