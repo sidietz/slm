@@ -38,7 +38,7 @@ public enum SessionTimeRange {
 
 	public static SessionTimeRange fromParam(@Nullable String param) {
 		if (param == null || param.isBlank()) {
-			return TOTAL;
+			return WTD;
 		}
 		String normalized = param.trim().toUpperCase(Locale.ROOT);
 		if ("MONTH".equals(normalized)) {
@@ -50,7 +50,7 @@ public enum SessionTimeRange {
 		try {
 			return SessionTimeRange.valueOf(normalized);
 		} catch (IllegalArgumentException e) {
-			return TOTAL;
+			return WTD;
 		}
 	}
 

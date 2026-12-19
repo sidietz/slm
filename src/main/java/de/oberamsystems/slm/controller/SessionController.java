@@ -80,13 +80,13 @@ public class SessionController {
 	private CourseRepository courseRepo;
 
 	public String viewSessions(String type, Model model) {
-		return viewSessions(type, "TOTAL", model);
+		return viewSessions(type, "WTD", model);
 	}
 
 	@GetMapping("/sessions")
 	public String viewSessions(
 			@RequestParam(required = false, defaultValue = "ALL") String type,
-			@RequestParam(required = false, defaultValue = "TOTAL") String range,
+			@RequestParam(required = false, defaultValue = "WTD") String range,
 			Model model) {
 		List<Session> allSessions = sessionRepo.findAll();
 		// Sort chronologically descending

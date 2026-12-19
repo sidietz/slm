@@ -23,9 +23,9 @@ public class SessionTimeRangeTest {
 		assertEquals(SessionTimeRange.LAST_MONTH, SessionTimeRange.fromParam("LAST_MONTH"));
 		assertEquals(SessionTimeRange.YEAR, SessionTimeRange.fromParam("year"));
 		assertEquals(SessionTimeRange.YEAR, SessionTimeRange.fromParam("ytd"));
-		assertEquals(SessionTimeRange.TOTAL, SessionTimeRange.fromParam(null));
-		assertEquals(SessionTimeRange.TOTAL, SessionTimeRange.fromParam(""));
-		assertEquals(SessionTimeRange.TOTAL, SessionTimeRange.fromParam("invalid"));
+		assertEquals(SessionTimeRange.WTD, SessionTimeRange.fromParam(null));
+		assertEquals(SessionTimeRange.WTD, SessionTimeRange.fromParam(""));
+		assertEquals(SessionTimeRange.WTD, SessionTimeRange.fromParam("invalid"));
 	}
 
 	@Test
