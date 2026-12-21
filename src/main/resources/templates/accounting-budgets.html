@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Budgets — Accounting')}"></head>
+
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Budgets', 'Monthly & yearly account budgets vs. actual spending', 'bi bi-piggy-bank', 'theme-work', '/accounting', 'Accounting')}"></header>
+
+    <main class="container my-4 mb-5">
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('budgets', '/accounting/budgets')}"></div>
+
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Period Selector -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body d-flex justify-content-between align-items-end flex-wrap gap-3">
+                <form th:action="@{/accounting/budgets}" method="get" class="d-flex gap-2 align-items-end flex-wrap">
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Scope</label>
+                        <select name="scope" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <option value="MONTHLY" th:selected="${scope == 'MONTHLY'}">Monthly</option>
+                            <option value="YEARLY" th:selected="${scope == 'YEARLY'}">Yearly</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold mb-1">Year</label>
+                        <input type="number" name="year" class="form-control form-control-sm" style="width: 95px;"
+                               min="2000" max="2100" th:value="${selectedYear}">
+                    </div>
+                    <div th:if="${scope == 'MONTHLY'}">
+                        <label class="form-label small fw-semibold mb-1">Month</label>
+                        <select name="month" class="form-select form-select-sm">
+                            <option th:each="m : ${#numbers.sequence(1, 12)}" th:value="${m}" th:text="${m}"
+                                    th:selected="${m == selectedMonth}"></option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm">Load</button>
+                </form>
+
+                <form th:if="${scope == 'MONTHLY'}" th:action="@{/accounting/budgets/copy-previous}" method="post" class="d-inline">
+                    <input type="hidden" name="year" th:value="${selectedYear}">
+                    <input type="hidden" name="month" th:value="${selectedMonth}">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-copy me-1"></i> Copy Previous Month
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- KPI Strip -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm border-start border-4 border-primary">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Total Budgeted</div>
+                        <div class="fs-4 fw-bold" th:text="${#numbers.formatDecimal(overview.totalTarget, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm border-start border-4 border-info">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Total Actual</div>
+                        <div class="fs-4 fw-bold" th:text="${#numbers.formatDecimal(overview.totalActual, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm border-start border-4"
+                     th:classappend="${overview.totalRemaining.signum() < 0} ? 'border-danger' : 'border-success'">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Remaining</div>
+                        <div class="fs-4 fw-bold"
+                             th:classappend="${overview.totalRemaining.signum() < 0} ? 'text-danger' : 'text-success'"
+                             th:text="${#numbers.formatDecimal(overview.totalRemaining, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add / Update Budget Form -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-plus-circle me-2 text-primary"></i>Set Account Budget</h5>
+            </div>
+            <div class="card-body">
+                <form th:action="@{/accounting/budgets}" method="post" class="row g-3 align-items-end">
+                    <input type="hidden" name="scope" th:value="${scope}">
+                    <input type="hidden" name="year" th:value="${selectedYear}">
+                    <input th:if="${scope == 'MONTHLY'}" type="hidden" name="month" th:value="${selectedMonth}">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Account <span class="text-danger">*</span></label>
+                        <select name="accountId" class="form-select form-select-sm" required>
+                            <option value="">-- Select Account --</option>
+                            <option th:each="acc : ${allAccounts}" th:value="${acc.id}"
+                                    th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Target (€) <span class="text-danger">*</span></label>
+                        <input type="number" step="0.01" min="0" name="targetAmount" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Notes</label>
+                        <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional">
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold w-100">Save Budget</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Budget Progress Table -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-bold">
+                    <i class="bi bi-bar-chart-line me-2 text-primary"></i>Budget vs. Actual
+                    <span class="text-muted fw-normal small ms-2" th:text="${overview.periodFrom} + ' to ' + ${overview.periodTo}"></span>
+                </h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Account</th>
+                            <th class="text-end">Target</th>
+                            <th class="text-end">Actual</th>
+                            <th class="text-end">Remaining</th>
+                            <th style="width: 240px;">Progress</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="row : ${overview.rows}">
+                            <td class="ps-3">
+                                <a th:href="@{/accounting/accounts/{id}(id=${row.accountId})}" class="text-decoration-none fw-semibold text-dark"
+                                   th:text="${row.accountFullName}">Account</a>
+                                <div th:if="${row.notes != null}" class="small text-muted" th:text="${row.notes}"></div>
+                            </td>
+                            <td class="text-end font-monospace" th:text="${#numbers.formatDecimal(row.targetAmount, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
+                            <td class="text-end font-monospace" th:text="${#numbers.formatDecimal(row.actualAmount, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
+                            <td class="text-end font-monospace fw-semibold"
+                                th:classappend="${row.overBudget} ? 'text-danger' : 'text-success'"
+                                th:text="${#numbers.formatDecimal(row.remainingAmount, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="progress flex-grow-1" style="height: 10px;">
+                                        <div class="progress-bar"
+                                             th:classappend="${row.overBudget} ? 'bg-danger' : (${row.percentUsed >= 85} ? 'bg-warning' : 'bg-success')"
+                                             th:style="'width: ' + ${row.percentUsed > 100 ? 100 : row.percentUsed} + '%'"></div>
+                                    </div>
+                                    <span class="small font-monospace" th:text="${row.percentUsed} + '%'">0%</span>
+                                </div>
+                            </td>
+                            <td class="text-end pe-3">
+                                <form th:action="@{/accounting/budgets/{id}/delete(id=${row.id})}" method="post" class="d-inline"
+                                      onsubmit="return confirm('Remove this budget?');">
+                                    <input type="hidden" name="scope" th:value="${scope}">
+                                    <input type="hidden" name="year" th:value="${selectedYear}">
+                                    <input th:if="${scope == 'MONTHLY'}" type="hidden" name="month" th:value="${selectedMonth}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(overview.rows)}">
+                            <td colspan="6" class="text-center py-4 text-muted">No budgets configured for this period.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

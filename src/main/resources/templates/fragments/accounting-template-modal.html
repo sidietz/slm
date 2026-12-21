@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="template-modal(returnTo)">
+    <!-- New Split Template Modal -->
+    <div class="modal fade" id="newTemplateModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-lightning-charge-fill me-2 text-warning"></i>Create Split Template
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/accounting/templates}" method="post" id="newTemplateForm">
+                    <input type="hidden" name="returnTo" th:value="${returnTo}">
+                    <div class="modal-body p-4">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-5">
+                                <label class="form-label fw-semibold">Template Name <span class="text-danger">*</span></label>
+                                <input type="text" name="name" class="form-control" placeholder="e.g. Monthly Rent, Salary Split" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Default Description <span class="text-danger">*</span></label>
+                                <input type="text" name="defaultDescription" class="form-control" placeholder="e.g. Miete, Gehalt" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold">Split Mode</label>
+                                <select name="mode" id="tplModeSelect" class="form-select" onchange="recalcTemplateBalance()">
+                                    <option value="FIXED" selected>Fixed Amount (€)</option>
+                                    <option value="PERCENTAGE">Percentage (%)</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold small text-muted mb-1">Notes (Optional)</label>
+                                <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional explanation or breakdown note">
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold small text-uppercase text-muted">
+                                Template Split Lines (Debits must equal Credits)
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addTemplateSplitRow()">
+                                <i class="bi bi-plus-lg me-1"></i> Add Split Row
+                            </button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-2" id="tplSplitsTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 44%;">Account (Full Path)</th>
+                                        <th style="width: 17%;">Debit (+) <span class="tpl-unit">€</span></th>
+                                        <th style="width: 17%;">Credit (−) <span class="tpl-unit">€</span></th>
+                                        <th style="width: 18%;">Memo</th>
+                                        <th style="width: 4%;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tplSplitsBody">
+                                    <tr class="tpl-split-row">
+                                        <td>
+                                            <select name="tplAccountId" class="form-select form-select-sm" required>
+                                                <option value="">-- Select Account --</option>
+                                                <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                                        th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                            </select>
+                                        </td>
+                                        <td><input type="number" step="0.01" min="0" name="tplDebit" class="form-control form-control-sm tpl-debit" placeholder="0.00" oninput="recalcTemplateBalance()"></td>
+                                        <td><input type="number" step="0.01" min="0" name="tplCredit" class="form-control form-control-sm tpl-credit" placeholder="0.00" oninput="recalcTemplateBalance()"></td>
+                                        <td><input type="text" name="tplMemo" class="form-control form-control-sm" placeholder="Optional"></td>
+                                        <td></td>
+                                    </tr>
+                                    <tr class="tpl-split-row">
+                                        <td>
+                                            <select name="tplAccountId" class="form-select form-select-sm" required>
+                                                <option value="">-- Select Account --</option>
+                                                <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                                        th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                            </select>
+                                        </td>
+                                        <td><input type="number" step="0.01" min="0" name="tplDebit" class="form-control form-control-sm tpl-debit" placeholder="0.00" oninput="recalcTemplateBalance()"></td>
+                                        <td><input type="number" step="0.01" min="0" name="tplCredit" class="form-control form-control-sm tpl-credit" placeholder="0.00" oninput="recalcTemplateBalance()"></td>
+                                        <td><input type="text" name="tplMemo" class="form-control form-control-sm" placeholder="Optional"></td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div id="tplBalanceStatus" class="alert alert-secondary py-2 px-3 small mb-0 d-flex justify-content-between align-items-center">
+                            <span>
+                                Total Debit: <strong id="tplTotalDebit">0.00</strong> <span class="tpl-unit">€</span> •
+                                Total Credit: <strong id="tplTotalCredit">0.00</strong> <span class="tpl-unit">€</span>
+                            </span>
+                            <span id="tplImbalanceLabel" class="fw-bold">Imbalance: 0.00 €</span>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-check2-circle me-1"></i> Save Template
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function addTemplateSplitRow() {
+            const tbody = document.getElementById('tplSplitsBody');
+            const firstRow = tbody.querySelector('.tpl-split-row');
+            const clone = firstRow.cloneNode(true);
+            clone.querySelectorAll('input').forEach(inp => inp.value = '');
+            clone.querySelector('select').selectedIndex = 0;
+            const lastCell = clone.querySelector('td:last-child');
+            lastCell.innerHTML = '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="this.closest(\'tr\').remove(); recalcTemplateBalance();">&times;</button>';
+            tbody.appendChild(clone);
+            recalcTemplateBalance();
+        }
+
+        function recalcTemplateBalance() {
+            const mode = document.getElementById('tplModeSelect')?.value || 'FIXED';
+            const unit = mode === 'PERCENTAGE' ? '%' : '€';
+            document.querySelectorAll('.tpl-unit').forEach(el => { el.textContent = unit; });
+
+            let debit = 0;
+            let credit = 0;
+            document.querySelectorAll('.tpl-debit').forEach(i => { debit += parseFloat(i.value) || 0; });
+            document.querySelectorAll('.tpl-credit').forEach(i => { credit += parseFloat(i.value) || 0; });
+            const diff = Math.round((debit - credit) * 100) / 100;
+
+            const tdEl = document.getElementById('tplTotalDebit');
+            const tcEl = document.getElementById('tplTotalCredit');
+            const statusEl = document.getElementById('tplBalanceStatus');
+            const labelEl = document.getElementById('tplImbalanceLabel');
+            if (!tdEl || !tcEl || !statusEl || !labelEl) return;
+
+            tdEl.textContent = debit.toFixed(2);
+            tcEl.textContent = credit.toFixed(2);
+            if (debit > 0 && Math.abs(diff) < 0.005) {
+                statusEl.className = 'alert alert-success py-2 px-3 small mb-0 d-flex justify-content-between align-items-center';
+                labelEl.textContent = 'Balanced ✓';
+            } else {
+                statusEl.className = 'alert alert-warning py-2 px-3 small mb-0 d-flex justify-content-between align-items-center';
+                labelEl.textContent = 'Imbalance: ' + diff.toFixed(2) + ' ' + unit;
+            }
+        }
+    </script>
+</div>
+</body>
+</html>

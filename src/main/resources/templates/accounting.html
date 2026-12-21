@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Accounting')}"></head>
+
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Double-Entry Accounting', 'GnuCash-compatible Chart of Accounts, multi-split ledger & real-time balances', 'bi bi-journal-bookmark-fill', 'theme-work', '/spend-management', 'Spend Management')}"></header>
+
+    <main class="container my-4 mb-5">
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('accounts', '/accounting')}"></div>
+
+        <!-- Flash Messages -->
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Due Scheduled Transactions Banner -->
+        <div th:if="${!#lists.isEmpty(dueSchedules)}" class="alert alert-warning shadow-sm d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div>
+                <i class="bi bi-bell-fill me-2"></i>
+                <strong th:text="${#lists.size(dueSchedules)} + ' scheduled transaction(s) due:'">1 due:</strong>
+                <span th:each="ds, iter : ${dueSchedules}">
+                    <span th:text="${ds.name} + ' (' + ${ds.nextRunDate} + ')'"></span><span th:if="${!iter.last}">, </span>
+                </span>
+            </div>
+            <div class="d-flex gap-2">
+                <form th:action="@{/accounting/scheduled/post-due}" method="post" class="d-inline">
+                    <input type="hidden" name="returnTo" value="/accounting">
+                    <button type="submit" class="btn btn-sm btn-warning fw-semibold">
+                        <i class="bi bi-check2-all me-1"></i> Post All Due
+                    </button>
+                </form>
+                <a th:href="@{/accounting/scheduled}" class="btn btn-sm btn-outline-dark">Manage</a>
+            </div>
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-primary">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Net Worth</div>
+                        <div class="fs-4 fw-bold"
+                             th:classappend="${summary.netWorth.signum() < 0} ? 'text-danger' : 'text-dark'"
+                             th:text="${#numbers.formatDecimal(summary.netWorth, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        <div class="text-muted small" th:text="${summary.accountCount} + ' accounts • ' + ${summary.transactionCount} + ' tx'">0 accounts</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-success">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Total Assets</div>
+                        <div class="fs-4 fw-bold text-success"
+                             th:text="${#numbers.formatDecimal(summary.totalAssets, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        <div class="text-muted small">Bank, Cash &amp; Assets</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-warning">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Total Liabilities</div>
+                        <div class="fs-4 fw-bold text-warning-emphasis"
+                             th:text="${#numbers.formatDecimal(summary.totalLiabilities, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        <div class="text-muted small">Loans, BAföG &amp; Credit Cards</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card border-0 shadow-sm h-100 border-start border-4 border-info">
+                    <div class="card-body">
+                        <div class="text-muted small text-uppercase fw-semibold">Month Cash Flow</div>
+                        <div class="fs-4 fw-bold"
+                             th:classappend="${summary.monthNet.signum() < 0} ? 'text-danger' : 'text-success'"
+                             th:text="${#numbers.formatDecimal(summary.monthNet, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</div>
+                        <div class="text-muted small">
+                            +<span th:text="${#numbers.formatDecimal(summary.monthIncome, 1, 'COMMA', 2, 'POINT')}">0.00</span> /
+                            -<span th:text="${#numbers.formatDecimal(summary.monthExpense, 1, 'COMMA', 2, 'POINT')}">0.00</span> €
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Action Toolbar -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newTransactionModal"
+                        th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
+                    <i class="bi bi-plus-circle me-1"></i> New Transaction
+                </button>
+                <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#newAccountModal"
+                        th:disabled="${activeBook.closed}">
+                    <i class="bi bi-folder-plus me-1"></i> New Account
+                </button>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importXmlModal"
+                        th:disabled="${activeBook.closed or summary.accountCount > 0 or summary.transactionCount > 0}"
+                        th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0 or summary.transactionCount > 0} ? 'Only available on an empty fiscal year book' : 'Import full GnuCash .gnucash / .xml book')">
+                    <i class="bi bi-filetype-xml me-1"></i> Import GnuCash XML
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#importCsvModal"
+                        th:disabled="${activeBook.closed or summary.accountCount > 0}"
+                        th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Import GnuCash Account Tree CSV')">
+                    <i class="bi bi-upload me-1"></i> Import GnuCash CSV
+                </button>
+                <a th:href="@{/accounting/export-csv}" class="btn btn-outline-secondary">
+                    <i class="bi bi-download me-1"></i> Export Accounts CSV
+                </a>
+                <a th:href="@{/accounting/export-transactions-csv}" class="btn btn-outline-secondary">
+                    <i class="bi bi-filetype-csv me-1"></i> Export Tx CSV
+                </a>
+                <form th:action="@{/accounting/seed-gcca}" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-outline-info"
+                            th:disabled="${activeBook.closed or summary.accountCount > 0}"
+                            th:title="${activeBook.closed} ? 'Fiscal year is closed' : (${summary.accountCount > 0} ? 'Only available when no accounts exist yet' : 'Load German Standard Chart of Accounts (GCCA.csv)')">
+                        <i class="bi bi-magic me-1"></i> Load German Standard (GCCA)
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Reusable Multi-Split Templates (e.g. BAföG 50/50) -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-lightning-charge-fill me-2 text-warning"></i>Multi-Split Templates &amp; Presets
+                </h5>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newTemplateModal"
+                            th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
+                        <i class="bi bi-plus-circle me-1"></i> New Split Template
+                    </button>
+                    <form th:action="@{/accounting/templates/seed-bafog}" method="post" class="d-inline">
+                        <input type="hidden" name="returnTo" value="/accounting">
+                        <button type="submit" class="btn btn-sm btn-outline-warning fw-semibold"
+                                th:disabled="${#lists.isEmpty(postableAccounts) or activeBook.closed}">
+                            <i class="bi bi-stars me-1"></i> Add BAföG 50/50 Preset
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <div class="card-body py-3">
+                <div class="row g-3" th:if="${!#lists.isEmpty(templates)}">
+                    <div class="col-md-6" th:each="tpl : ${templates}">
+                        <div class="border rounded p-3 bg-light h-100 d-flex flex-column justify-content-between gap-2">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <strong class="text-dark" th:text="${tpl.name}">Template</strong>
+                                    <form th:action="@{/accounting/templates/{id}/delete(id=${tpl.id})}" method="post"
+                                          onsubmit="return confirm('Delete this template?');">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-x-lg"></i></button>
+                                    </form>
+                                </div>
+                                <div class="small text-muted mb-2" th:each="line : ${tpl.lines}">
+                                    <span th:text="${line.account.fullName}">Account</span>:
+                                    <strong th:if="${line.percentage != null}" th:text="${line.percentage.stripTrailingZeros().toPlainString()} + '%'">50%</strong>
+                                    <strong th:if="${line.fixedAmount != null}" th:text="${line.fixedAmount} + ' €'">0.00 €</strong>
+                                </div>
+                            </div>
+                            <form th:action="@{/accounting/templates/{id}/apply(id=${tpl.id})}" method="post" class="d-flex gap-2 align-items-center flex-wrap">
+                                <input type="date" name="entryDate" class="form-control form-control-sm" style="max-width: 135px;" th:value="${today}" required>
+                                <input th:if="${tpl.percentageBased}" type="number" step="0.01" min="0.01" name="totalAmount"
+                                       class="form-control form-control-sm" style="max-width: 120px;" placeholder="Total €" required>
+                                <button type="submit" class="btn btn-sm btn-primary fw-semibold">Book</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-muted small mb-0" th:if="${#lists.isEmpty(templates)}">
+                    No split templates yet. Click <strong>New Split Template</strong> to create your own (fixed € or percentage %) or <strong>Add BAföG 50/50 Preset</strong>.
+                </p>
+            </div>
+        </div>
+
+        <!-- Chart of Accounts Tree -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-diagram-3 me-2 text-primary"></i>Chart of Accounts
+                </h5>
+                <input type="search" id="accountSearch" class="form-control form-control-sm" style="max-width: 280px;"
+                       placeholder="Filter accounts by path or description...">
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="accountsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Account</th>
+                            <th>Type</th>
+                            <th>Description</th>
+                            <th class="text-end pe-3">Balance</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="row : ${accountRows}"
+                            th:data-search="${#strings.toLowerCase(row.account.fullName + ' ' + (row.account.description != null ? row.account.description : ''))}"
+                            th:classappend="${row.account.placeholder} ? 'table-light fw-semibold' : ''">
+                            <td class="ps-3" th:style="'padding-left: ' + (${row.depth} * 1.35 + 0.75) + 'rem !important;'">
+                                <span th:if="${row.account.placeholder}" class="text-secondary">
+                                    <i class="bi bi-folder2-open me-1 text-warning"></i>
+                                    <span th:text="${row.account.name}" th:title="${row.account.fullName}">Group</span>
+                                    <span class="badge bg-light text-muted border ms-1 fw-normal">Group</span>
+                                </span>
+                                <a th:unless="${row.account.placeholder}"
+                                   th:href="@{/accounting/accounts/{id}(id=${row.account.id})}"
+                                   class="text-decoration-none fw-semibold text-dark"
+                                   th:title="${row.account.fullName}">
+                                    <i class="bi bi-journal-text me-1 text-primary"></i>
+                                    <span th:text="${row.account.name}">Account</span>
+                                </a>
+                            </td>
+                            <td>
+                                <span class="badge rounded-pill" th:classappend="${row.account.accountType.badgeClass}"
+                                      th:text="${row.account.accountType.name()}">EXPENSE</span>
+                            </td>
+                            <td class="text-muted small" th:text="${row.account.description != null ? row.account.description : ''}"></td>
+                            <td class="text-end pe-3 font-monospace"
+                                th:classappend="${row.rollupBalance.signum() < 0} ? 'text-danger' : 'text-dark'"
+                                th:text="${#numbers.formatDecimal(row.rollupBalance, 1, 'COMMA', 2, 'POINT')} + ' ' + ${row.account.currency}">0.00 EUR</td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(accountRows)}">
+                            <td colspan="4" class="text-center py-5 text-muted">
+                                <p class="mb-2">No accounts yet. Import your GnuCash CSV (e.g. <code>MYKR.csv</code>) or click <strong>Load German Standard (GCCA)</strong> above.</p>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-bold text-dark">
+                    <i class="bi bi-list-ul me-2 text-primary"></i>Recent Ledger Transactions
+                </h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 115px;">Date</th>
+                            <th>Description</th>
+                            <th>Splits (Full Account Path • Debit / Credit)</th>
+                            <th class="text-end pe-3" style="width: 80px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="tx : ${recentTransactions}">
+                            <td class="ps-3 font-monospace small text-muted" th:text="${tx.entryDate}">2026-12-13</td>
+                            <td>
+                                <div class="fw-semibold text-dark" th:text="${tx.description}">Groceries</div>
+                                <div th:if="${tx.num != null}" class="small text-muted" th:text="'Ref: ' + ${tx.num}"></div>
+                                <div th:if="${attachmentsByTx[tx.id] != null and !#lists.isEmpty(attachmentsByTx[tx.id])}" class="mt-1 d-flex flex-wrap gap-1">
+                                    <span th:each="att : ${attachmentsByTx[tx.id]}" class="badge bg-light text-dark border fw-normal d-inline-flex align-items-center gap-1">
+                                        <a th:href="@{/accounting/attachments/{id}(id=${att.id})}" target="_blank" class="text-decoration-none text-primary">
+                                            <i class="bi bi-paperclip"></i> <span th:text="${att.originalFilename}">receipt.pdf</span>
+                                        </a>
+                                        <form th:action="@{/accounting/attachments/{id}/delete(id=${att.id})}" method="post" class="d-inline"
+                                              onsubmit="return confirm('Delete this attachment?');">
+                                            <button type="submit" class="btn btn-link btn-sm text-danger p-0 ms-1" title="Remove attachment"><i class="bi bi-x"></i></button>
+                                        </form>
+                                    </span>
+                                </div>
+                            </td>
+                            <td>
+                                <div th:each="sp : ${tx.splits}" class="small d-flex justify-content-between gap-3 py-0.5">
+                                    <span>
+                                        <a th:href="@{/accounting/accounts/{id}(id=${sp.account.id})}"
+                                           class="text-decoration-none text-dark"
+                                           th:text="${sp.account.fullName}">Account</a>
+                                        <span th:if="${sp.memo != null}" class="text-muted" th:text="' (' + ${sp.memo} + ')'"></span>
+                                    </span>
+                                    <span class="font-monospace"
+                                          th:classappend="${sp.amount.signum() > 0} ? 'text-primary' : 'text-success'"
+                                          th:text="${sp.amount.signum() > 0 ? 'DR ' + #numbers.formatDecimal(sp.amount, 1, 'COMMA', 2, 'POINT') : 'CR ' + #numbers.formatDecimal(sp.amount.abs(), 1, 'COMMA', 2, 'POINT')} + ' €'"></span>
+                                </div>
+                            </td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-1" title="Attach Receipt"
+                                        th:data-tx-id="${tx.id}" th:data-tx-desc="${tx.description}"
+                                        onclick="openAttachmentModal(this)">
+                                    <i class="bi bi-paperclip"></i>
+                                </button>
+                                <form th:action="@{/accounting/transactions/{id}/delete(id=${tx.id})}" method="post" class="d-inline"
+                                      onsubmit="return confirm('Delete this transaction?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Transaction">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(recentTransactions)}">
+                            <td colspan="4" class="text-center py-4 text-muted">No transactions recorded yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- New Transaction Modal (2-Split & First-Class Multi-Split, e.g. BAföG 50/50) -->
+    <div class="modal fade" id="newTransactionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-arrow-left-right me-2 text-primary"></i>Record Double-Entry Transaction
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/accounting/transactions}" method="post" id="txForm">
+                    <div class="modal-body p-4">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Date <span class="text-danger">*</span></label>
+                                <input type="date" name="entryDate" class="form-control" th:value="${today}" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label fw-semibold">Description <span class="text-danger">*</span></label>
+                                <input type="text" id="txDescriptionInput" name="description" list="txSuggestionsList"
+                                       class="form-control" placeholder="e.g. BAföG Payout, REWE Groceries" autocomplete="off" required>
+                                <datalist id="txSuggestionsList"></datalist>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold">Ref / Num</label>
+                                <input type="text" name="num" class="form-control" placeholder="Optional">
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold small text-uppercase text-muted">Splits (Debits must equal Credits)</span>
+                            <button type="button" class="btn btn-sm btn-outline-primary" onclick="addSplitRow()">
+                                <i class="bi bi-plus-lg me-1"></i> Add Split Row
+                            </button>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-2" id="splitsTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 44%;">Account (Full Path)</th>
+                                        <th style="width: 17%;">Debit (+)</th>
+                                        <th style="width: 17%;">Credit (-)</th>
+                                        <th style="width: 18%;">Memo</th>
+                                        <th style="width: 4%;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="splitsBody">
+                                    <tr class="split-row">
+                                        <td>
+                                            <select name="splitAccountId" class="form-select form-select-sm" required>
+                                                <option value="">-- Select Account --</option>
+                                                <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                                        th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                            </select>
+                                        </td>
+                                        <td><input type="number" step="0.01" min="0" name="splitDebit" class="form-control form-control-sm split-debit" placeholder="0.00" oninput="recalcBalance()"></td>
+                                        <td><input type="number" step="0.01" min="0" name="splitCredit" class="form-control form-control-sm split-credit" placeholder="0.00" oninput="recalcBalance()"></td>
+                                        <td><input type="text" name="splitMemo" class="form-control form-control-sm" placeholder="Optional"></td>
+                                        <td></td>
+                                    </tr>
+                                    <tr class="split-row">
+                                        <td>
+                                            <select name="splitAccountId" class="form-select form-select-sm" required>
+                                                <option value="">-- Select Account --</option>
+                                                <option th:each="acc : ${postableAccounts}" th:value="${acc.id}"
+                                                        th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                            </select>
+                                        </td>
+                                        <td><input type="number" step="0.01" min="0" name="splitDebit" class="form-control form-control-sm split-debit" placeholder="0.00" oninput="recalcBalance()"></td>
+                                        <td><input type="number" step="0.01" min="0" name="splitCredit" class="form-control form-control-sm split-credit" placeholder="0.00" oninput="recalcBalance()"></td>
+                                        <td><input type="text" name="splitMemo" class="form-control form-control-sm" placeholder="Optional"></td>
+                                        <td></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div id="balanceStatus" class="alert alert-secondary py-2 px-3 small mb-0 d-flex justify-content-between align-items-center">
+                            <span>Total Debit: <strong id="totalDebit">0.00</strong> € • Total Credit: <strong id="totalCredit">0.00</strong> €</span>
+                            <span id="imbalanceLabel" class="fw-bold">Imbalance: 0.00 €</span>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="saveTxBtn" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-check2-circle me-1"></i> Record Transaction
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Account Modal -->
+    <div class="modal fade" id="newAccountModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-folder-plus me-2 text-primary"></i>Create Account</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/accounting/accounts}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Parent Account (Optional)</label>
+                                <select name="parentId" class="form-select">
+                                    <option value="">-- Top-Level Root Account --</option>
+                                    <option th:each="acc : ${allAccounts}" th:value="${acc.id}"
+                                            th:text="${acc.fullName} + ' [' + ${acc.accountType.name()} + ']'"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label fw-semibold">Short Name <span class="text-danger">*</span></label>
+                                <input type="text" name="name" class="form-control" placeholder="e.g. Girokonto, Lebensmittel" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label fw-semibold">Type <span class="text-danger">*</span></label>
+                                <select name="accountType" class="form-select" required>
+                                    <option th:each="t : ${accountTypes}" th:value="${t.name()}" th:text="${t.name()} + ' (' + ${t.displayName} + ')'"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Code</label>
+                                <input type="text" name="code" class="form-control" placeholder="Optional">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Currency</label>
+                                <select name="currency" class="form-select">
+                                    <option value="EUR" selected>EUR (€)</option>
+                                    <option value="USD">USD ($)</option>
+                                    <option value="CHF">CHF</option>
+                                    <option value="GBP">GBP (£)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Description</label>
+                                <input type="text" name="description" class="form-control" placeholder="Optional">
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" id="accPlaceholder" name="placeholder" value="true">
+                                    <label class="form-check-label" for="accPlaceholder">Placeholder (grouping account only — blocks direct posting)</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold">Create Account</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import GnuCash XML Modal -->
+    <div class="modal fade" id="importXmlModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-filetype-xml me-2 text-success"></i>Import Full GnuCash XML Book</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/accounting/import-gnucash-xml}" method="post" enctype="multipart/form-data">
+                    <div class="modal-body p-4">
+                        <p class="small text-muted mb-3">
+                            Upload a GnuCash book file (<code>.gnucash</code> gzipped or uncompressed <code>.xml</code>). Imports the complete Chart of Accounts and all double-entry transactions atomically. Only available when no accounts or transactions exist yet.
+                        </p>
+                        <input type="file" name="file" accept=".gnucash,.xml,application/xml,text/xml" class="form-control" required>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-success fw-semibold">Import GnuCash Book</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Upload Receipt Attachment Modal -->
+    <div class="modal fade" id="uploadAttachmentModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-paperclip me-2 text-primary"></i>Attach Receipt / Invoice</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="attachmentUploadForm" method="post" enctype="multipart/form-data">
+                    <div class="modal-body p-4">
+                        <p class="small text-muted mb-3">
+                            Transaction: <strong id="attachmentTxDesc">—</strong><br>
+                            Allowed formats: <code>.pdf</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.webp</code>, <code>.heic</code>.
+                        </p>
+                        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" class="form-control" required>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold">Upload Receipt</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import GnuCash CSV Modal -->
+    <div class="modal fade" id="importCsvModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-upload me-2 text-primary"></i>Import GnuCash Account Tree CSV</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/accounting/import-csv}" method="post" enctype="multipart/form-data">
+                    <div class="modal-body p-4">
+                        <p class="small text-muted mb-3">
+                            Upload a GnuCash <em>Export Account Tree to CSV</em> file (German or English headers, e.g. <code>MYKR.csv</code> or <code>GCCA.csv</code>). Existing accounts are matched case-insensitively by full path and updated in place.
+                        </p>
+                        <input type="file" name="file" accept=".csv,text/csv" class="form-control" required>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold">Import Accounts</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div th:replace="~{fragments/accounting-template-modal :: template-modal('/accounting')}"></div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script>
+        document.getElementById('accountSearch')?.addEventListener('input', function () {
+            const q = this.value.trim().toLowerCase();
+            document.querySelectorAll('#accountsTable tbody tr[data-search]').forEach(tr => {
+                tr.style.display = (!q || tr.dataset.search.includes(q)) ? '' : 'none';
+            });
+        });
+
+        let suggestionCache = [];
+        document.getElementById('txDescriptionInput')?.addEventListener('input', async function () {
+            const val = this.value.trim();
+            if (val.length < 2) return;
+            try {
+                const resp = await fetch('/accounting/api/suggestions?q=' + encodeURIComponent(val));
+                suggestionCache = await resp.json();
+                const dl = document.getElementById('txSuggestionsList');
+                dl.innerHTML = '';
+                suggestionCache.forEach(s => {
+                    const opt = document.createElement('option');
+                    opt.value = s.description;
+                    dl.appendChild(opt);
+                });
+            } catch (e) { /* ignore autocomplete network error */ }
+        });
+
+        document.getElementById('txDescriptionInput')?.addEventListener('change', function () {
+            const match = suggestionCache.find(s => s.description === this.value);
+            if (match && match.counterAccountId) {
+                const firstSelect = document.querySelector('#splitsBody .split-row select');
+                if (firstSelect && !firstSelect.value) {
+                    firstSelect.value = match.counterAccountId;
+                }
+            }
+        });
+
+        function addSplitRow() {
+            const tbody = document.getElementById('splitsBody');
+            const firstRow = tbody.querySelector('.split-row');
+            const clone = firstRow.cloneNode(true);
+            clone.querySelectorAll('input').forEach(i => i.value = '');
+            clone.querySelector('select').selectedIndex = 0;
+            const lastCell = clone.querySelector('td:last-child');
+            lastCell.innerHTML = '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="this.closest(\'tr\').remove(); recalcBalance();">&times;</button>';
+            tbody.appendChild(clone);
+            recalcBalance();
+        }
+
+        function recalcBalance() {
+            let debit = 0;
+            let credit = 0;
+            document.querySelectorAll('.split-debit').forEach(i => { debit += parseFloat(i.value) || 0; });
+            document.querySelectorAll('.split-credit').forEach(i => { credit += parseFloat(i.value) || 0; });
+            const diff = Math.round((debit - credit) * 100) / 100;
+
+            document.getElementById('totalDebit').textContent = debit.toFixed(2);
+            document.getElementById('totalCredit').textContent = credit.toFixed(2);
+            const statusEl = document.getElementById('balanceStatus');
+            const labelEl = document.getElementById('imbalanceLabel');
+            if (debit > 0 && Math.abs(diff) < 0.005) {
+                statusEl.className = 'alert alert-success py-2 px-3 small mb-0 d-flex justify-content-between align-items-center';
+                labelEl.textContent = 'Balanced ✓';
+            } else {
+                statusEl.className = 'alert alert-warning py-2 px-3 small mb-0 d-flex justify-content-between align-items-center';
+                labelEl.textContent = 'Imbalance: ' + diff.toFixed(2) + ' €';
+            }
+        }
+
+        function openAttachmentModal(btn) {
+            const txId = btn.dataset.txId;
+            const txDesc = btn.dataset.txDesc || '';
+            const form = document.getElementById('attachmentUploadForm');
+            form.action = '/accounting/transactions/' + txId + '/attachments';
+            document.getElementById('attachmentTxDesc').textContent = txDesc;
+            new bootstrap.Modal(document.getElementById('uploadAttachmentModal')).show();
+        }
+    </script>
+</body>
+</html>

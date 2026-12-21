@@ -188,3 +188,29 @@ CREATE TYPE date_status AS ENUM (
     'COMPLETED',
     'CANCELLED'
 );
+
+CREATE TYPE account_type AS ENUM (
+    'ASSET',
+    'BANK',
+    'CASH',
+    'CREDIT',
+    'LIABILITY',
+    'INCOME',
+    'EXPENSE',
+    'EQUITY'
+);
+
+CREATE TYPE reconcile_state AS ENUM (
+    'NEW',
+    'CLEARED',
+    'RECONCILED'
+);
+
+CREATE TYPE schedule_frequency AS ENUM (
+    'DAILY',
+    'WEEKLY',
+    'BIWEEKLY',
+    'MONTHLY',
+    'QUARTERLY',
+    'YEARLY'
+);

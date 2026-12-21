@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Ledger Search')}"></head>
+
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Cross-Ledger Search', 'Search & filter transactions across all accounts and subtrees', 'bi bi-search', 'theme-work', '/accounting', 'Accounting')}"></header>
+
+    <main class="container my-4 mb-5">
+        <!-- Sub-Navigation & Fiscal Year Switcher -->
+        <div th:replace="~{fragments/accounting-nav :: accounting-nav('ledger', '/accounting/ledger')}"></div>
+
+        <!-- Filter Form -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <form th:action="@{/accounting/ledger}" method="get" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Keyword</label>
+                        <input type="text" name="q" class="form-control form-control-sm" th:value="${q}" placeholder="Description, memo, ref...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold">Account / Subtree</label>
+                        <select name="accountId" class="form-select form-select-sm">
+                            <option value="">-- All Accounts --</option>
+                            <option th:each="acc : ${allAccounts}" th:value="${acc.id}"
+                                    th:selected="${selectedAccountId != null and selectedAccountId == acc.id}"
+                                    th:text="${acc.fullName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">From</label>
+                        <input type="date" name="from" class="form-control form-control-sm" th:value="${from}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">To</label>
+                        <input type="date" name="to" class="form-control form-control-sm" th:value="${to}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Reconcile State</label>
+                        <select name="reconcileState" class="form-select form-select-sm">
+                            <option value="">Any</option>
+                            <option th:each="st : ${reconcileStates}" th:value="${st.name()}"
+                                    th:selected="${selectedReconcileState == st}"
+                                    th:text="${st.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Min Amount (€)</label>
+                        <input type="number" step="0.01" min="0" name="minAmount" class="form-control form-control-sm" th:value="${minAmount}">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold">Max Amount (€)</label>
+                        <input type="number" step="0.01" min="0" name="maxAmount" class="form-control form-control-sm" th:value="${maxAmount}">
+                    </div>
+                    <div class="col-md-8 d-flex justify-content-end gap-2">
+                        <a th:href="@{/accounting/ledger}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                        <a th:href="@{/accounting/export-transactions-csv(q=${q}, accountId=${selectedAccountId}, from=${from}, to=${to})}"
+                           class="btn btn-sm btn-outline-success"><i class="bi bi-download me-1"></i> Export CSV</a>
+                        <button type="submit" class="btn btn-sm btn-primary fw-semibold px-3"><i class="bi bi-search me-1"></i> Search</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 fw-bold">Matching Transactions</h6>
+                <span class="badge bg-primary-subtle text-primary rounded-pill px-3" th:text="${#lists.size(transactions)} + ' results'">0 results</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3" style="width: 115px;">Date</th>
+                            <th>Description</th>
+                            <th>Splits</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="tx : ${transactions}">
+                            <td class="ps-3 font-monospace small text-muted" th:text="${tx.entryDate}">2026-12-13</td>
+                            <td>
+                                <div class="fw-semibold text-dark" th:text="${tx.description}">Desc</div>
+                                <div th:if="${tx.num != null}" class="small text-muted" th:text="'Ref: ' + ${tx.num}"></div>
+                            </td>
+                            <td>
+                                <div th:each="sp : ${tx.splits}" class="small d-flex justify-content-between gap-3">
+                                    <span>
+                                        <span class="badge me-1"
+                                              th:classappend="${sp.reconcileState.name() == 'RECONCILED'} ? 'text-bg-success' : (${sp.reconcileState.name() == 'CLEARED'} ? 'text-bg-primary' : 'text-bg-secondary')"
+                                              th:text="${sp.reconcileState.code}">N</span>
+                                        <a th:href="@{/accounting/accounts/{id}(id=${sp.account.id})}" class="text-decoration-none text-dark"
+                                           th:text="${sp.account.fullName}">Account</a>
+                                        <span th:if="${sp.memo != null}" class="text-muted" th:text="' (' + ${sp.memo} + ')'"></span>
+                                    </span>
+                                    <span class="font-monospace"
+                                          th:classappend="${sp.amount.signum() > 0} ? 'text-primary' : 'text-success'"
+                                          th:text="${sp.amount.signum() > 0 ? 'DR ' + #numbers.formatDecimal(sp.amount, 1, 'COMMA', 2, 'POINT') : 'CR ' + #numbers.formatDecimal(sp.amount.abs(), 1, 'COMMA', 2, 'POINT')} + ' €'"></span>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(transactions)}">
+                            <td colspan="3" class="text-center py-4 text-muted">No matching transactions found.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

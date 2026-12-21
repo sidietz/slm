@@ -1526,3 +1526,122 @@ Accepted (v0.0.3-rc22)
   - Simplifies both the `/car-trips` UI (with a quick Swap Points button) and MCP tool workflows (`listPoints` → `logCarTrip`).
 - **Constraints**:
   - Legacy databases must execute [`migration_2026-12-12.sql`](src/main/resources/migration_2026-12-12.sql) before deploying `v0.0.3-rc21+`.
+
+## ADR 039: Double-Entry Accounting Module with GnuCash CSV Compatibility (`parent_id` + `full_name` Hierarchy)
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+SLM's Spend Management previously offered simple single-entry `Purchase` and `Contract` lists without double-entry balance guarantees, hierarchical account trees, asset/liability tracking, or multi-split transactions (such as German BAföG payouts splitting 50% into `INCOME` `Erträge:BAFöG` and 50% into `LIABILITY` `Fremdkapital:Kredite:BAFöG`). Users also needed lossless import/export compatibility with GnuCash account trees (`MYKR.csv` and `GCCA.csv`).
+
+### Decision
+1. **Normalized Adjacency List + Materialized GnuCash Path (Over `ltree`)**:
+   - Evaluated PostgreSQL's `ltree` extension and rejected it because `ltree` forbids spaces, slashes, and colons in labels (breaking real accounts such as `Girokonto comdirect`, `Musik/Kino`, and umlauts like `Barvermögen` / `BAFöG`), requires custom Hibernate `UserType` mappings, and is unnecessary for personal Charts of Accounts (~100–300 nodes).
+   - Modeled [`AccountingAccount.java`](src/main/java/de/oberamsystems/slm/model/AccountingAccount.java) (`accounting_account`) with `parent_id UUID REFERENCES accounting_account(id) ON DELETE RESTRICT`, `full_name TEXT NOT NULL UNIQUE` (with case-insensitive unique index `LOWER(full_name)`), `account_type` enum (`ASSET`, `BANK`, `CASH`, `CREDIT`, `LIABILITY`, `INCOME`, `EXPENSE`, `EQUITY`), and GnuCash metadata (`code`, `description`, `color`, `notes`, `currency`, `namespace`, `hidden`, `tax_related`, `placeholder`).
+2. **Strict Multi-Split Double-Entry Ledger**:
+   - Added [`AccountingTransaction.java`](src/main/java/de/oberamsystems/slm/model/AccountingTransaction.java) (`accounting_transaction`) and [`AccountingSplit.java`](src/main/java/de/oberamsystems/slm/model/AccountingSplit.java) (`accounting_split`) with native UUIDv7 PKs and `NUMERIC(14, 2)` signed amounts (`+` Debit / `-` Credit).
+   - [`AccountingService.java`](src/main/java/de/oberamsystems/slm/service/AccountingService.java) enforces `SUM(splits) == 0.00`, blocks posting to `placeholder = true` accounts, and computes recursive subtree rollups, Net Worth, Assets, Liabilities, and monthly cash flow in `< 1 ms`.
+3. **GnuCash CSV Round-Trip, UI & MCP Tools**:
+   - Implemented [`AccountingCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingCsvService.java) supporting German & English 12-column GnuCash CSVs (`MYKR.csv` and bundled `GCCA.csv`), RFC 4180 quoting, and case-insensitive `full_name` upsert.
+   - Added the **Accounting** tile on [`spend-management.html`](src/main/resources/templates/spend-management.html), [`AccountingController.java`](src/main/java/de/oberamsystems/slm/controller/AccountingController.java), [`accounting.html`](src/main/resources/templates/accounting.html) (Chart of Accounts tree + first-class multi-split modal with live imbalance readout), and [`accounting-register.html`](src/main/resources/templates/accounting-register.html).
+   - Registered [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) (`listAccountingAccounts`, `getAccountingSummary`, `listLedgerTransactions`, `recordLedgerTransfer`, `recordMultiSplitTransaction`) in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+   - Legacy `Purchase` and `Contract` tables remain untouched (no migration).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Mathematically balanced double-entry accounting with first-class support for 3+ split entries (BAföG 50/50 grant+loan, gross-to-net salary) and full-path disambiguation for duplicate short names.
+  - Lossless round-trip compatibility with GnuCash CSV account trees.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13.sql`](src/main/resources/migration_2026-12-13.sql) before accessing `/accounting`.
+
+## ADR 040: Double-Entry Accounting Phase 2 — Multi-Split Templates, Financial Reports, Reconciliation, Bank CSV Import & Cross-Ledger Search
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+With the core double-entry ledger and GnuCash account tree CSV round-trip established in ADR 039, daily personal finance workflows still needed one-click reusable multi-split presets (especially for BAföG 50/50 grant+loan payouts), visual Balance Sheet & Income Statement analytics, bank statement reconciliation, transaction CSV import/export, and cross-account search with quick-entry autocomplete.
+
+### Decision
+1. **Reusable Multi-Split Templates (`accounting_template`, `accounting_template_line`)**:
+   - Added [`AccountingTemplate.java`](src/main/java/de/oberamsystems/slm/model/AccountingTemplate.java), [`AccountingTemplateLine.java`](src/main/java/de/oberamsystems/slm/model/AccountingTemplateLine.java), and [`AccountingTemplateService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTemplateService.java) supporting both percentage-based (with automatic `±0.01` rounding remainder absorption on the final split to guarantee exact `0.00` balance) and fixed-amount templates, plus a one-click **BAföG 50/50 Payout** preset.
+2. **Financial Reports (`/accounting/reports`)**:
+   - Implemented [`AccountingReportService.java`](src/main/java/de/oberamsystems/slm/service/AccountingReportService.java) and [`accounting-reports.html`](src/main/resources/templates/accounting-reports.html) providing period-scoped Balance Sheet (Assets vs. Liabilities vs. Net Worth), Income Statement (Income, Expenses, Net Savings, Savings Rate %), Expense Category Doughnut Chart, and a trailing 12-month Cash Flow & Net Worth Chart.js trend.
+3. **Split Reconciliation, Bank CSV Import/Export & Cross-Ledger Search**:
+   - Added clickable `N`/`C`/`R` split state cycling and a Statement Reconciliation bar (`Target − Cleared`) with one-click finalization on [`accounting-register.html`](src/main/resources/templates/accounting-register.html).
+   - Added [`AccountingTransactionCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTransactionCsvService.java) and [`accounting-import.html`](src/main/resources/templates/accounting-import.html) for GnuCash multiline transaction CSV export and 2-step bank CSV import (auto-detecting `;`/`,`, German/ISO dates, German/US decimals, duplicate flagging, and historical counter-account suggestions).
+   - Added subtree-aware [`accounting-ledger.html`](src/main/resources/templates/accounting-ledger.html) (`/accounting/ledger`) and JSON autocomplete (`/accounting/api/suggestions`).
+4. **MCP Tool Synchronization**:
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listAccountingTemplates`, `applyAccountingTemplate`, `getFinancialReport`, `searchLedgerTransactions`, and `updateSplitReconcileState`.
+   - Synchronized baseline schemas (`tables.sql`, `init.sql`, `schema-init.sql`) and authored transactional migration [`migration_2026-12-13_2.sql`](src/main/resources/migration_2026-12-13_2.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - One-click BAföG 50/50 booking, statement reconciliation, bank CSV ingestion with duplicate protection, and visual financial analytics directly inside SLM.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_2.sql`](src/main/resources/migration_2026-12-13_2.sql) before using multi-split templates.
+
+---
+
+## ADR 041: Double-Entry Accounting Phase 3 — Full GnuCash XML Import, Strict Import Guards, Scheduled Recurrence, Budgets, Receipt Attachments, Multi-Currency & Year-End Closing
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+To enable seamless migration from existing GnuCash books (`.gnucash` / `.xml`) without accidental overwrites, and to round out personal finance automation, Phase 3 delivers full GnuCash XML import with empty-ledger guards, recurring scheduled transactions, monthly/yearly budgeting, ADR 007-compliant receipt attachments, multi-currency split tracking, and fiscal year-end closing entries.
+
+### Decision
+1. **Full GnuCash XML Book Import (`.gnucash` / `.xml`) & Strict Import Guards**:
+   - Implemented [`AccountingGnuCashXmlService.java`](src/main/java/de/oberamsystems/slm/service/AccountingGnuCashXmlService.java) with transparent gzip detection (`0x1F 0x8B`), XXE-hardened DOM parsing, topological account import (skipping `ROOT`), rational fraction (`numerator/denominator`) parsing, reconcile state mapping (`n`/`c`/`y`), and strict scoping to direct children of `<gnc:book>` so `<gnc:template-transactions>` are excluded.
+   - Enforced both UI-disabled states and server-side guards in [`AccountingController.java`](src/main/java/de/oberamsystems/slm/controller/AccountingController.java) and [`AccountingGnuCashXmlService.java`](src/main/java/de/oberamsystems/slm/service/AccountingGnuCashXmlService.java): GnuCash Accounts CSV import and GCCA seed are permitted only when `accountCount == 0`; full GnuCash XML import is permitted only when `accountCount == 0 && transactionCount == 0`.
+2. **Scheduled / Recurring Transactions (`/accounting/scheduled`)**:
+   - Added `schedule_frequency` enum (`DAILY`, `WEEKLY`, `BIWEEKLY`, `MONTHLY`, `QUARTERLY`, `YEARLY`), [`AccountingScheduledTx.java`](src/main/java/de/oberamsystems/slm/model/AccountingScheduledTx.java), [`AccountingScheduledService.java`](src/main/java/de/oberamsystems/slm/service/AccountingScheduledService.java), [`accounting-scheduled.html`](src/main/resources/templates/accounting-scheduled.html), and a due-reminder banner with one-click **Post All Due** on [`accounting.html`](src/main/resources/templates/accounting.html).
+3. **Monthly & Yearly Budgeting (`/accounting/budgets`)**:
+   - Added [`AccountingBudget.java`](src/main/java/de/oberamsystems/slm/model/AccountingBudget.java), [`AccountingBudgetService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBudgetService.java), and [`accounting-budgets.html`](src/main/resources/templates/accounting-budgets.html) comparing budgeted targets against rolled-up actual period balances, with one-click "Copy Previous Month".
+4. **Receipt Attachments (ADR 007), Multi-Currency & Year-End Closing (`/accounting/year-end-close`)**:
+   - Added [`AccountingAttachment.java`](src/main/java/de/oberamsystems/slm/model/AccountingAttachment.java) and [`AccountingAttachmentStorageService.java`](src/main/java/de/oberamsystems/slm/service/AccountingAttachmentStorageService.java) enforcing canonical path boundary checks (`targetPath.normalize().toAbsolutePath().startsWith(baseDir)`) and storing original bytes for `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.heic`.
+   - Extended [`AccountingSplit.java`](src/main/java/de/oberamsystems/slm/model/AccountingSplit.java) with `native_amount` and `exchange_rate` so base `amount` remains in EUR and `SUM(amount) == 0.00` always holds.
+   - Added [`AccountingYearEndService.java`](src/main/java/de/oberamsystems/slm/service/AccountingYearEndService.java) and [`accounting-year-end.html`](src/main/resources/templates/accounting-year-end.html) to preview and post a balanced `YYYY-12-31` closing entry zeroing `INCOME`/`EXPENSE` into `EQUITY`.
+5. **MCP Tools & Schema Synchronization**:
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listScheduledTransactions`, `postDueScheduledTransactions`, `listBudgets`, `setBudget`, and `previewYearEndClose`.
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and created transactional migration [`migration_2026-12-13_3.sql`](src/main/resources/migration_2026-12-13_3.sql).
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - One-click migration of full GnuCash books (106 accounts and 519 transactions verified against `gnucash.gnucash`) with zero risk of overwriting populated ledgers.
+  - Complete personal accounting workflow covering recurrence, budgeting, receipt archiving, foreign currencies, and annual closing.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_3.sql`](src/main/resources/migration_2026-12-13_3.sql) before using Phase 3 accounting features.
+
+---
+
+## ADR 042: Double-Entry Accounting Phase 4 — Year-Wise Fiscal Books & Automatic Annual Rollover
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+Personal double-entry accounting in German / GnuCash workflows commonly isolates each calendar fiscal year into its own book (`2025`, `2026`, `2027`), locking past years as read-only archives and starting each new year with a clean Chart of Accounts and carried-forward Balance Sheet opening balances (`Anfangsbestand`).
+
+### Decision
+1. **Fiscal Year Book Container (`accounting_book`)**:
+   - Added [`AccountingBook.java`](src/main/java/de/oberamsystems/slm/model/AccountingBook.java) (`accounting_book` with native UUIDv7, unique `fiscal_year`, `closed`, `closed_at`, `notes`) and scoped `accounting_account`, `accounting_transaction`, and `accounting_template` via `book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT`.
+   - Scoped uniqueness per book (`(book_id, LOWER(full_name))` on accounts, `(book_id, LOWER(name))` on templates) and dropped global uniqueness on `accounting_scheduled_tx.name`.
+   - Authored non-destructive transactional migration [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) (`BEGIN;` ... `COMMIT;`) that automatically backfills existing accounts, transactions, and templates into an inferred fiscal year book before enforcing `NOT NULL`.
+2. **Atomic "Close Year `Y` & Open Year `Y+1`" Rollover (`AccountingBookService`)**:
+   - Implemented [`AccountingBookService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java) with `previewRollover(sourceYear)` and atomic `closeAndOpenNextYear(sourceYear, openingEquityAccountId, postClosingEntry)`:
+     - Optionally posts a balanced `Y-12-31` closing entry (`CLOSE-Y`) in Year `Y`.
+     - Locks Year `Y` (`closed = true`), blocking all mutating service calls (`assertOpen(...)`) while providing an explicit `reopenBook(fiscalYear)` safety valve.
+     - Creates Year `Y+1`, topologically clones the complete Chart of Accounts (preserving hierarchy, codes, types, currencies, placeholders, and notes), clones all multi-split templates and active schedules (advancing `nextRunDate` into `Y+1`), and posts a balanced `(Y+1)-01-01` **`Anfangsbestand` opening transaction** carrying forward every non-zero Balance Sheet account's ending balance against `Anfangsbestand` while `INCOME` and `EXPENSE` accounts start cleanly at `0.00`.
+3. **Fiscal Year Switcher, Per-Book Import Guards & MCP Tools**:
+   - Extracted [`fragments/accounting-nav.html`](src/main/resources/templates/fragments/accounting-nav.html) with a session-persisted **Fiscal Year Selector** (`?year=YYYY`) and read-only archive banner across all accounting views, and upgraded [`accounting-year-end.html`](src/main/resources/templates/accounting-year-end.html) into the **Fiscal Years & Rollover** wizard.
+   - Scoped Phase 3's empty-ledger CSV/GCCA/XML import guards to the active book (`countByBookId`), enabling historical `.gnucash` imports into separate empty year books.
+   - Extended [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java) with `listFiscalYears`, `previewFiscalYearRollover`, and `closeAndOpenNextFiscalYear`.
+
+### Consequences & Trade-offs
+- **Benefits**:
+  - Clean annual separation with immutable archived years, instant one-click rollover preserving exact opening balances (`Anfangsbestand`) and BAföG 50/50 templates/schedules, and historical multi-year browsing.
+- **Constraints**:
+  - Existing databases must apply [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) before using Phase 4 year-wise books.

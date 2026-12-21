@@ -10,8 +10,22 @@
     <main class="container mb-5">
         <!-- Main Spend Cards -->
         <div class="row g-4 mb-4">
+            <!-- Double-Entry Accounting -->
+            <div class="col-md-6 col-lg-3">
+                <div class="card h-100 slm-card-hover border-top border-4 border-info">
+                    <div class="card-body text-center p-4">
+                        <div class="mb-3 text-info fs-1">
+                            <i class="bi bi-journal-bookmark-fill"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Accounting</h4>
+                        <p class="text-muted small mb-3">Double-entry ledger, GnuCash CSV Chart of Accounts, multi-split entries &amp; balances.</p>
+                        <a th:href="@{/accounting}" class="btn btn-outline-info w-100 fw-semibold stretched-link">Open Accounting</a>
+                    </div>
+                </div>
+            </div>
+
             <!-- Purchases -->
-            <div class="col-md-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="card h-100 slm-card-hover border-top border-4 border-warning">
                     <div class="card-body text-center p-4">
                         <div class="mb-3 text-warning fs-1">
@@ -25,7 +39,7 @@
             </div>
 
             <!-- Contracts -->
-            <div class="col-md-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="card h-100 slm-card-hover border-top border-4 border-success">
                     <div class="card-body text-center p-4">
                         <div class="mb-3 text-success fs-1">
@@ -39,7 +53,7 @@
             </div>
 
             <!-- Billable Working Sessions -->
-            <div class="col-md-4">
+            <div class="col-md-6 col-lg-3">
                 <div class="card h-100 slm-card-hover border-top border-4 border-primary">
                     <div class="card-body text-center p-4">
                         <div class="mb-3 text-primary fs-1">

@@ -596,13 +596,14 @@ public class SessionHubIT extends AbstractIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        // 1. Verify GET /sessions?type=ALL renders without SpEL error across polymorphic rows
+        // 1. Verify GET /sessions?type=ALL renders without SpEL error and defaults to WTD
         mockMvc.perform(get("/sessions").param("type", "ALL"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("sessions"));
+                .andExpect(view().name("sessions"))
+                .andExpect(model().attribute("activeRange", "WTD"));
 
-        // 2. Verify GET /sessions?type=LECTURE renders all edit modal data-* attributes properly
-        mockMvc.perform(get("/sessions").param("type", "LECTURE"))
+        // 2. Verify GET /sessions?type=LECTURE&range=TOTAL renders all edit modal data-* attributes properly
+        mockMvc.perform(get("/sessions").param("type", "LECTURE").param("range", "TOTAL"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-session-id=\"" + lecture.getId() + "\"")))
                 .andExpect(content().string(containsString("data-session-type=\"lecture\"")))
@@ -745,8 +746,8 @@ public class SessionHubIT extends AbstractIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        // Verify /sessions?type=ALL renders all subtype data-* attributes cleanly without SpEL errors
-        mockMvc.perform(get("/sessions").param("type", "ALL"))
+        // Verify /sessions?type=ALL&range=TOTAL renders all subtype data-* attributes cleanly without SpEL errors
+        mockMvc.perform(get("/sessions").param("type", "ALL").param("range", "TOTAL"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-project=\"slm\"")))
                 .andExpect(content().string(containsString("data-repository=\"github.com/sidietz/slm\"")))

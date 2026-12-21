@@ -742,3 +742,149 @@ CREATE INDEX idx_romantic_date_start ON romantic_date(starttime DESC);
 CREATE INDEX idx_romantic_date_status ON romantic_date(status);
 
 
+
+-- Double-Entry Accounting (GnuCash-Inspired, Native UUIDv7)
+CREATE TYPE account_type AS ENUM (
+    'ASSET',
+    'BANK',
+    'CASH',
+    'CREDIT',
+    'LIABILITY',
+    'INCOME',
+    'EXPENSE',
+    'EQUITY'
+);
+
+CREATE TYPE reconcile_state AS ENUM (
+    'NEW',
+    'CLEARED',
+    'RECONCILED'
+);
+
+CREATE TABLE accounting_book (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    fiscal_year INTEGER NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    closed BOOLEAN NOT NULL DEFAULT FALSE,
+    closed_at TIMESTAMPTZ,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE accounting_account (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
+    parent_id UUID REFERENCES accounting_account(id) ON DELETE RESTRICT,
+    account_type account_type NOT NULL,
+    name TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    code TEXT,
+    description TEXT,
+    color TEXT,
+    notes TEXT,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    namespace TEXT NOT NULL DEFAULT 'CURRENCY',
+    hidden BOOLEAN NOT NULL DEFAULT FALSE,
+    tax_related BOOLEAN NOT NULL DEFAULT FALSE,
+    placeholder BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE INDEX idx_accounting_account_book ON accounting_account(book_id);
+CREATE INDEX idx_accounting_account_parent ON accounting_account(parent_id);
+CREATE UNIQUE INDEX idx_accounting_account_book_full_name_lower ON accounting_account(book_id, LOWER(full_name));
+
+CREATE TABLE accounting_transaction (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
+    entry_date DATE NOT NULL,
+    num TEXT,
+    description TEXT NOT NULL,
+    notes TEXT,
+    currency TEXT NOT NULL DEFAULT 'EUR',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_accounting_transaction_book_date ON accounting_transaction(book_id, entry_date DESC, created_at DESC);
+
+CREATE TABLE accounting_split (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    transaction_id UUID NOT NULL REFERENCES accounting_transaction(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounting_account(id) ON DELETE RESTRICT,
+    amount NUMERIC(14, 2) NOT NULL,
+    native_amount NUMERIC(14, 2),
+    exchange_rate NUMERIC(12, 6) NOT NULL DEFAULT 1.000000,
+    memo TEXT,
+    reconcile_state reconcile_state NOT NULL DEFAULT 'NEW'
+);
+
+CREATE INDEX idx_accounting_split_tx ON accounting_split(transaction_id);
+CREATE INDEX idx_accounting_split_account ON accounting_split(account_id);
+
+-- Double-Entry Accounting Templates (Phase 2, Native UUIDv7)
+CREATE TABLE accounting_template (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    book_id UUID NOT NULL REFERENCES accounting_book(id) ON DELETE RESTRICT,
+    name TEXT NOT NULL,
+    default_description TEXT NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX idx_accounting_template_book_name_lower ON accounting_template(book_id, LOWER(name));
+
+CREATE TABLE accounting_template_line (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    template_id UUID NOT NULL REFERENCES accounting_template(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounting_account(id) ON DELETE RESTRICT,
+    line_order INTEGER NOT NULL DEFAULT 0,
+    percentage NUMERIC(7, 4),
+    fixed_amount NUMERIC(14, 2),
+    memo TEXT
+);
+
+CREATE INDEX idx_accounting_template_line_tpl ON accounting_template_line(template_id);
+
+-- Double-Entry Accounting Phase 3: Scheduled Transactions, Budgets, Attachments (Native UUIDv7)
+CREATE TYPE schedule_frequency AS ENUM (
+    'DAILY',
+    'WEEKLY',
+    'BIWEEKLY',
+    'MONTHLY',
+    'QUARTERLY',
+    'YEARLY'
+);
+
+CREATE TABLE accounting_scheduled_tx (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    name TEXT NOT NULL,
+    template_id UUID NOT NULL REFERENCES accounting_template(id) ON DELETE CASCADE,
+    amount NUMERIC(14, 2),
+    frequency schedule_frequency NOT NULL DEFAULT 'MONTHLY',
+    next_run_date DATE NOT NULL,
+    end_date DATE,
+    last_run_date DATE,
+    active BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE accounting_budget (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    account_id UUID NOT NULL REFERENCES accounting_account(id) ON DELETE CASCADE,
+    budget_year INTEGER NOT NULL,
+    budget_month INTEGER CHECK (budget_month BETWEEN 1 AND 12),
+    target_amount NUMERIC(14, 2) NOT NULL,
+    notes TEXT
+);
+
+CREATE UNIQUE INDEX idx_accounting_budget_unique ON accounting_budget(account_id, budget_year, COALESCE(budget_month, 0));
+
+CREATE TABLE accounting_attachment (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    transaction_id UUID NOT NULL REFERENCES accounting_transaction(id) ON DELETE CASCADE,
+    original_filename TEXT NOT NULL,
+    stored_filename TEXT NOT NULL UNIQUE,
+    content_type TEXT NOT NULL,
+    file_size BIGINT NOT NULL,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_accounting_attachment_tx ON accounting_attachment(transaction_id);
