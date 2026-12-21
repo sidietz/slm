@@ -1530,7 +1530,7 @@ Accepted (v0.0.3-rc22)
 ## ADR 039: Double-Entry Accounting Module with GnuCash CSV Compatibility (`parent_id` + `full_name` Hierarchy)
 
 ### Status
-Accepted (v0.0.3-rc22)
+Accepted (v0.0.3-rc23)
 
 ### Context
 SLM's Spend Management previously offered simple single-entry `Purchase` and `Contract` lists without double-entry balance guarantees, hierarchical account trees, asset/liability tracking, or multi-split transactions (such as German BAföG payouts splitting 50% into `INCOME` `Erträge:BAFöG` and 50% into `LIABILITY` `Fremdkapital:Kredite:BAFöG`). Users also needed lossless import/export compatibility with GnuCash account trees (`MYKR.csv` and `GCCA.csv`).
@@ -1558,7 +1558,7 @@ SLM's Spend Management previously offered simple single-entry `Purchase` and `Co
 ## ADR 040: Double-Entry Accounting Phase 2 — Multi-Split Templates, Financial Reports, Reconciliation, Bank CSV Import & Cross-Ledger Search
 
 ### Status
-Accepted (v0.0.3-rc22)
+Accepted (v0.0.3-rc23)
 
 ### Context
 With the core double-entry ledger and GnuCash account tree CSV round-trip established in ADR 039, daily personal finance workflows still needed one-click reusable multi-split presets (especially for BAföG 50/50 grant+loan payouts), visual Balance Sheet & Income Statement analytics, bank statement reconciliation, transaction CSV import/export, and cross-account search with quick-entry autocomplete.
@@ -1587,7 +1587,7 @@ With the core double-entry ledger and GnuCash account tree CSV round-trip establ
 ## ADR 041: Double-Entry Accounting Phase 3 — Full GnuCash XML Import, Strict Import Guards, Scheduled Recurrence, Budgets, Receipt Attachments, Multi-Currency & Year-End Closing
 
 ### Status
-Accepted (v0.0.3-rc22)
+Accepted (v0.0.3-rc23)
 
 ### Context
 To enable seamless migration from existing GnuCash books (`.gnucash` / `.xml`) without accidental overwrites, and to round out personal finance automation, Phase 3 delivers full GnuCash XML import with empty-ledger guards, recurring scheduled transactions, monthly/yearly budgeting, ADR 007-compliant receipt attachments, multi-currency split tracking, and fiscal year-end closing entries.
@@ -1620,7 +1620,7 @@ To enable seamless migration from existing GnuCash books (`.gnucash` / `.xml`) w
 ## ADR 042: Double-Entry Accounting Phase 4 — Year-Wise Fiscal Books & Automatic Annual Rollover
 
 ### Status
-Accepted (v0.0.3-rc22)
+Accepted (v0.0.3-rc23)
 
 ### Context
 Personal double-entry accounting in German / GnuCash workflows commonly isolates each calendar fiscal year into its own book (`2025`, `2026`, `2027`), locking past years as read-only archives and starting each new year with a clean Chart of Accounts and carried-forward Balance Sheet opening balances (`Anfangsbestand`).

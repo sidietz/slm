@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.3-rc22] - 2026-12-13
+## [0.0.3-rc23] - 2026-12-21
 
 ### Added
 - **Double-Entry Accounting Module (`/accounting`, Phase 1 MVP)** ([ADR 039](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-039-double-entry-accounting-module-with-gnucash-csv-compatibility-parent_id--full_name-hierarchy)):
@@ -24,7 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Custom Split Template Creation Modal**: Added reusable [`fragments/accounting-template-modal.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/fragments/accounting-template-modal.html) (`#newTemplateModal`) supporting both Fixed Amount (€) and Percentage (%) modes with dynamic Debit/Credit split rows and live balance validation, wired with **New Split Template** buttons on both [`accounting.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/accounting.html) and [`accounting-scheduled.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/accounting-scheduled.html), and updated `POST /accounting/templates` in [`AccountingController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/AccountingController.java) with active fiscal-year book scoping and `returnTo` support.
 
 ### Changed
+- **Spring Boot 4.2.1 Upgrade**: Upgraded `org.springframework.boot` from `4.2.0` to `4.2.1` in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle).
 - **Sessions Hub Default Time Range**: Changed the default selected duration tab on `/sessions` ([`SessionController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/SessionController.java), [`SessionTimeRange.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/util/SessionTimeRange.java)) from `TOTAL` to **Week to Date (`WTD`)**.
+
+## [0.0.3-rc22] - 2026-12-13
+
+### Changed
 - **Point-to-Point Car Trips with Automatic PostGIS Distance & Removal of `Route`** ([ADR 038](file:///home/simon/code/eclipse/slm/DECISIONS.md#adr-038-direct-point-to-point-car-trips-with-postgis-geodesic-distance-removal-of-route)):
   - Replaced `route_id` and `is_way_back` on `car_trip` ([`CarTrip.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/CarTrip.java)) with direct `start_point_id` and `end_point_id` foreign keys to `point(id)` and a PostGIS trigger-maintained `@Generated` `distance` column (`calculate_car_trip_distance()` and `update_car_trips_on_point_change()`), synchronized across [`tables.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/tables.sql), [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), [`schema-init.sql`](file:///home/simon/code/eclipse/slm/src/test/resources/schema-init.sql), and direction-preserving transactional migration [`migration_2026-12-12.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-12.sql).
   - Removed the obsolete `Route` entity, `RouteRepository`, `/routes` endpoints, `routes.html`, `/routes` navigation links, and `McpVehicleTools.listRoutes`; updated [`RouteController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/RouteController.java), [`car-trips.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/car-trips.html) (Start Point, End Point, Swap Points, Distance km), and [`McpVehicleTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java) (`getCarTrips`, `logCarTrip`).
@@ -736,7 +741,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc20...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc23...HEAD
+[0.0.3-rc23]: https://github.com/sidietz/slm/compare/v0.0.3-rc22...v0.0.3-rc23
+[0.0.3-rc22]: https://github.com/sidietz/slm/compare/v0.0.3-rc21...v0.0.3-rc22
+[0.0.3-rc21]: https://github.com/sidietz/slm/compare/v0.0.3-rc20...v0.0.3-rc21
 [0.0.3-rc20]: https://github.com/sidietz/slm/compare/v0.0.3-rc19...v0.0.3-rc20
 [0.0.3-rc19]: https://github.com/sidietz/slm/compare/v0.0.3-rc18...v0.0.3-rc19
 [0.0.3-rc18]: https://github.com/sidietz/slm/compare/v0.0.3-rc17...v0.0.3-rc18
