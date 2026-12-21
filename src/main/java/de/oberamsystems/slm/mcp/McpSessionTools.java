@@ -50,6 +50,11 @@ import de.oberamsystems.slm.model.SportType;
 import de.oberamsystems.slm.model.SportTypeRepository;
 import de.oberamsystems.slm.model.WorkingSession;
 import de.oberamsystems.slm.model.WorkingSessionRepository;
+import de.oberamsystems.slm.service.SalaryService;
+import de.oberamsystems.slm.service.SalaryService.EmployerBreakdownRow;
+import de.oberamsystems.slm.service.SalaryService.SalaryReport;
+import de.oberamsystems.slm.service.SalaryService.SalarySessionRow;
+import de.oberamsystems.slm.util.SalaryTimeRange;
 
 @Service
 public class McpSessionTools {
@@ -92,6 +97,9 @@ public class McpSessionTools {
 
 	@Autowired
 	private DeviceRepository deviceRepo;
+
+	@Autowired
+	private SalaryService salaryService;
 
 	@Tool(description = "Calculate daily Four Pillars life balance breakdown (Productivity focus, Sport training, Wellness sleep/meditation, and Leisure gaming)")
 	public Map<String, Object> getDailyLifeBalance(
@@ -849,6 +857,59 @@ public class McpSessionTools {
 					.orElseThrow(() -> new IllegalArgumentException("Game not found with title: " + gameTitle));
 		}
 		return null;
+	}
+
+	@Tool(description = "Calculate billable salary earnings (sum of net billable working hours times hourly rate) for a duration range (THIS_MONTH, LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, TOTAL), optionally filtered by employerId (use listEmployers to look up)")
+	public Map<String, Object> getSalarySummary(
+			@ToolParam(description = "Duration range: THIS_MONTH (default), LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, or TOTAL", required = false) @Nullable String range,
+			@ToolParam(description = "Optional Employer ID to filter by (use listEmployers to look up)", required = false) @Nullable Long employerId,
+			@ToolParam(description = "Include non-billable sessions in the returned session list (default false; earnings always count billable sessions only)", required = false) @Nullable Boolean includeNonBillable) {
+
+		SalaryTimeRange timeRange = SalaryTimeRange.fromParam(range);
+		boolean showNonBillable = Boolean.TRUE.equals(includeNonBillable);
+		SalaryReport report = salaryService.calculateSalary(timeRange, employerId, showNonBillable);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("range", report.range().name());
+		res.put("window", report.windowLabel());
+		res.put("totalEarningsEur", report.totalEarnings());
+		res.put("totalBillableHours", report.totalBillableHours());
+		res.put("formattedBillableDuration", report.formattedBillableDuration());
+		res.put("effectiveAverageRateEur", report.effectiveAverageRate());
+		res.put("billableSessionCount", report.billableSessionCount());
+		res.put("nonBillableSessionCount", report.nonBillableSessionCount());
+		res.put("missingRateCount", report.missingRateCount());
+
+		List<Map<String, Object>> breakdownList = new ArrayList<>();
+		for (EmployerBreakdownRow emp : report.employerBreakdown()) {
+			Map<String, Object> em = new LinkedHashMap<>();
+			em.put("employerId", emp.employerId());
+			em.put("employerName", emp.employerName());
+			em.put("sessionCount", emp.sessionCount());
+			em.put("totalHours", emp.totalHours());
+			em.put("totalEarningsEur", emp.totalEarnings());
+			em.put("sharePercent", emp.sharePercent());
+			breakdownList.add(em);
+		}
+		res.put("employerBreakdown", breakdownList);
+
+		List<Map<String, Object>> sessionList = new ArrayList<>();
+		for (SalarySessionRow row : report.sessions()) {
+			Map<String, Object> sm = new LinkedHashMap<>();
+			sm.put("id", row.id() != null ? row.id().toString() : null);
+			sm.put("start", row.start().toString());
+			sm.put("end", row.end() != null ? row.end().toString() : null);
+			sm.put("employerName", row.employerName());
+			sm.put("project", row.project());
+			sm.put("taskCategory", row.taskCategory());
+			sm.put("billable", row.billable());
+			sm.put("netHours", row.netHours());
+			sm.put("hourlyRateEur", row.hourlyRate());
+			sm.put("earningsEur", row.earnings());
+			sessionList.add(sm);
+		}
+		res.put("sessions", sessionList);
+		return res;
 	}
 
 	private String getSessionTypeName(Session s) {

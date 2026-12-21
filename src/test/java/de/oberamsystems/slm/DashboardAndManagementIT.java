@@ -187,8 +187,12 @@ public class DashboardAndManagementIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("misc-management"));
 
-        mockMvc.perform(get("/spend-management"))
+        mockMvc.perform(get("/finance-management"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("spend-management"));
+                .andExpect(view().name("finance-management"));
+
+        mockMvc.perform(get("/spend-management"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/finance-management"));
     }
 }

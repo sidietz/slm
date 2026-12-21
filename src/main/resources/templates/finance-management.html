@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: standard-head('Finance Management')}"></head>
+
+<body>
+    <!-- Header Hero Banner -->
+    <header th:replace="~{fragments/layout :: header('Finance Management', 'Track double-entry accounting, salary earnings, expenses, purchases, recurring contracts, and billable work', 'bi bi-wallet2', 'theme-work', '/', 'Home')}"></header>
+
+    <main class="container mb-5">
+        <!-- Main Finance Cards -->
+        <div class="row g-4 mb-4">
+            <!-- Double-Entry Accounting -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-info">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-info fs-1">
+                            <i class="bi bi-journal-bookmark-fill"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Accounting</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">Double-entry ledger, GnuCash CSV Chart of Accounts, multi-split entries &amp; balances.</p>
+                        <a th:href="@{/accounting}" class="btn btn-outline-info w-100 fw-semibold stretched-link">Open Accounting</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Salary & Billable Earnings -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-success">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-success fs-1">
+                            <i class="bi bi-cash-stack"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Salary</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">Calculate billable hours &times; hourly wage totals across monthly, quarterly, yearly &amp; total periods.</p>
+                        <a th:href="@{/salary}" class="btn btn-outline-success w-100 fw-semibold stretched-link">View Salary</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Billable Working Sessions -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-primary">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-primary fs-1">
+                            <i class="bi bi-briefcase"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Working Sessions</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">Log consulting hours, client billing rates, deliverables, and earnings.</p>
+                        <a th:href="@{/working-sessions}" class="btn btn-outline-primary w-100 fw-semibold stretched-link">Manage Working</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Purchases -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-warning">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-warning fs-1">
+                            <i class="bi bi-cart3"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Purchases</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">Record expenditures, item prices, purchase dates, and vendors.</p>
+                        <a th:href="@{/purchases}" class="btn btn-outline-warning w-100 fw-semibold stretched-link">Manage Purchases</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contracts -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-secondary">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-secondary fs-1">
+                            <i class="bi bi-file-earmark-text"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Contracts</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">Track recurring subscriptions, terms, monthly fees, and termination dates.</p>
+                        <a th:href="@{/contracts}" class="btn btn-outline-secondary w-100 fw-semibold stretched-link">Manage Contracts</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Configuration Section -->
+        <div class="card slm-card p-4">
+            <h3 class="h5 fw-bold text-dark mb-3"><i class="bi bi-sliders me-2 text-warning"></i>Commercial Partners, Contractors &amp; Employers</h3>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <a th:href="@{/vendors}" class="btn btn-outline-secondary w-100 py-2">
+                        <i class="bi bi-shop me-1"></i> Store &amp; Service Vendors
+                    </a>
+                </div>
+                <div class="col-md-4">
+                    <a th:href="@{/contractors}" class="btn btn-outline-secondary w-100 py-2">
+                        <i class="bi bi-building me-1"></i> Service Contractors
+                    </a>
+                </div>
+                <div class="col-md-4">
+                    <a th:href="@{/employers}" class="btn btn-outline-secondary w-100 py-2">
+                        <i class="bi bi-briefcase me-1"></i> Employers &amp; Clients
+                    </a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -79,7 +79,7 @@ public class SecurityConfig {
 								"/speciality", "/speciality.html", "/add-speciality")
 						.permitAll()
 						.requestMatchers("/activity-management", "/book-management", "/human-management",
-								"/habit-management", "/spend-management", "/misc-management")
+								"/habit-management", "/finance-management", "/spend-management", "/misc-management")
 						.permitAll()
 						.requestMatchers("/devices", "/games", "/sport-types", "/activity-types").permitAll()
 						.requestMatchers("/publishers", "/studios", "/vendors", "/manufacturers").permitAll()
@@ -90,7 +90,7 @@ public class SecurityConfig {
 						.requestMatchers("/appointments", "/doctors", "/specialities").permitAll()
 						.requestMatchers("/last-done-habit-entries").permitAll()
 						.requestMatchers("/train-trips", "/train-stations", "/train-lines").permitAll()
-						.requestMatchers("/purchases", "/contracts", "/contractors", "/employers", "/accounting", "/accounting/**").permitAll()
+						.requestMatchers("/purchases", "/contracts", "/contractors", "/employers", "/accounting", "/accounting/**", "/salary", "/salary/**").permitAll()
 						.requestMatchers("/learning-sessions", "/habits", "/meditations", "/gratitudes").permitAll()
 						.requestMatchers("/sessions", "/sessions/**", "/coding-sessions", "/working-sessions", "/lecture-sessions", "/lecture-sessions/**", "/lecture-session", "/lecture-session/**").permitAll()
 						.requestMatchers("/courses", "/courses/**", "/course", "/course/**", "/courses.html", "/course.html", "/course-detail", "/course-detail.html").permitAll()
