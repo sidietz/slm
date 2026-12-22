@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: standard-head('Annual Tax Declaration')}"></head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('Annual Tax Declaration', 'Modular German Einkommensteuererklärung calculator (Anlage N, Sonderausgaben, Vorsorgeaufwand, KAP)', 'bi bi-file-earmark-check', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Year Tabs & Actions -->
+        <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <ul class="nav nav-pills bg-white p-1 rounded-pill shadow-sm">
+                <li class="nav-item" th:each="y : ${years}">
+                    <a class="nav-link py-1 px-3 small fw-semibold rounded-pill"
+                       th:classappend="${activeYear == y} ? 'active' : ''"
+                       th:href="@{/tax-declaration(year=${y})}"
+                       th:text="${y}">2026</a>
+                </li>
+            </ul>
+            <div class="d-flex gap-2 flex-wrap">
+                <a th:href="@{/tax-items(year=${activeYear})}" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold">
+                    <i class="bi bi-receipt-cutoff me-1"></i> Manage Tax Items (<span th:text="${activeYear}">2026</span>)
+                </a>
+                <form th:action="@{/tax-declaration/import-payroll}" method="post" class="d-inline">
+                    <input type="hidden" name="taxYear" th:value="${activeYear}" />
+                    <button type="submit" class="btn btn-sm btn-outline-success rounded-pill fw-semibold">
+                        <i class="bi bi-download me-1"></i> 1-Click Import from Payroll (<span th:text="${activeYear}">2026</span>)
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- Summary KPI Row -->
+        <section class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-primary">
+                    <span class="text-muted small fw-semibold text-uppercase">Zu verst. Einkommen (zvE)</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-primary"
+                        th:text="${#numbers.formatDecimal(result.zuVersteuerndesEinkommen(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small" th:text="${'GdE: ' + #numbers.formatDecimal(result.summeDerEinkuenfte(), 1, 'POINT', 2, 'COMMA') + ' €'}"></span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-danger">
+                    <span class="text-muted small fw-semibold text-uppercase">Annual Tax Liability</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-danger"
+                        th:text="${#numbers.formatDecimal(result.totalAnnualTaxLiability(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small" th:text="${'ESt ' + #numbers.formatDecimal(result.festgesetzteESt(), 1, 'POINT', 2, 'COMMA') + ' € + Soli + KiSt'}"></span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-info">
+                    <span class="text-muted small fw-semibold text-uppercase">Already Withheld</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-info"
+                        th:text="${#numbers.formatDecimal(result.totalWithheldTaxes(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small">LSt + Soli + KiSt + KapESt</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4"
+                     th:classappend="${result.isRefund()} ? 'border-success' : 'border-warning'">
+                    <span class="text-muted small fw-semibold text-uppercase"
+                          th:text="${result.isRefund() ? 'Estimated Refund (Erstattung)' : 'Estimated Balance Due (Nachzahlung)'}">Balance</span>
+                    <h3 class="fw-bold mb-0 mt-1"
+                        th:classappend="${result.isRefund()} ? 'text-success' : 'text-warning'"
+                        th:text="${(result.isRefund() ? '+' : '−') + #numbers.formatDecimal(result.getRefundOrDueAbs(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small" th:if="${result.kapGuenstigerpruefungApplied()}">KAP Günstigerprüfung applied</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Two-Column Layout: Settings Form + Tax Waterfall & Modular Anlagen -->
+        <div class="row g-4">
+            <!-- Left: Year Declaration Settings & Withheld Overrides -->
+            <div class="col-lg-5">
+                <div class="card slm-card p-4">
+                    <h2 class="h5 fw-bold mb-3"><i class="bi bi-sliders me-2 text-primary"></i>Declaration Profile (<span th:text="${activeYear}">2026</span>)</h2>
+                    <form th:action="@{/tax-declaration}" th:object="${declaration}" method="post" class="row g-3 small">
+                        <input type="hidden" th:field="*{taxYear}" />
+                        <div class="col-md-7">
+                            <label class="form-label fw-semibold">Filing Status</label>
+                            <select th:field="*{filingStatus}" class="form-select form-select-sm">
+                                <option th:each="fs : ${filingStatuses}" th:value="${fs.name()}" th:text="${fs.displayName}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold">Federal State</label>
+                            <input type="text" th:field="*{federalState}" class="form-control form-control-sm" maxlength="2" />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" th:field="*{churchTax}" id="tdChurchTax" />
+                                <label class="form-check-label fw-semibold" for="tdChurchTax">Church Tax (Kirchensteuer 8% BY/BW, 9% other)</label>
+                            </div>
+                        </div>
+
+                        <hr class="my-1" />
+                        <h6 class="fw-bold mb-0 text-muted">Anlage N Pauschalen</h6>
+                        <div class="col-md-4">
+                            <label class="form-label">Commuting Days</label>
+                            <input type="number" min="0" th:field="*{commutingDays}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">One-Way km</label>
+                            <input type="number" min="0" th:field="*{commutingKmOneWay}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Homeoffice Days</label>
+                            <input type="number" min="0" max="210" th:field="*{homeofficeDays}" class="form-control form-control-sm" />
+                        </div>
+
+                        <hr class="my-1" />
+                        <h6 class="fw-bold mb-0 text-muted">Withheld Taxes (Lohnsteuerbescheinigung / KAP)</h6>
+                        <div class="col-md-6">
+                            <label class="form-label">Lohnsteuer Withheld (€)</label>
+                            <input type="number" step="0.01" th:field="*{lohnsteuerWithheld}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Soli Withheld (€)</label>
+                            <input type="number" step="0.01" th:field="*{soliWithheld}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Kirchensteuer Withheld (€)</label>
+                            <input type="number" step="0.01" th:field="*{kistWithheld}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">KapESt Withheld (€)</label>
+                            <input type="number" step="0.01" th:field="*{kapTaxWithheld}" class="form-control form-control-sm" />
+                        </div>
+
+                        <div class="col-12 text-end mt-2">
+                            <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3">Save &amp; Recalculate</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right: Modular Anlagen Breakdown & Waterfall -->
+            <div class="col-lg-7 vstack gap-3">
+                <div class="card slm-card p-4" th:each="anl : ${result.anlageResults()}">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h3 class="h6 fw-bold mb-0" th:text="${anl.displayName()}">Anlage</h3>
+                        <span th:if="${anl.active()}" class="badge bg-success-subtle text-success">Active</span>
+                        <span th:if="${!anl.active()}" class="badge bg-secondary-subtle text-secondary">No Items</span>
+                    </div>
+                    <div th:if="${!anl.lineItems().empty}" class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 small">
+                            <tbody>
+                                <tr th:each="line : ${anl.lineItems()}">
+                                    <td>
+                                        <div class="fw-medium" th:text="${line.label()}"></div>
+                                        <div class="text-muted" style="font-size: 0.72rem;" th:text="${line.note()}"></div>
+                                    </td>
+                                    <td class="text-end font-monospace fw-semibold text-nowrap"
+                                        th:text="${#numbers.formatDecimal(line.amount(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

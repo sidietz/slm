@@ -252,3 +252,24 @@ CREATE TYPE pension_insurance_type AS ENUM (
     'MINIJOB_OPT_OUT',
     'NONE'
 );
+
+CREATE TYPE tax_item_direction AS ENUM (
+    'INCOME',
+    'EXPENSE'
+);
+
+CREATE TYPE tax_filing_status AS ENUM (
+    'SINGLE',
+    'MARRIED_JOINT'
+);
+
+CREATE TYPE tax_document_type AS ENUM (
+    'INVOICE',
+    'PAYSLIP_MONTHLY',
+    'LOHNSTEUERBESCHEINIGUNG',
+    'DONATION_RECEIPT',
+    'INSURANCE_CERTIFICATE',
+    'BANK_TAX_CERTIFICATE',
+    'RENTAL_STATEMENT',
+    'OTHER'
+);

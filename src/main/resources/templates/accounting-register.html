@@ -83,6 +83,7 @@
                             <th>Transfer / Counter Account</th>
                             <th>Memo</th>
                             <th class="text-center" style="width: 55px;">Rec</th>
+                            <th class="text-center" style="width: 55px;" title="Tax-relevant (syncs to /tax-items)">Tax</th>
                             <th class="text-end">Change</th>
                             <th class="text-end">Balance</th>
                             <th class="text-end pe-3" style="width: 70px;">Actions</th>
@@ -104,6 +105,15 @@
                                             th:text="${row.reconcileState.code}">N</button>
                                 </form>
                             </td>
+                            <td class="text-center">
+                                <form th:action="@{/accounting/splits/{id}/toggle-tax(id=${row.splitId})}" method="post" class="d-inline">
+                                    <input type="hidden" name="returnAccountId" th:value="${account.id}">
+                                    <input type="checkbox" class="form-check-input" name="taxRelevant" value="true"
+                                           th:checked="${row.taxRelevant}"
+                                           title="Mark as tax-relevant (appears in /tax-items)"
+                                           onchange="this.form.submit()" />
+                                </form>
+                            </td>
                             <td class="text-end font-monospace"
                                 th:classappend="${row.splitDelta.signum() < 0} ? 'text-danger' : 'text-success'"
                                 th:text="${(row.splitDelta.signum() > 0 ? '+' : '') + #numbers.formatDecimal(row.splitDelta, 1, 'COMMA', 2, 'POINT')} + ' €'">0.00 €</td>
@@ -120,7 +130,7 @@
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(registerRows)}">
-                            <td colspan="9" class="text-center py-4 text-muted">No entries posted to this account yet.</td>
+                            <td colspan="10" class="text-center py-4 text-muted">No entries posted to this account yet.</td>
                         </tr>
                     </tbody>
                 </table>

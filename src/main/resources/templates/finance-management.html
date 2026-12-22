@@ -97,29 +97,39 @@
 
         <!-- Configuration Section -->
         <div class="card slm-card p-4">
-            <h3 class="h5 fw-bold text-dark mb-3"><i class="bi bi-sliders me-2 text-warning"></i>Employment Contracts, Freelance &amp; Commercial Partners</h3>
+            <h3 class="h5 fw-bold text-dark mb-3"><i class="bi bi-sliders me-2 text-warning"></i>Annual Tax Filing, Employment Contracts, Freelance &amp; Partners</h3>
             <div class="row g-3">
-                <div class="col-md-4 col-lg">
-                    <a th:href="@{/working-contracts}" class="btn btn-outline-danger w-100 py-2 fw-semibold">
+                <div class="col-md-6 col-lg-3">
+                    <a th:href="@{/tax-items}" class="btn btn-outline-danger w-100 py-2 fw-semibold">
+                        <i class="bi bi-receipt-cutoff me-1"></i> Tax Income &amp; Expenses
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a th:href="@{/tax-declaration}" class="btn btn-danger w-100 py-2 fw-semibold">
+                        <i class="bi bi-file-earmark-check me-1"></i> Annual Tax Declaration
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg-3">
+                    <a th:href="@{/working-contracts}" class="btn btn-outline-primary w-100 py-2 fw-semibold">
                         <i class="bi bi-file-earmark-person me-1"></i> Working Contracts
                     </a>
                 </div>
-                <div class="col-md-4 col-lg">
+                <div class="col-md-6 col-lg-3">
                     <a th:href="@{/freelance-sessions}" class="btn btn-outline-primary w-100 py-2">
                         <i class="bi bi-laptop me-1"></i> Freelance Sessions
                     </a>
                 </div>
-                <div class="col-md-4 col-lg">
+                <div class="col-md-4">
                     <a th:href="@{/employers}" class="btn btn-outline-secondary w-100 py-2">
                         <i class="bi bi-briefcase me-1"></i> Employers &amp; Clients
                     </a>
                 </div>
-                <div class="col-md-6 col-lg">
+                <div class="col-md-4">
                     <a th:href="@{/vendors}" class="btn btn-outline-secondary w-100 py-2">
                         <i class="bi bi-shop me-1"></i> Store &amp; Service Vendors
                     </a>
                 </div>
-                <div class="col-md-6 col-lg">
+                <div class="col-md-4">
                     <a th:href="@{/contractors}" class="btn btn-outline-secondary w-100 py-2">
                         <i class="bi bi-building me-1"></i> Service Contractors
                     </a>

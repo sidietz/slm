@@ -25,12 +25,17 @@ import de.oberamsystems.slm.model.PensionInsuranceType;
 import de.oberamsystems.slm.model.SalaryPeriod;
 import de.oberamsystems.slm.model.SpecialPayment;
 import de.oberamsystems.slm.model.SpecialPaymentType;
+import de.oberamsystems.slm.model.TaxItem;
+import de.oberamsystems.slm.model.TaxItemDirection;
 import de.oberamsystems.slm.model.TaxYearParameters;
 import de.oberamsystems.slm.model.WorkingContract;
+import de.oberamsystems.slm.service.AnnualTaxDeclarationService;
+import de.oberamsystems.slm.service.AnnualTaxDeclarationService.AnnualTaxResult;
 import de.oberamsystems.slm.service.InsurancePeriodService;
 import de.oberamsystems.slm.service.PayrollTaxService;
 import de.oberamsystems.slm.service.PayrollTaxService.PayrollBreakdown;
 import de.oberamsystems.slm.service.PayrollTaxService.TaxSummaryReport;
+import de.oberamsystems.slm.service.TaxItemService;
 import de.oberamsystems.slm.service.WorkingContractService;
 import de.oberamsystems.slm.util.SalaryTimeRange;
 
@@ -40,16 +45,22 @@ public class McpTaxTools {
 	private final WorkingContractService contractService;
 	private final InsurancePeriodService insurancePeriodService;
 	private final PayrollTaxService payrollTaxService;
+	private final TaxItemService taxItemService;
+	private final AnnualTaxDeclarationService annualTaxDeclarationService;
 	private final EmployerRepository employerRepo;
 
 	public McpTaxTools(
 			WorkingContractService contractService,
 			InsurancePeriodService insurancePeriodService,
 			PayrollTaxService payrollTaxService,
+			TaxItemService taxItemService,
+			AnnualTaxDeclarationService annualTaxDeclarationService,
 			EmployerRepository employerRepo) {
 		this.contractService = contractService;
 		this.insurancePeriodService = insurancePeriodService;
 		this.payrollTaxService = payrollTaxService;
+		this.taxItemService = taxItemService;
+		this.annualTaxDeclarationService = annualTaxDeclarationService;
 		this.employerRepo = employerRepo;
 	}
 
@@ -297,5 +308,112 @@ public class McpTaxTools {
 			out.add(m);
 		}
 		return out;
+	}
+
+	@Tool(description = "List tax-relevant income and expense items for a given tax year (optionally filtered by direction: INCOME or EXPENSE)")
+	public List<Map<String, Object>> listTaxItems(
+			@ToolParam(description = "Tax year (e.g. 2026)") int taxYear,
+			@ToolParam(description = "Optional direction filter: INCOME or EXPENSE", required = false) @Nullable String direction) {
+		TaxItemDirection dir = (direction != null && !direction.isBlank())
+				? TaxItemDirection.valueOf(direction.trim().toUpperCase(Locale.ROOT))
+				: null;
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (TaxItem item : taxItemService.listItems(taxYear, dir)) {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", item.getId() != null ? item.getId().toString() : null);
+			m.put("taxYear", item.getTaxYear());
+			m.put("direction", item.getDirection().name());
+			m.put("entryDate", item.getEntryDate().toString());
+			m.put("amountEur", item.getAmount());
+			m.put("deductiblePct", item.getDeductiblePct());
+			m.put("effectiveAmountEur", item.getEffectiveAmount());
+			m.put("anlageCode", item.getAnlageCode());
+			m.put("categoryCode", item.getCategoryCode());
+			m.put("subcategoryCode", item.getSubcategoryCode());
+			m.put("description", item.getDescription());
+			out.add(m);
+		}
+		return out;
+	}
+
+	@Tool(description = "Mark or unmark an AccountingSplit as tax-relevant (automatically syncs a TaxItem in /tax-items)")
+	public Map<String, Object> markSplitTaxRelevant(
+			@ToolParam(description = "AccountingSplit UUID") String splitId,
+			@ToolParam(description = "true to mark tax-relevant, false to unmark") boolean taxRelevant) {
+		var itemOpt = taxItemService.setSplitTaxRelevant(UUID.fromString(splitId.trim()), taxRelevant);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("splitId", splitId);
+		res.put("taxRelevant", taxRelevant);
+		res.put("taxItemId", itemOpt.map(i -> String.valueOf(i.getId())).orElse(null));
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Assign a 2-level ELSTER tax subcategory (e.g. ARBEITSMITTEL, SPENDEN_PARTEIEN, ZINSEN, BRUTTOARBEITSLOHN) and optional deductible percentage to a TaxItem")
+	public Map<String, Object> categorizeTaxItem(
+			@ToolParam(description = "TaxItem UUID (use listTaxItems to look up)") String taxItemId,
+			@ToolParam(description = "Subcategory code (e.g. ARBEITSMITTEL, SPENDEN_GEMEINNUETZIG, SPENDEN_PARTEIEN, RV_BEITRAG, BASIS_KV, ZINSEN, DIVIDENDEN, LOHNSTEUERBESCHEINIGUNG)") String subcategoryCode,
+			@ToolParam(description = "Deductible percentage 0-100 (optional)", required = false) @Nullable BigDecimal deductiblePct,
+			@ToolParam(description = "Optional notes", required = false) @Nullable String notes) {
+		TaxItem updated = taxItemService.categorizeItem(
+				UUID.fromString(taxItemId.trim()), subcategoryCode, deductiblePct, notes);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(updated.getId()));
+		res.put("anlageCode", updated.getAnlageCode());
+		res.put("categoryCode", updated.getCategoryCode());
+		res.put("subcategoryCode", updated.getSubcategoryCode());
+		res.put("effectiveAmountEur", updated.getEffectiveAmount());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Create a standalone manual TaxItem for a given year (e.g. Arbeitsmittel, Spende, Zinsen, Lohnsteuerbescheinigung)")
+	public Map<String, Object> createManualTaxItem(
+			@ToolParam(description = "Direction: INCOME or EXPENSE") String direction,
+			@ToolParam(description = "Entry date YYYY-MM-DD") String entryDate,
+			@ToolParam(description = "Gross amount in EUR") BigDecimal amount,
+			@ToolParam(description = "Subcategory code (e.g. ARBEITSMITTEL, SPENDEN_PARTEIEN, ZINSEN)") String subcategoryCode,
+			@ToolParam(description = "Description") String description,
+			@ToolParam(description = "Deductible percentage 0-100 (default 100)", required = false) @Nullable BigDecimal deductiblePct,
+			@ToolParam(description = "Optional notes", required = false) @Nullable String notes) {
+		TaxItem item = taxItemService.createManualItem(
+				TaxItemDirection.valueOf(direction.trim().toUpperCase(Locale.ROOT)),
+				LocalDate.parse(entryDate),
+				amount,
+				deductiblePct,
+				subcategoryCode,
+				description,
+				notes);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(item.getId()));
+		res.put("taxYear", item.getTaxYear());
+		res.put("anlageCode", item.getAnlageCode());
+		res.put("effectiveAmountEur", item.getEffectiveAmount());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Calculate the German annual income tax declaration (Einkommensteuererklärung) for a tax year across all registered Anlagen (Anlage N, Sonderausgaben, Vorsorgeaufwand, KAP)")
+	public Map<String, Object> calculateAnnualTaxDeclaration(
+			@ToolParam(description = "Tax year (e.g. 2026)") int taxYear) {
+		AnnualTaxResult r = annualTaxDeclarationService.calculateForYear(taxYear);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("taxYear", r.taxYear());
+		res.put("filingStatus", r.declaration().getFilingStatus().name());
+		res.put("summeDerEinkuenfteEur", r.summeDerEinkuenfte());
+		res.put("totalDeductionsEur", r.totalDeductionsFromGdE());
+		res.put("zuVersteuerndesEinkommenEur", r.zuVersteuerndesEinkommen());
+		res.put("baseEinkommensteuerEur", r.baseEinkommensteuer());
+		res.put("kapTaxAppliedEur", r.kapTaxApplied());
+		res.put("kapGuenstigerpruefungApplied", r.kapGuenstigerpruefungApplied());
+		res.put("directTaxCreditsEur", r.directTaxCredits());
+		res.put("festgesetzteEStEur", r.festgesetzteESt());
+		res.put("solidariteatszuschlagEur", r.solidariteatszuschlag());
+		res.put("kirchensteuerEur", r.kirchensteuer());
+		res.put("totalAnnualTaxLiabilityEur", r.totalAnnualTaxLiability());
+		res.put("totalWithheldTaxesEur", r.totalWithheldTaxes());
+		res.put("estimatedBalanceEur", r.estimatedBalance());
+		res.put("isRefund", r.isRefund());
+		return res;
 	}
 }

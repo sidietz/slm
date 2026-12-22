@@ -56,6 +56,7 @@ import de.oberamsystems.slm.service.AccountingTemplateService.TemplateLineInput;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService;
 import de.oberamsystems.slm.service.AccountingTransactionCsvService.ParsedBankRow;
 import de.oberamsystems.slm.service.AccountingYearEndService;
+import de.oberamsystems.slm.service.TaxItemService;
 import jakarta.servlet.http.HttpSession;
 
 @Controller
@@ -77,6 +78,7 @@ public class AccountingController {
 	private final AccountingYearEndService yearEndService;
 	private final AccountingAccountRepository accountRepo;
 	private final AccountingTransactionRepository transactionRepo;
+	private final TaxItemService taxItemService;
 
 	public AccountingController(
 			AccountingService accountingService,
@@ -91,7 +93,8 @@ public class AccountingController {
 			AccountingAttachmentStorageService attachmentService,
 			AccountingYearEndService yearEndService,
 			AccountingAccountRepository accountRepo,
-			AccountingTransactionRepository transactionRepo) {
+			AccountingTransactionRepository transactionRepo,
+			TaxItemService taxItemService) {
 		this.accountingService = accountingService;
 		this.bookService = bookService;
 		this.csvService = csvService;
@@ -105,6 +108,26 @@ public class AccountingController {
 		this.yearEndService = yearEndService;
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
+		this.taxItemService = taxItemService;
+	}
+
+	@PostMapping("/splits/{splitId}/toggle-tax")
+	public String toggleSplitTaxRelevant(
+			@PathVariable UUID splitId,
+			@RequestParam(defaultValue = "false") boolean taxRelevant,
+			@RequestParam(required = false) @Nullable UUID returnAccountId,
+			RedirectAttributes redirectAttributes) {
+		try {
+			taxItemService.setSplitTaxRelevant(splitId, taxRelevant);
+			redirectAttributes.addFlashAttribute("successMessage",
+					taxRelevant ? "Marked split as tax-relevant (visible in /tax-items)." : "Unmarked split as tax-relevant.");
+		} catch (IllegalArgumentException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+		}
+		if (returnAccountId != null) {
+			return "redirect:/accounting/accounts/" + returnAccountId;
+		}
+		return "redirect:/accounting";
 	}
 
 	private AccountingBook resolveActiveBook(@Nullable Integer requestedYear, HttpSession session) {

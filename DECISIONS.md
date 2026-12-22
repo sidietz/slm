@@ -1696,3 +1696,30 @@ In Germany, health and long-term care insurance (GKV/PKV & GPV/PPV) belong to th
 ### Consequences & Trade-offs
 - **Benefits**: Exact historical payroll accuracy across Krankenkasse switches (AOK ↔ TK ↔ PKV) and annual `Zusatzbeitrag` hikes with zero contract duplication.
 - **Constraints**: Existing databases that already applied `migration_2026-12-21.sql` must apply [`migration_2026-12-22.sql`](src/main/resources/migration_2026-12-22.sql).
+
+---
+
+## ADR 045: Tax-Relevant Accounting Splits (`/tax-items`), Typed PDF Receipts & Modular Annual Tax Declaration SPI (`/tax-declaration`)
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+Beyond monthly Brutto-Netto payroll calculations (ADR 043 & ADR 044), users needed to flag tax-relevant income and expenses directly in the double-entry Accounting module, organize them year-wise with 2-level German ELSTER categories/subcategories, attach typed PDF receipts (invoices, monthly payslips, annual *elektronische Lohnsteuerbescheinigung*, donation receipts), and run a modular annual German income tax calculation (*Einkommensteuererklärung*) where additional *Anlagen* can be plugged in without rewriting the core engine.
+
+### Decision
+1. **Split-Level Tax Marking & Year-Wise `/tax-items` Hub**:
+   - Added `tax_relevant BOOLEAN NOT NULL DEFAULT FALSE` to `accounting_split` (auto-marked when posting to accounts with `tax_related = true`, and toggleable via checkbox in [`accounting-register.html`](src/main/resources/templates/accounting-register.html)).
+   - Added [`TaxItem.java`](src/main/java/de/oberamsystems/slm/model/TaxItem.java) (UUIDv7, `tax_year`, `direction` `INCOME`/`EXPENSE`, optional `accounting_split_id`, `deductible_pct`, 2-level category/subcategory mapped via [`TaxCategoryCatalog.java`](src/main/java/de/oberamsystems/slm/util/TaxCategoryCatalog.java)) supporting both synced Accounting splits and standalone manual entries.
+   - Added [`TaxDocument.java`](src/main/java/de/oberamsystems/slm/model/TaxDocument.java) and [`TaxDocumentStorageService.java`](src/main/java/de/oberamsystems/slm/service/TaxDocumentStorageService.java) (1 typed PDF per `TaxItem` with ADR 007 canonical path boundary check, plus optional linking to an existing `AccountingAttachment`).
+2. **Modular `TaxAnlageCalculator` SPI (`/tax-declaration`)**:
+   - Defined [`TaxAnlageCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/TaxAnlageCalculator.java) as a Spring-discovered plug-in interface orchestrated by [`AnnualTaxDeclarationService.java`](src/main/java/de/oberamsystems/slm/service/AnnualTaxDeclarationService.java) (supporting both `SINGLE` *Einzelveranlagung* and `MARRIED_JOINT` *Splittingtarif*, plus 1-click import from `PayrollTaxService`).
+   - **Phase 1 Plug-ins**: [`AnlageNCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageNCalculator.java) (*Arbeitnehmer-Pauschbetrag*, *Pendlerpauschale*, *Homeoffice-Pauschale*), [`SonderausgabenCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/SonderausgabenCalculator.java) (*§ 10b* donations, *§ 34g* political party 50% direct tax credit, church tax), [`AnlageVorsorgeaufwandCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageVorsorgeaufwandCalculator.java) (RV, Basis-KV/PV, capped sonstige Vorsorge), and [`AnlageKapCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageKapCalculator.java) (*Sparer-Pauschbetrag* + *Günstigerprüfung*).
+   - **Phase 2 Plug-ins (Planned)**: Drop-in beans for `Anlage Kind`, `Anlage R`, `Anlage V`, `Anlage AV`, `Anlage Unterhalt`, and `Anlage Außergewöhnliche Belastungen` with zero core engine changes.
+3. **Schema Sync & MCP Tools**:
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and created transactional migration [`migration_2026-12-22_2.sql`](src/main/resources/migration_2026-12-22_2.sql).
+   - Extended [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java) with `listTaxItems`, `markSplitTaxRelevant`, `categorizeTaxItem`, `createManualTaxItem`, and `calculateAnnualTaxDeclaration`.
+
+### Consequences & Trade-offs
+- **Benefits**: Seamless Accounting-to-Tax workflow with ADR 007 receipt archiving and an extensible plug-in architecture for German ELSTER *Anlagen*.
+- **Constraints**: Existing databases must apply [`migration_2026-12-22_2.sql`](src/main/resources/migration_2026-12-22_2.sql).
