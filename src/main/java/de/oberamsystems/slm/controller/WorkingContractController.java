@@ -29,6 +29,7 @@ import de.oberamsystems.slm.model.SalaryPeriod;
 import de.oberamsystems.slm.model.SpecialPayment;
 import de.oberamsystems.slm.model.SpecialPaymentType;
 import de.oberamsystems.slm.model.WorkingContract;
+import de.oberamsystems.slm.service.InsurancePeriodService;
 import de.oberamsystems.slm.service.WorkingContractService;
 
 @Controller
@@ -36,10 +37,15 @@ import de.oberamsystems.slm.service.WorkingContractService;
 public class WorkingContractController {
 
 	private final WorkingContractService contractService;
+	private final InsurancePeriodService insurancePeriodService;
 	private final EmployerRepository employerRepo;
 
-	public WorkingContractController(WorkingContractService contractService, EmployerRepository employerRepo) {
+	public WorkingContractController(
+			WorkingContractService contractService,
+			InsurancePeriodService insurancePeriodService,
+			EmployerRepository employerRepo) {
 		this.contractService = contractService;
+		this.insurancePeriodService = insurancePeriodService;
 		this.employerRepo = employerRepo;
 	}
 
@@ -59,6 +65,7 @@ public class WorkingContractController {
 			}
 		}
 
+		model.addAttribute("insurancePeriods", insurancePeriodService.listAllPeriods());
 		model.addAttribute("contracts", contracts);
 		model.addAttribute("periodsByContract", periodsByContract);
 		model.addAttribute("paymentsByContract", paymentsByContract);
@@ -74,6 +81,37 @@ public class WorkingContractController {
 		return "working-contracts";
 	}
 
+	@PostMapping("/insurance-periods")
+	public String addInsurancePeriod(
+			@RequestParam String providerName,
+			@RequestParam(defaultValue = "GKV") HealthInsuranceType healthInsuranceType,
+			@RequestParam(required = false) @Nullable BigDecimal gkvZusatzbeitragPct,
+			@RequestParam(required = false) @Nullable BigDecimal pkvMonthlyEmployee,
+			@RequestParam(defaultValue = "GPV") CareInsuranceType careInsuranceType,
+			@RequestParam(required = false) @Nullable BigDecimal ppvMonthlyEmployee,
+			@RequestParam(required = false) @Nullable BigDecimal selfPaidStudentKvPvMonthly,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate validFrom,
+			@RequestParam(required = false) @Nullable String notes,
+			RedirectAttributes redirectAttributes) {
+		try {
+			insurancePeriodService.addInsurancePeriod(
+					providerName, healthInsuranceType, gkvZusatzbeitragPct, pkvMonthlyEmployee,
+					careInsuranceType, ppvMonthlyEmployee, selfPaidStudentKvPvMonthly, validFrom, notes);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Activated health/care insurance '" + providerName.trim() + "' starting " + validFrom + ".");
+		} catch (IllegalArgumentException e) {
+			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+		}
+		return "redirect:/working-contracts";
+	}
+
+	@PostMapping("/insurance-periods/{id}/delete")
+	public String deleteInsurancePeriod(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		insurancePeriodService.deleteInsurancePeriod(id);
+		redirectAttributes.addFlashAttribute("successMessage", "Deleted insurance period.");
+		return "redirect:/working-contracts";
+	}
+
 	@PostMapping
 	public String createContract(
 			@RequestParam Long employerId,
@@ -86,13 +124,7 @@ public class WorkingContractController {
 			@RequestParam(defaultValue = "BY") String federalState,
 			@RequestParam(defaultValue = "0") short childrenCount,
 			@RequestParam(defaultValue = "false") boolean childlessOver23,
-			@RequestParam(defaultValue = "GKV") HealthInsuranceType healthInsuranceType,
-			@RequestParam(required = false) @Nullable BigDecimal gkvZusatzbeitragPct,
-			@RequestParam(required = false) @Nullable BigDecimal pkvMonthlyEmployee,
-			@RequestParam(defaultValue = "GPV") CareInsuranceType careInsuranceType,
-			@RequestParam(required = false) @Nullable BigDecimal ppvMonthlyEmployee,
 			@RequestParam(defaultValue = "GRV") PensionInsuranceType pensionInsuranceType,
-			@RequestParam(required = false) @Nullable BigDecimal selfPaidStudentKvPvMonthly,
 			@RequestParam(required = false) @Nullable BigDecimal weeklyHours,
 			@RequestParam(required = false) @Nullable String notes,
 			@RequestParam(defaultValue = "HOURLY") PayType payType,
@@ -115,13 +147,7 @@ public class WorkingContractController {
 			contract.setFederalState(federalState);
 			contract.setChildrenCount(childrenCount);
 			contract.setChildlessOver23(childlessOver23);
-			contract.setHealthInsuranceType(healthInsuranceType);
-			contract.setGkvZusatzbeitragPct(gkvZusatzbeitragPct != null ? gkvZusatzbeitragPct : new BigDecimal("2.50"));
-			contract.setPkvMonthlyEmployee(pkvMonthlyEmployee);
-			contract.setCareInsuranceType(careInsuranceType);
-			contract.setPpvMonthlyEmployee(ppvMonthlyEmployee);
 			contract.setPensionInsuranceType(pensionInsuranceType);
-			contract.setSelfPaidStudentKvPvMonthly(selfPaidStudentKvPvMonthly);
 			contract.setWeeklyHours(weeklyHours);
 			contract.setNotes(notes);
 

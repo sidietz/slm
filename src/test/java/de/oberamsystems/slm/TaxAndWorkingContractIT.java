@@ -31,9 +31,12 @@ import org.springframework.web.context.WebApplicationContext;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.mcp.McpTaxTools;
+import de.oberamsystems.slm.model.CareInsuranceType;
 import de.oberamsystems.slm.model.Employer;
 import de.oberamsystems.slm.model.EmployerRepository;
 import de.oberamsystems.slm.model.EmploymentType;
+import de.oberamsystems.slm.model.HealthInsuranceType;
+import de.oberamsystems.slm.model.InsurancePeriod;
 import de.oberamsystems.slm.model.PayType;
 import de.oberamsystems.slm.model.SalaryPeriod;
 import de.oberamsystems.slm.model.SpecialPaymentType;
@@ -41,6 +44,7 @@ import de.oberamsystems.slm.model.TaxYearParametersRepository;
 import de.oberamsystems.slm.model.WorkingContract;
 import de.oberamsystems.slm.model.WorkingSession;
 import de.oberamsystems.slm.model.WorkingSessionRepository;
+import de.oberamsystems.slm.service.InsurancePeriodService;
 import de.oberamsystems.slm.service.WorkingContractService;
 
 class TaxAndWorkingContractIT extends AbstractIntegrationTest {
@@ -58,6 +62,9 @@ class TaxAndWorkingContractIT extends AbstractIntegrationTest {
 
 	@Autowired
 	private WorkingContractService contractService;
+
+	@Autowired
+	private InsurancePeriodService insurancePeriodService;
 
 	@Autowired
 	private WorkingSessionRepository workingSessionRepo;
@@ -79,14 +86,29 @@ class TaxAndWorkingContractIT extends AbstractIntegrationTest {
 		assertTrue(taxYearRepo.findById(2026).isPresent());
 		assertTrue(taxYearRepo.findById(2027).isPresent());
 
-		// 2. Create employer and Werkstudent contract with initial 20.00 EUR/h
+		// 2. Configure person-level InsurancePeriod history (AOK -> TK switch)
+		insurancePeriodService.addInsurancePeriod(
+				"AOK Bayern", HealthInsuranceType.GKV, new BigDecimal("2.69"), null,
+				CareInsuranceType.GPV, null, new BigDecimal("135.00"),
+				LocalDate.of(2026, 1, 1), "Initial AOK");
+		insurancePeriodService.addInsurancePeriod(
+				"Techniker Krankenkasse (TK)", HealthInsuranceType.GKV, new BigDecimal("2.45"), null,
+				CareInsuranceType.GPV, null, new BigDecimal("138.50"),
+				LocalDate.of(2026, 7, 1), "Switched to TK");
+
+		List<InsurancePeriod> insPeriods = insurancePeriodService.listAllPeriods();
+		assertEquals(2, insPeriods.size());
+		assertEquals(1, insPeriods.stream().filter(InsurancePeriod::isActive).count());
+		assertEquals("AOK Bayern", insurancePeriodService.resolveForDate(LocalDate.of(2026, 5, 15)).getProviderName());
+		assertEquals("Techniker Krankenkasse (TK)", insurancePeriodService.resolveForDate(LocalDate.of(2026, 12, 10)).getProviderName());
+
+		// 3. Create employer and Werkstudent contract with initial 20.00 EUR/h
 		Employer acme = employerRepo.saveAndFlush(new Employer("Acme Software GmbH"));
 		WorkingContract contract = new WorkingContract();
 		contract.setEmployer(acme);
 		contract.setTitle("Werkstudent Backend");
 		contract.setStartDate(LocalDate.of(2026, 1, 1));
 		contract.setEmploymentType(EmploymentType.WERKSTUDENT);
-		contract.setSelfPaidStudentKvPvMonthly(new BigDecimal("138.50"));
 		contract = contractService.createContractWithInitialPeriod(
 				contract, PayType.HOURLY, new BigDecimal("20.00"), null, "Initial rate");
 
@@ -153,7 +175,8 @@ class TaxAndWorkingContractIT extends AbstractIntegrationTest {
 				.andExpect(content().string(containsString("Werkstudent Backend")))
 				.andExpect(content().string(containsString("Self-paid Student KV/PV")));
 
-		// 8. Verify MCP Tax tools
+		// 8. Verify MCP Tax tools (including listInsurancePeriods)
+		assertEquals(2, mcpTaxTools.listInsurancePeriods().size());
 		List<Map<String, Object>> mcpContracts = mcpTaxTools.listWorkingContracts(true);
 		assertTrue(mcpContracts.stream().anyMatch(m -> "Werkstudent Backend".equals(m.get("title"))));
 

@@ -10,9 +10,11 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -22,6 +24,7 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.CareInsuranceType;
 import de.oberamsystems.slm.model.EmploymentType;
 import de.oberamsystems.slm.model.HealthInsuranceType;
+import de.oberamsystems.slm.model.InsurancePeriod;
 import de.oberamsystems.slm.model.PayType;
 import de.oberamsystems.slm.model.PensionInsuranceType;
 import de.oberamsystems.slm.model.SalaryPeriod;
@@ -53,18 +56,21 @@ public class PayrollTaxService {
 	private final SalaryPeriodRepository salaryPeriodRepo;
 	private final WorkingSessionRepository workingSessionRepo;
 	private final SpecialPaymentRepository specialPaymentRepo;
+	private final InsurancePeriodService insurancePeriodService;
 
 	public PayrollTaxService(
 			TaxYearParametersRepository taxYearRepo,
 			WorkingContractRepository contractRepo,
 			SalaryPeriodRepository salaryPeriodRepo,
 			WorkingSessionRepository workingSessionRepo,
-			SpecialPaymentRepository specialPaymentRepo) {
+			SpecialPaymentRepository specialPaymentRepo,
+			InsurancePeriodService insurancePeriodService) {
 		this.taxYearRepo = taxYearRepo;
 		this.contractRepo = contractRepo;
 		this.salaryPeriodRepo = salaryPeriodRepo;
 		this.workingSessionRepo = workingSessionRepo;
 		this.specialPaymentRepo = specialPaymentRepo;
+		this.insurancePeriodService = insurancePeriodService;
 	}
 
 	public record PayrollBreakdown(
@@ -74,6 +80,7 @@ public class PayrollTaxService {
 			EmploymentType employmentType,
 			short taxClass,
 			String federalState,
+			String insuranceProviderLabel,
 			int taxYear,
 			int monthsCounted,
 			boolean midijobApplied,
@@ -155,8 +162,8 @@ public class PayrollTaxService {
 		BigDecimal sumTaxes = ZERO;
 		BigDecimal sumSv = ZERO;
 		BigDecimal sumNet = ZERO;
-		BigDecimal sumStudentKv = ZERO;
-		BigDecimal sumNetAfter = ZERO;
+		// Deduplicate person-level self-paid student KV/PV across concurrent contracts by YearMonth
+		Map<YearMonth, BigDecimal> personStudentKvPvByMonth = new LinkedHashMap<>();
 
 		for (WorkingContract contract : contracts) {
 			UUID cId = contract.getId();
@@ -173,7 +180,8 @@ public class PayrollTaxService {
 					.filter(sp -> isDateInRange(sp.getPaymentDate(), range, now))
 					.toList();
 
-			PayrollBreakdown bd = calculateContractOverMonths(contract, periods, contractSessions, contractPayments, months);
+			PayrollBreakdown bd = calculateContractOverMonths(
+					contract, periods, contractSessions, contractPayments, months, personStudentKvPvByMonth);
 			if (bd.totalGross().compareTo(BigDecimal.ZERO) > 0 || contract.isActive()) {
 				breakdowns.add(bd);
 				sumGross = sumGross.add(bd.totalGross());
@@ -182,10 +190,12 @@ public class PayrollTaxService {
 				sumTaxes = sumTaxes.add(bd.totalTaxes());
 				sumSv = sumSv.add(bd.totalSocialInsurance());
 				sumNet = sumNet.add(bd.netPayroll());
-				sumStudentKv = sumStudentKv.add(bd.selfPaidStudentKvPv());
-				sumNetAfter = sumNetAfter.add(bd.netAfterStudentKvPv());
 			}
 		}
+
+		BigDecimal sumStudentKv = personStudentKvPvByMonth.values().stream()
+				.reduce(ZERO, BigDecimal::add);
+		BigDecimal sumNetAfter = scale2(sumNet.subtract(sumStudentKv));
 
 		return new TaxSummaryReport(
 				range,
@@ -199,7 +209,7 @@ public class PayrollTaxService {
 				scale2(sumSv),
 				scale2(sumNet),
 				scale2(sumStudentKv),
-				scale2(sumNetAfter),
+				sumNetAfter,
 				breakdowns);
 	}
 
@@ -208,7 +218,8 @@ public class PayrollTaxService {
 			List<SalaryPeriod> periods,
 			List<WorkingSession> sessions,
 			List<SpecialPayment> specialPayments,
-			List<YearMonth> months) {
+			List<YearMonth> months,
+			Map<YearMonth, BigDecimal> personStudentKvPvByMonth) {
 
 		Map<YearMonth, BigDecimal> regularByMonth = new LinkedHashMap<>();
 		Map<YearMonth, BigDecimal> einmalByMonth = new LinkedHashMap<>();
@@ -216,7 +227,6 @@ public class PayrollTaxService {
 		for (YearMonth ym : months) {
 			LocalDate firstOfMonth = ym.atDay(1);
 			LocalDate lastOfMonth = ym.atEndOfMonth();
-			// Skip months entirely outside contract duration
 			if (lastOfMonth.isBefore(contract.getStartDate())) {
 				continue;
 			}
@@ -224,14 +234,12 @@ public class PayrollTaxService {
 				continue;
 			}
 
-			// Check if a MONTHLY_FIXED salary period covers this month
 			BigDecimal fixedGross = resolveFixedMonthlyGross(periods, ym);
 			if (fixedGross.compareTo(BigDecimal.ZERO) > 0) {
 				regularByMonth.merge(ym, fixedGross, BigDecimal::add);
 			}
 		}
 
-		// Add hourly session earnings to their respective month
 		for (WorkingSession ws : sessions) {
 			SalaryPeriod sp = ws.getSalaryPeriod();
 			if (sp != null && sp.getPayType() == PayType.HOURLY && sp.getHourlyRate() != null) {
@@ -244,7 +252,6 @@ public class PayrollTaxService {
 			}
 		}
 
-		// Add special payments (einmalbezug = false -> laufender Arbeitslohn; true -> Einmalbezug)
 		for (SpecialPayment sp : specialPayments) {
 			YearMonth ym = YearMonth.from(sp.getPaymentDate());
 			if (sp.isEinmalbezug()) {
@@ -254,7 +261,6 @@ public class PayrollTaxService {
 			}
 		}
 
-		// Collect union of all active months for this contract
 		List<YearMonth> activeMonths = new ArrayList<>();
 		for (YearMonth ym : months) {
 			if (regularByMonth.containsKey(ym) || einmalByMonth.containsKey(ym)) {
@@ -275,13 +281,17 @@ public class PayrollTaxService {
 		BigDecimal totalStudentKv = ZERO;
 		boolean anyMidijob = false;
 		int lastYear = months.get(months.size() - 1).getYear();
+		Set<String> providerLabels = new LinkedHashSet<>();
 
 		for (YearMonth ym : activeMonths) {
 			lastYear = ym.getYear();
 			TaxYearParameters params = getParametersForYear(ym.getYear());
+			InsurancePeriod ins = insurancePeriodService.resolveForDate(ym.atEndOfMonth());
+			providerLabels.add(formatInsuranceLabel(ins));
+
 			BigDecimal reg = regularByMonth.getOrDefault(ym, ZERO);
 			BigDecimal einmal = einmalByMonth.getOrDefault(ym, ZERO);
-			PayrollBreakdown m = calculateMonthlyPayroll(contract, reg, einmal, params);
+			PayrollBreakdown m = calculateMonthlyPayroll(contract, ins, reg, einmal, params);
 
 			totalReg = totalReg.add(m.regularGross());
 			totalSpec = totalSpec.add(m.specialPaymentGross());
@@ -293,9 +303,17 @@ public class PayrollTaxService {
 			totalKv = totalKv.add(m.kvEmployee());
 			totalPv = totalPv.add(m.pvEmployee());
 			totalStudentKv = totalStudentKv.add(m.selfPaidStudentKvPv());
+			if (m.selfPaidStudentKvPv().compareTo(BigDecimal.ZERO) > 0) {
+				personStudentKvPvByMonth.putIfAbsent(ym, m.selfPaidStudentKvPv());
+			}
 			if (m.midijobApplied()) {
 				anyMidijob = true;
 			}
+		}
+
+		if (providerLabels.isEmpty()) {
+			InsurancePeriod currentIns = insurancePeriodService.resolveForDate(months.get(months.size() - 1).atEndOfMonth());
+			providerLabels.add(formatInsuranceLabel(currentIns));
 		}
 
 		BigDecimal totalGross = scale2(totalReg.add(totalSpec));
@@ -314,6 +332,7 @@ public class PayrollTaxService {
 				contract.getEmploymentType(),
 				contract.getTaxClass(),
 				contract.getFederalState(),
+				String.join(" → ", providerLabels),
 				lastYear,
 				activeMonths.size(),
 				anyMidijob,
@@ -339,6 +358,7 @@ public class PayrollTaxService {
 	 */
 	public PayrollBreakdown calculateMonthlyPayroll(
 			WorkingContract contract,
+			InsurancePeriod insurance,
 			BigDecimal regularMonthlyGross,
 			BigDecimal einmalbezugGross,
 			TaxYearParameters params) {
@@ -362,9 +382,9 @@ public class PayrollTaxService {
 				: regGross;
 
 		BigDecimal rvReg = computeRvEmployee(contract, svBaseRegular, regGross, isMinijob, params);
-		BigDecimal avReg = computeAvEmployee(contract, svBaseRegular, isMinijob, isWerkstudent, params);
-		BigDecimal kvReg = computeKvEmployee(contract, svBaseRegular, isMinijob, isWerkstudent, params);
-		BigDecimal pvReg = computePvEmployee(contract, svBaseRegular, isMinijob, isWerkstudent, params);
+		BigDecimal avReg = computeAvEmployee(svBaseRegular, isMinijob, isWerkstudent, params);
+		BigDecimal kvReg = computeKvEmployee(insurance, svBaseRegular, isMinijob, isWerkstudent, params);
+		BigDecimal pvReg = computePvEmployee(contract, insurance, svBaseRegular, isMinijob, isWerkstudent, params);
 
 		// 2. Social Insurance on Einmalbezug (checked against annualized BBG headroom)
 		BigDecimal rvSpec = ZERO;
@@ -388,11 +408,11 @@ public class PayrollTaxService {
 				}
 				if (!isWerkstudent) {
 					avSpec = pct(rvSpecBase, params.getAvTotalRatePct().divide(TWO, 4, RoundingMode.HALF_UP));
-					if (contract.getHealthInsuranceType() == HealthInsuranceType.GKV) {
-						BigDecimal zusatz = contract.getGkvZusatzbeitragPct() != null ? contract.getGkvZusatzbeitragPct() : BigDecimal.ZERO;
+					if (insurance.getHealthInsuranceType() == HealthInsuranceType.GKV) {
+						BigDecimal zusatz = insurance.getGkvZusatzbeitragPct() != null ? insurance.getGkvZusatzbeitragPct() : BigDecimal.ZERO;
 						kvSpec = pct(kvSpecBase, params.getGkvBaseRatePct().add(zusatz).divide(TWO, 4, RoundingMode.HALF_UP));
 					}
-					if (contract.getCareInsuranceType() == CareInsuranceType.GPV) {
+					if (insurance.getCareInsuranceType() == CareInsuranceType.GPV) {
 						pvSpec = pct(kvSpecBase, computeGpvEmployeeRatePct(contract, params));
 					}
 				}
@@ -405,10 +425,10 @@ public class PayrollTaxService {
 		BigDecimal pv = scale2(pvReg.add(pvSpec));
 		BigDecimal totalSv = scale2(rv.add(av).add(kv).add(pv));
 
-		// Self-paid Student KV/PV (outside employer payroll, tracked under Werkstudent)
-		BigDecimal selfPaidStudentKvPv = (isWerkstudent && contract.getSelfPaidStudentKvPvMonthly() != null
+		// Self-paid Student KV/PV (person-level from InsurancePeriod, tracked under Werkstudent)
+		BigDecimal selfPaidStudentKvPv = (isWerkstudent && insurance.getSelfPaidStudentKvPvMonthly() != null
 				&& totalGross.compareTo(BigDecimal.ZERO) > 0)
-				? scale2(contract.getSelfPaidStudentKvPvMonthly())
+				? scale2(insurance.getSelfPaidStudentKvPvMonthly())
 				: ZERO;
 
 		// 3. Income Tax (Lohnsteuer), Soli & Kirchensteuer
@@ -468,6 +488,7 @@ public class PayrollTaxService {
 				empType,
 				contract.getTaxClass(),
 				contract.getFederalState(),
+				formatInsuranceLabel(insurance),
 				params.getTaxYear(),
 				1,
 				midijobApplied,
@@ -488,10 +509,14 @@ public class PayrollTaxService {
 				netAfterStudentKvPv);
 	}
 
-	/**
-	 * Statutory German Midijob (§ 20 Abs. 2a SGB IV) employee contribution basis:
-	 * smoothly transitions from 0 at minijobLimit to full midijobLimit (2,000 €).
-	 */
+	public static String formatInsuranceLabel(InsurancePeriod ins) {
+		if (ins.getHealthInsuranceType() == HealthInsuranceType.GKV) {
+			BigDecimal zb = ins.getGkvZusatzbeitragPct() != null ? ins.getGkvZusatzbeitragPct() : BigDecimal.ZERO;
+			return ins.getProviderName() + " (GKV " + zb + "%)";
+		}
+		return ins.getProviderName() + " (" + ins.getHealthInsuranceType().name() + ")";
+	}
+
 	public BigDecimal computeMidijobEmployeeBasis(BigDecimal gross, TaxYearParameters params) {
 		BigDecimal mini = params.getMinijobLimitMonthly();
 		BigDecimal midi = params.getMidijobLimitMonthly();
@@ -515,7 +540,7 @@ public class PayrollTaxService {
 		return pct(capped, params.getRvTotalRatePct().divide(TWO, 4, RoundingMode.HALF_UP));
 	}
 
-	private BigDecimal computeAvEmployee(WorkingContract contract, BigDecimal svBase, boolean isMinijob,
+	private BigDecimal computeAvEmployee(BigDecimal svBase, boolean isMinijob,
 			boolean isWerkstudent, TaxYearParameters params) {
 		if (isMinijob || isWerkstudent || svBase.compareTo(BigDecimal.ZERO) <= 0) {
 			return ZERO;
@@ -524,31 +549,31 @@ public class PayrollTaxService {
 		return pct(capped, params.getAvTotalRatePct().divide(TWO, 4, RoundingMode.HALF_UP));
 	}
 
-	private BigDecimal computeKvEmployee(WorkingContract contract, BigDecimal svBase, boolean isMinijob,
+	private BigDecimal computeKvEmployee(InsurancePeriod insurance, BigDecimal svBase, boolean isMinijob,
 			boolean isWerkstudent, TaxYearParameters params) {
 		if (isMinijob || isWerkstudent || svBase.compareTo(BigDecimal.ZERO) <= 0) {
 			return ZERO;
 		}
-		if (contract.getHealthInsuranceType() == HealthInsuranceType.PKV) {
-			return contract.getPkvMonthlyEmployee() != null ? scale2(contract.getPkvMonthlyEmployee()) : ZERO;
+		if (insurance.getHealthInsuranceType() == HealthInsuranceType.PKV) {
+			return insurance.getPkvMonthlyEmployee() != null ? scale2(insurance.getPkvMonthlyEmployee()) : ZERO;
 		}
-		if (contract.getHealthInsuranceType() == HealthInsuranceType.GKV) {
+		if (insurance.getHealthInsuranceType() == HealthInsuranceType.GKV) {
 			BigDecimal capped = svBase.min(params.getBbgKvPvMonthly());
-			BigDecimal zusatz = contract.getGkvZusatzbeitragPct() != null ? contract.getGkvZusatzbeitragPct() : BigDecimal.ZERO;
+			BigDecimal zusatz = insurance.getGkvZusatzbeitragPct() != null ? insurance.getGkvZusatzbeitragPct() : BigDecimal.ZERO;
 			return pct(capped, params.getGkvBaseRatePct().add(zusatz).divide(TWO, 4, RoundingMode.HALF_UP));
 		}
 		return ZERO;
 	}
 
-	private BigDecimal computePvEmployee(WorkingContract contract, BigDecimal svBase, boolean isMinijob,
-			boolean isWerkstudent, TaxYearParameters params) {
+	private BigDecimal computePvEmployee(WorkingContract contract, InsurancePeriod insurance, BigDecimal svBase,
+			boolean isMinijob, boolean isWerkstudent, TaxYearParameters params) {
 		if (isMinijob || isWerkstudent || svBase.compareTo(BigDecimal.ZERO) <= 0) {
 			return ZERO;
 		}
-		if (contract.getCareInsuranceType() == CareInsuranceType.PPV) {
-			return contract.getPpvMonthlyEmployee() != null ? scale2(contract.getPpvMonthlyEmployee()) : ZERO;
+		if (insurance.getCareInsuranceType() == CareInsuranceType.PPV) {
+			return insurance.getPpvMonthlyEmployee() != null ? scale2(insurance.getPpvMonthlyEmployee()) : ZERO;
 		}
-		if (contract.getCareInsuranceType() == CareInsuranceType.GPV) {
+		if (insurance.getCareInsuranceType() == CareInsuranceType.GPV) {
 			BigDecimal capped = svBase.min(params.getBbgKvPvMonthly());
 			return pct(capped, computeGpvEmployeeRatePct(contract, params));
 		}
@@ -607,9 +632,6 @@ public class PayrollTaxService {
 		};
 	}
 
-	/**
-	 * Continuous § 32a EStG progressive income tax formula parameterized by TaxYearParameters.
-	 */
 	public BigDecimal computeAnnualESt(BigDecimal zveRaw, TaxYearParameters p) {
 		BigDecimal zve = zveRaw.setScale(0, RoundingMode.FLOOR);
 		BigDecimal gfb = p.getGrundfreibetrag();

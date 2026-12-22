@@ -704,6 +704,23 @@ INSERT INTO tax_year_parameters (
     (2027, 12600.00, 18150.00, 71200.00, 277825.00, 1230.00, 36.00, 5.50, 20750.00, 8.00, 9.00, 603.00, 2000.00, 0.6619, 6000.00, 8750.00, 18.60, 3.60, 2.60, 14.60, 3.60, 0.60, 0.25)
 ON CONFLICT (tax_year) DO NOTHING;
 
+CREATE TABLE insurance_period (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    provider_name TEXT NOT NULL,
+    health_insurance_type health_insurance_type NOT NULL DEFAULT 'GKV',
+    gkv_zusatzbeitrag_pct NUMERIC(5, 2) DEFAULT 2.50,
+    pkv_monthly_employee NUMERIC(10, 2),
+    care_insurance_type care_insurance_type NOT NULL DEFAULT 'GPV',
+    ppv_monthly_employee NUMERIC(10, 2),
+    self_paid_student_kv_pv_monthly NUMERIC(10, 2),
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    notes TEXT
+);
+
+CREATE UNIQUE INDEX uq_insurance_period_active ON insurance_period ((1)) WHERE valid_to IS NULL;
+CREATE INDEX idx_insurance_period_valid_from ON insurance_period (valid_from DESC);
+
 -- Working Contracts, Salary Periods, Special Payments & Contract-Backed Working Sessions (Native UUIDv7)
 CREATE TABLE working_contract (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -719,13 +736,7 @@ CREATE TABLE working_contract (
     federal_state TEXT NOT NULL DEFAULT 'BY',
     children_count SMALLINT NOT NULL DEFAULT 0 CHECK (children_count >= 0),
     childless_over_23 BOOLEAN NOT NULL DEFAULT FALSE,
-    health_insurance_type health_insurance_type NOT NULL DEFAULT 'GKV',
-    gkv_zusatzbeitrag_pct NUMERIC(5, 2) DEFAULT 2.50,
-    pkv_monthly_employee NUMERIC(10, 2),
-    care_insurance_type care_insurance_type NOT NULL DEFAULT 'GPV',
-    ppv_monthly_employee NUMERIC(10, 2),
     pension_insurance_type pension_insurance_type NOT NULL DEFAULT 'GRV',
-    self_paid_student_kv_pv_monthly NUMERIC(10, 2),
     weekly_hours NUMERIC(5, 2),
     notes TEXT
 );

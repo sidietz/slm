@@ -68,30 +68,8 @@ public class WorkingContract {
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(PostgreSQLEnumJdbcType.class)
-	@Column(name = "health_insurance_type", nullable = false, columnDefinition = "health_insurance_type")
-	private HealthInsuranceType healthInsuranceType = HealthInsuranceType.GKV;
-
-	@Column(name = "gkv_zusatzbeitrag_pct", precision = 5, scale = 2)
-	private @Nullable BigDecimal gkvZusatzbeitragPct = new BigDecimal("2.50");
-
-	@Column(name = "pkv_monthly_employee", precision = 10, scale = 2)
-	private @Nullable BigDecimal pkvMonthlyEmployee;
-
-	@Enumerated(EnumType.STRING)
-	@JdbcType(PostgreSQLEnumJdbcType.class)
-	@Column(name = "care_insurance_type", nullable = false, columnDefinition = "care_insurance_type")
-	private CareInsuranceType careInsuranceType = CareInsuranceType.GPV;
-
-	@Column(name = "ppv_monthly_employee", precision = 10, scale = 2)
-	private @Nullable BigDecimal ppvMonthlyEmployee;
-
-	@Enumerated(EnumType.STRING)
-	@JdbcType(PostgreSQLEnumJdbcType.class)
 	@Column(name = "pension_insurance_type", nullable = false, columnDefinition = "pension_insurance_type")
 	private PensionInsuranceType pensionInsuranceType = PensionInsuranceType.GRV;
-
-	@Column(name = "self_paid_student_kv_pv_monthly", precision = 10, scale = 2)
-	private @Nullable BigDecimal selfPaidStudentKvPvMonthly;
 
 	@Column(name = "weekly_hours", precision = 5, scale = 2)
 	private @Nullable BigDecimal weeklyHours;
@@ -141,26 +119,8 @@ public class WorkingContract {
 	public boolean isChildlessOver23() { return childlessOver23; }
 	public void setChildlessOver23(boolean childlessOver23) { this.childlessOver23 = childlessOver23; }
 
-	public HealthInsuranceType getHealthInsuranceType() { return healthInsuranceType; }
-	public void setHealthInsuranceType(HealthInsuranceType healthInsuranceType) { this.healthInsuranceType = healthInsuranceType; }
-
-	public @Nullable BigDecimal getGkvZusatzbeitragPct() { return gkvZusatzbeitragPct; }
-	public void setGkvZusatzbeitragPct(@Nullable BigDecimal gkvZusatzbeitragPct) { this.gkvZusatzbeitragPct = gkvZusatzbeitragPct; }
-
-	public @Nullable BigDecimal getPkvMonthlyEmployee() { return pkvMonthlyEmployee; }
-	public void setPkvMonthlyEmployee(@Nullable BigDecimal pkvMonthlyEmployee) { this.pkvMonthlyEmployee = pkvMonthlyEmployee; }
-
-	public CareInsuranceType getCareInsuranceType() { return careInsuranceType; }
-	public void setCareInsuranceType(CareInsuranceType careInsuranceType) { this.careInsuranceType = careInsuranceType; }
-
-	public @Nullable BigDecimal getPpvMonthlyEmployee() { return ppvMonthlyEmployee; }
-	public void setPpvMonthlyEmployee(@Nullable BigDecimal ppvMonthlyEmployee) { this.ppvMonthlyEmployee = ppvMonthlyEmployee; }
-
 	public PensionInsuranceType getPensionInsuranceType() { return pensionInsuranceType; }
 	public void setPensionInsuranceType(PensionInsuranceType pensionInsuranceType) { this.pensionInsuranceType = pensionInsuranceType; }
-
-	public @Nullable BigDecimal getSelfPaidStudentKvPvMonthly() { return selfPaidStudentKvPvMonthly; }
-	public void setSelfPaidStudentKvPvMonthly(@Nullable BigDecimal selfPaidStudentKvPvMonthly) { this.selfPaidStudentKvPvMonthly = selfPaidStudentKvPvMonthly; }
 
 	public @Nullable BigDecimal getWeeklyHours() { return weeklyHours; }
 	public void setWeeklyHours(@Nullable BigDecimal weeklyHours) { this.weeklyHours = weeklyHours; }

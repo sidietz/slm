@@ -127,6 +127,7 @@
                         <div class="d-flex flex-wrap gap-1">
                             <span class="badge bg-primary-subtle text-primary" th:text="${bd.employmentType().displayName}">Regular</span>
                             <span class="badge bg-secondary-subtle text-secondary" th:text="${'StKl ' + bd.taxClass() + ' · ' + bd.federalState()}">StKl 1 · BY</span>
+                            <span class="badge bg-light text-dark border" th:text="${bd.insuranceProviderLabel()}">TK (GKV 2.45%)</span>
                             <span class="badge bg-info-subtle text-info" th:if="${bd.midijobApplied()}">Midijob (Übergangsbereich)</span>
                             <span class="badge bg-light text-muted border" th:text="${bd.monthsCounted() + ' active month(s)'}">1 month</span>
                         </div>

@@ -19,6 +19,7 @@ import de.oberamsystems.slm.model.Employer;
 import de.oberamsystems.slm.model.EmployerRepository;
 import de.oberamsystems.slm.model.EmploymentType;
 import de.oberamsystems.slm.model.HealthInsuranceType;
+import de.oberamsystems.slm.model.InsurancePeriod;
 import de.oberamsystems.slm.model.PayType;
 import de.oberamsystems.slm.model.PensionInsuranceType;
 import de.oberamsystems.slm.model.SalaryPeriod;
@@ -26,6 +27,7 @@ import de.oberamsystems.slm.model.SpecialPayment;
 import de.oberamsystems.slm.model.SpecialPaymentType;
 import de.oberamsystems.slm.model.TaxYearParameters;
 import de.oberamsystems.slm.model.WorkingContract;
+import de.oberamsystems.slm.service.InsurancePeriodService;
 import de.oberamsystems.slm.service.PayrollTaxService;
 import de.oberamsystems.slm.service.PayrollTaxService.PayrollBreakdown;
 import de.oberamsystems.slm.service.PayrollTaxService.TaxSummaryReport;
@@ -36,16 +38,69 @@ import de.oberamsystems.slm.util.SalaryTimeRange;
 public class McpTaxTools {
 
 	private final WorkingContractService contractService;
+	private final InsurancePeriodService insurancePeriodService;
 	private final PayrollTaxService payrollTaxService;
 	private final EmployerRepository employerRepo;
 
 	public McpTaxTools(
 			WorkingContractService contractService,
+			InsurancePeriodService insurancePeriodService,
 			PayrollTaxService payrollTaxService,
 			EmployerRepository employerRepo) {
 		this.contractService = contractService;
+		this.insurancePeriodService = insurancePeriodService;
 		this.payrollTaxService = payrollTaxService;
 		this.employerRepo = employerRepo;
+	}
+
+	@Tool(description = "List all person-level health & care insurance periods (GKV/PKV, Krankenkasse, Zusatzbeitrag) ordered by validFrom descending")
+	public List<Map<String, Object>> listInsurancePeriods() {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (InsurancePeriod ip : insurancePeriodService.listAllPeriods()) {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", ip.getId() != null ? ip.getId().toString() : null);
+			m.put("providerName", ip.getProviderName());
+			m.put("active", ip.isActive());
+			m.put("validFrom", ip.getValidFrom().toString());
+			m.put("validTo", ip.getValidTo() != null ? ip.getValidTo().toString() : null);
+			m.put("healthInsuranceType", ip.getHealthInsuranceType().name());
+			m.put("gkvZusatzbeitragPct", ip.getGkvZusatzbeitragPct());
+			m.put("pkvMonthlyEmployee", ip.getPkvMonthlyEmployee());
+			m.put("careInsuranceType", ip.getCareInsuranceType().name());
+			m.put("ppvMonthlyEmployee", ip.getPpvMonthlyEmployee());
+			m.put("selfPaidStudentKvPvMonthly", ip.getSelfPaidStudentKvPvMonthly());
+			out.add(m);
+		}
+		return out;
+	}
+
+	@Tool(description = "Add a new person-level health/care insurance period (e.g. switch from AOK to TK or update GKV Zusatzbeitrag), automatically closing the previous active period")
+	public Map<String, Object> addInsurancePeriod(
+			@ToolParam(description = "Provider / Krankenkasse name (e.g. Techniker Krankenkasse (TK), AOK Bayern)") String providerName,
+			@ToolParam(description = "Effective date YYYY-MM-DD") String validFrom,
+			@ToolParam(description = "Health insurance type: GKV, PKV, or NONE (default GKV)", required = false) @Nullable String healthInsuranceType,
+			@ToolParam(description = "GKV Zusatzbeitrag percentage (e.g. 2.45 for TK)", required = false) @Nullable BigDecimal gkvZusatzbeitragPct,
+			@ToolParam(description = "PKV monthly employee share in EUR", required = false) @Nullable BigDecimal pkvMonthlyEmployee,
+			@ToolParam(description = "Care insurance type: GPV, PPV, or NONE (default GPV)", required = false) @Nullable String careInsuranceType,
+			@ToolParam(description = "PPV monthly employee share in EUR", required = false) @Nullable BigDecimal ppvMonthlyEmployee,
+			@ToolParam(description = "Self-paid monthly student KV/PV in EUR under WERKSTUDENT", required = false) @Nullable BigDecimal selfPaidStudentKvPvMonthly,
+			@ToolParam(description = "Optional notes", required = false) @Nullable String notes) {
+		InsurancePeriod ip = insurancePeriodService.addInsurancePeriod(
+				providerName,
+				healthInsuranceType != null ? HealthInsuranceType.valueOf(healthInsuranceType.trim().toUpperCase(Locale.ROOT)) : HealthInsuranceType.GKV,
+				gkvZusatzbeitragPct,
+				pkvMonthlyEmployee,
+				careInsuranceType != null ? CareInsuranceType.valueOf(careInsuranceType.trim().toUpperCase(Locale.ROOT)) : CareInsuranceType.GPV,
+				ppvMonthlyEmployee,
+				selfPaidStudentKvPvMonthly,
+				LocalDate.parse(validFrom),
+				notes);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(ip.getId()));
+		res.put("providerName", ip.getProviderName());
+		res.put("validFrom", ip.getValidFrom().toString());
+		res.put("status", "SUCCESS");
+		return res;
 	}
 
 	@Tool(description = "List all working contracts (active first, then start date descending) including their active salary period")
@@ -68,8 +123,6 @@ public class McpTaxTools {
 			m.put("employmentType", c.getEmploymentType().name());
 			m.put("taxClass", c.getTaxClass());
 			m.put("federalState", c.getFederalState());
-			m.put("healthInsuranceType", c.getHealthInsuranceType().name());
-			m.put("careInsuranceType", c.getCareInsuranceType().name());
 			m.put("pensionInsuranceType", c.getPensionInsuranceType().name());
 			if (c.getId() != null) {
 				contractService.findActiveSalaryPeriod(c.getId()).ifPresent(sp -> {
@@ -97,10 +150,7 @@ public class McpTaxTools {
 			@ToolParam(description = "Federal state 2-letter code e.g. BY, BW, NW, SN (default BY)", required = false) @Nullable String federalState,
 			@ToolParam(description = "Church tax enabled (default false)", required = false) @Nullable Boolean churchTax,
 			@ToolParam(description = "Minijob 2% Pauschalsteuer paid by employer (default false)", required = false) @Nullable Boolean minijobPauschalsteuer,
-			@ToolParam(description = "Health insurance: GKV, PKV, or NONE (default GKV)", required = false) @Nullable String healthInsuranceType,
-			@ToolParam(description = "Care insurance: GPV, PPV, or NONE (default GPV)", required = false) @Nullable String careInsuranceType,
-			@ToolParam(description = "Pension insurance: GRV, MINIJOB_OPT_OUT, or NONE (default GRV)", required = false) @Nullable String pensionInsuranceType,
-			@ToolParam(description = "Self-paid monthly student KV/PV in EUR under WERKSTUDENT (optional)", required = false) @Nullable BigDecimal selfPaidStudentKvPvMonthly) {
+			@ToolParam(description = "Pension insurance: GRV, MINIJOB_OPT_OUT, or NONE (default GRV)", required = false) @Nullable String pensionInsuranceType) {
 
 		Employer emp = employerRepo.findById(employerId)
 				.orElseThrow(() -> new IllegalArgumentException("Employer not found: " + employerId));
@@ -115,10 +165,7 @@ public class McpTaxTools {
 		c.setFederalState(federalState != null && !federalState.isBlank() ? federalState.trim().toUpperCase(Locale.ROOT) : "BY");
 		c.setChurchTax(Boolean.TRUE.equals(churchTax));
 		c.setMinijobPauschalsteuer(Boolean.TRUE.equals(minijobPauschalsteuer));
-		c.setHealthInsuranceType(healthInsuranceType != null ? HealthInsuranceType.valueOf(healthInsuranceType.trim().toUpperCase(Locale.ROOT)) : HealthInsuranceType.GKV);
-		c.setCareInsuranceType(careInsuranceType != null ? CareInsuranceType.valueOf(careInsuranceType.trim().toUpperCase(Locale.ROOT)) : CareInsuranceType.GPV);
 		c.setPensionInsuranceType(pensionInsuranceType != null ? PensionInsuranceType.valueOf(pensionInsuranceType.trim().toUpperCase(Locale.ROOT)) : PensionInsuranceType.GRV);
-		c.setSelfPaidStudentKvPvMonthly(selfPaidStudentKvPvMonthly);
 
 		PayType pt = payType != null ? PayType.valueOf(payType.trim().toUpperCase(Locale.ROOT)) : PayType.HOURLY;
 		WorkingContract saved = contractService.createContractWithInitialPeriod(c, pt, hourlyRate, monthlyGross, "Initial salary period");
@@ -213,6 +260,7 @@ public class McpTaxTools {
 			cm.put("employerName", bd.employerName());
 			cm.put("employmentType", bd.employmentType().name());
 			cm.put("taxClass", bd.taxClass());
+			cm.put("insuranceProvider", bd.insuranceProviderLabel());
 			cm.put("midijobApplied", bd.midijobApplied());
 			cm.put("totalGrossEur", bd.totalGross());
 			cm.put("lohnsteuerEur", bd.lohnsteuer());

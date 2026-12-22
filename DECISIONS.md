@@ -1674,3 +1674,25 @@ SLM previously modeled all paid work under a single `WorkingSession` entity with
 ### Consequences & Trade-offs
 - **Benefits**: Accurate German Brutto-Netto payroll calculations across multiple concurrent contracts, immutable historical wage tracking, overtime/Weihnachtsgeld support, and zero-redeploy annual parameter updates.
 - **Constraints**: Existing databases must execute [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql) before deploying `v0.0.3-rc23`.
+
+---
+
+## ADR 044: Person-Level Time-Versioned Health & Care Insurance (`insurance_period`) Split from `working_contract`
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+In Germany, health and long-term care insurance (GKV/PKV & GPV/PPV) belong to the **person** rather than an individual employment contract. Storing `health_insurance_type`, `gkv_zusatzbeitrag_pct`, `pkv_monthly_employee`, `care_insurance_type`, `ppv_monthly_employee`, and `self_paid_student_kv_pv_monthly` directly on `working_contract` forced duplication across concurrent contracts, risked double-counting self-paid student KV/PV across a Werkstudent + Minijob setup, and prevented tracking annual `Zusatzbeitrag` updates or Krankenkasse switches (e.g. AOK → TK) without corrupting historical payroll calculations.
+
+### Decision
+1. **Extracted `insurance_period` Table & Service**:
+   - Added [`InsurancePeriod.java`](src/main/java/de/oberamsystems/slm/model/InsurancePeriod.java), [`InsurancePeriodRepository.java`](src/main/java/de/oberamsystems/slm/model/InsurancePeriodRepository.java), and [`InsurancePeriodService.java`](src/main/java/de/oberamsystems/slm/service/InsurancePeriodService.java) with `provider_name`, GKV/PKV & GPV/PPV configuration, `self_paid_student_kv_pv_monthly`, `valid_from`, `valid_to`, and partial unique index `uq_insurance_period_active ON insurance_period ((1)) WHERE valid_to IS NULL`.
+   - Removed the 6 duplicated KV/PV columns from `working_contract` (retaining workplace- and contract-specific fields such as `employment_type`, `tax_class`, `federal_state`, and `pension_insurance_type`).
+2. **Date-Resolved Payroll & Multi-Contract Deduplication**:
+   - Updated [`PayrollTaxService.java`](src/main/java/de/oberamsystems/slm/service/PayrollTaxService.java) to resolve the `InsurancePeriod` active for each `YearMonth` and deduplicate person-level `selfPaidStudentKvPv` across concurrent contracts by month.
+   - Added **Health & Care Insurance History (GKV / PKV)** UI in [`working-contracts.html`](src/main/resources/templates/working-contracts.html), `listInsurancePeriods`/`addInsurancePeriod` in [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java), and transactional migration [`migration_2026-12-22.sql`](src/main/resources/migration_2026-12-22.sql).
+
+### Consequences & Trade-offs
+- **Benefits**: Exact historical payroll accuracy across Krankenkasse switches (AOK ↔ TK ↔ PKV) and annual `Zusatzbeitrag` hikes with zero contract duplication.
+- **Constraints**: Existing databases that already applied `migration_2026-12-21.sql` must apply [`migration_2026-12-22.sql`](src/main/resources/migration_2026-12-22.sql).
