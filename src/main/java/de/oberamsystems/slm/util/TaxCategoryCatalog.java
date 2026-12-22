@@ -77,10 +77,11 @@ public final class TaxCategoryCatalog {
 					sub("SONDERZAHLUNG_N", "Sonderzahlung / Weihnachtsgeld"),
 					sub("LOHNSTEUERBESCHEINIGUNG", "Jahres-Lohnsteuerbescheinigung (Brutto)"))),
 			group("EINKUENFTE_R", "Renteneinkünfte (Anlage R)", TaxItemDirection.INCOME, TaxAnlageCode.R, List.of(
-					sub("GESETZLICHE_RENTE", "Gesetzliche Rente (GRV)"),
-					sub("PRIVATE_RENTE", "Private Rentenversicherung"),
-					sub("RIESTER_RENTE", "Riester-Rente"),
-					sub("BETRIEBSRENTE", "Betriebsrente"))),
+					sub("GESETZLICHE_RENTE", "Gesetzliche Rente (GRV — Besteuerungsanteil)"),
+					sub("BASISRENTE_RUERUP", "Basisrente / Rürup-Rente (Besteuerungsanteil)"),
+					sub("PRIVATE_RENTE", "Privatrente (Ertragsanteil)"),
+					sub("RIESTER_RENTE", "Riester-Rente (100% steuerpflichtig)"),
+					sub("BETRIEBSRENTE", "Betriebsrente (100% steuerpflichtig)"))),
 			group("EINKUENFTE_KAP", "Kapitalerträge (Anlage KAP)", TaxItemDirection.INCOME, TaxAnlageCode.KAP, List.of(
 					sub("ZINSEN", "Zinsen (Tagesgeld / Festgeld)"),
 					sub("DIVIDENDEN", "Dividenden"),

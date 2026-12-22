@@ -824,5 +824,9 @@ CREATE TABLE tax_declaration (
     commuting_days INTEGER NOT NULL DEFAULT 0 CHECK (commuting_days >= 0),
     commuting_km_one_way INTEGER NOT NULL DEFAULT 0 CHECK (commuting_km_one_way >= 0),
     homeoffice_days INTEGER NOT NULL DEFAULT 0 CHECK (homeoffice_days >= 0),
+    pension_taxable_pct NUMERIC(5, 2) NOT NULL DEFAULT 84.00,
+    private_pension_ertragsanteil_pct NUMERIC(5, 2) NOT NULL DEFAULT 18.00,
+    riester_zulage_received NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    unterhalt_recipient_own_income NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
     notes TEXT
 );

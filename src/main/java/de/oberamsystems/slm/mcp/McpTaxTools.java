@@ -406,6 +406,8 @@ public class McpTaxTools {
 		res.put("baseEinkommensteuerEur", r.baseEinkommensteuer());
 		res.put("kapTaxAppliedEur", r.kapTaxApplied());
 		res.put("kapGuenstigerpruefungApplied", r.kapGuenstigerpruefungApplied());
+		res.put("kinderfreibetragApplied", r.kinderfreibetragApplied());
+		res.put("riesterGuenstigerpruefungApplied", r.riesterGuenstigerpruefungApplied());
 		res.put("directTaxCreditsEur", r.directTaxCredits());
 		res.put("festgesetzteEStEur", r.festgesetzteESt());
 		res.put("solidariteatszuschlagEur", r.solidariteatszuschlag());

@@ -4,7 +4,7 @@
 <head th:replace="~{fragments/layout :: standard-head('Annual Tax Declaration')}"></head>
 
 <body>
-    <header th:replace="~{fragments/layout :: header('Annual Tax Declaration', 'Modular German Einkommensteuererklärung calculator (Anlage N, Sonderausgaben, Vorsorgeaufwand, KAP)', 'bi bi-file-earmark-check', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
+    <header th:replace="~{fragments/layout :: header('Annual Tax Declaration', 'Modular German Einkommensteuererklärung calculator (Anlage N, R, V, AV, Kind, Sonderausgaben, Vorsorgeaufwand, KAP, Unterhalt, AgB)', 'bi bi-file-earmark-check', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
 
     <main class="container mb-5">
         <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
@@ -69,7 +69,11 @@
                     <h3 class="fw-bold mb-0 mt-1"
                         th:classappend="${result.isRefund()} ? 'text-success' : 'text-warning'"
                         th:text="${(result.isRefund() ? '+' : '−') + #numbers.formatDecimal(result.getRefundOrDueAbs(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
-                    <span class="text-muted small" th:if="${result.kapGuenstigerpruefungApplied()}">KAP Günstigerprüfung applied</span>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        <span class="badge bg-info-subtle text-info" th:if="${result.kapGuenstigerpruefungApplied()}">KAP Günstigerprüfung</span>
+                        <span class="badge bg-success-subtle text-success" th:if="${result.kinderfreibetragApplied()}">Kinderfreibetrag</span>
+                        <span class="badge bg-primary-subtle text-primary" th:if="${result.riesterGuenstigerpruefungApplied()}">Riester § 10a</span>
+                    </div>
                 </div>
             </div>
         </section>
@@ -131,6 +135,33 @@
                         <div class="col-md-6">
                             <label class="form-label">KapESt Withheld (€)</label>
                             <input type="number" step="0.01" th:field="*{kapTaxWithheld}" class="form-control form-control-sm" />
+                        </div>
+
+                        <hr class="my-1" />
+                        <h6 class="fw-bold mb-0 text-muted">Additional Anlagen (Kind, R, AV, Unterhalt)</h6>
+                        <div class="col-md-6">
+                            <label class="form-label">Children Count</label>
+                            <input type="number" min="0" th:field="*{childrenCount}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Kindergeld Received (€)</label>
+                            <input type="number" step="0.01" min="0" th:field="*{kindergeldReceived}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">GRV/Basisrente Besteuerungsanteil (%)</label>
+                            <input type="number" step="0.5" min="0" max="100" th:field="*{pensionTaxablePct}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Privatrente Ertragsanteil (%)</label>
+                            <input type="number" step="0.5" min="0" max="100" th:field="*{privatePensionErtragsanteilPct}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Riester Zulage Received (€)</label>
+                            <input type="number" step="0.01" min="0" th:field="*{riesterZulageReceived}" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Unterhalt Recipient Income (€)</label>
+                            <input type="number" step="0.01" min="0" th:field="*{unterhaltRecipientOwnIncome}" class="form-control form-control-sm" />
                         </div>
 
                         <div class="col-12 text-end mt-2">

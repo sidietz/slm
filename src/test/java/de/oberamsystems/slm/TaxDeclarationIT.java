@@ -165,6 +165,12 @@ class TaxDeclarationIT extends AbstractIntegrationTest {
 		mockMvc.perform(get("/tax-declaration").param("year", "2026"))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("Anlage N")))
+				.andExpect(content().string(containsString("Anlage R")))
+				.andExpect(content().string(containsString("Anlage V")))
+				.andExpect(content().string(containsString("Anlage AV")))
+				.andExpect(content().string(containsString("Anlage Kind")))
+				.andExpect(content().string(containsString("Anlage Unterhalt")))
+				.andExpect(content().string(containsString("Anlage Außergewöhnliche Belastungen")))
 				.andExpect(content().string(containsString("Anlage Sonderausgaben")));
 
 		Map<String, Object> mcpDecl = mcpTaxTools.calculateAnnualTaxDeclaration(2026);

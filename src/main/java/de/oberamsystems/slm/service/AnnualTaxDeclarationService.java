@@ -67,6 +67,8 @@ public class AnnualTaxDeclarationService {
 			BigDecimal baseEinkommensteuer,
 			BigDecimal kapTaxApplied,
 			boolean kapGuenstigerpruefungApplied,
+			boolean kinderfreibetragApplied,
+			boolean riesterGuenstigerpruefungApplied,
 			BigDecimal directTaxCredits,
 			BigDecimal festgesetzteESt,
 			BigDecimal solidariteatszuschlag,
@@ -107,7 +109,7 @@ public class AnnualTaxDeclarationService {
 	public AnnualTaxResult calculate(TaxDeclaration declaration, List<TaxItem> items, TaxYearParameters params) {
 		List<AnlageCalculationResult> results = new ArrayList<>();
 
-		// Pass 1: Income-producing Anlagen (sortOrder < 30) to establish GdE
+		// Pass 1: Income-producing Anlagen (sortOrder < 30: N, R, V) to establish GdE (supports rental loss offset)
 		BigDecimal summeEinkuenfte = ZERO;
 		for (TaxAnlageCalculator calc : anlageCalculators) {
 			if (calc.getSortOrder() < 30) {
@@ -117,9 +119,11 @@ public class AnnualTaxDeclarationService {
 				summeEinkuenfte = summeEinkuenfte.add(r.taxableIncomeDelta());
 			}
 		}
+		BigDecimal gde = summeEinkuenfte.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
 		// Pass 2: Deduction & Capital Anlagen (sortOrder >= 30) with known GdE
 		BigDecimal totalDeductions = ZERO;
+		BigDecimal riesterCandidateDeduction = ZERO;
 		BigDecimal directCredits = ZERO;
 		BigDecimal kapTaxableBase = ZERO;
 		BigDecimal kapFlatTax25 = ZERO;
@@ -127,20 +131,68 @@ public class AnnualTaxDeclarationService {
 		for (TaxAnlageCalculator calc : anlageCalculators) {
 			if (calc.getSortOrder() >= 30) {
 				AnlageCalculationResult r = calc.calculate(
-						new TaxDeclarationContext(declaration.getTaxYear(), declaration, params, items, summeEinkuenfte));
+						new TaxDeclarationContext(declaration.getTaxYear(), declaration, params, items, gde));
 				results.add(r);
 				summeEinkuenfte = summeEinkuenfte.add(r.taxableIncomeDelta());
-				totalDeductions = totalDeductions.add(r.deductionFromGdEDelta());
+				if (calc.getAnlageCode() == TaxAnlageCode.AV) {
+					riesterCandidateDeduction = riesterCandidateDeduction.add(r.deductionFromGdEDelta());
+				} else {
+					totalDeductions = totalDeductions.add(r.deductionFromGdEDelta());
+				}
 				directCredits = directCredits.add(r.directTaxCreditDelta());
 				kapTaxableBase = kapTaxableBase.add(r.kapTaxableBase());
 				kapFlatTax25 = kapFlatTax25.add(r.kapFlatTax25());
 			}
 		}
 
-		BigDecimal zvE = summeEinkuenfte.subtract(totalDeductions).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 		boolean isJoint = declaration.getFilingStatus() == TaxFilingStatus.MARRIED_JOINT;
-
+		BigDecimal zvE = gde.subtract(totalDeductions).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 		BigDecimal baseEst = computeESt(zvE, isJoint, params);
+
+		// Anlage AV Riester Günstigerprüfung (§ 10a EStG)
+		boolean riesterApplied = false;
+		BigDecimal riesterAddBack = ZERO;
+		if (riesterCandidateDeduction.signum() > 0) {
+			BigDecimal zulage = declaration.getRiesterZulageReceived().max(BigDecimal.ZERO);
+			BigDecimal zvEWithRiester = zvE.subtract(riesterCandidateDeduction).max(BigDecimal.ZERO);
+			BigDecimal estWithRiester = computeESt(zvEWithRiester, isJoint, params);
+			BigDecimal estSavings = baseEst.subtract(estWithRiester);
+			if (estSavings.compareTo(zulage) > 0) {
+				riesterApplied = true;
+				totalDeductions = totalDeductions.add(riesterCandidateDeduction);
+				zvE = zvEWithRiester.setScale(2, RoundingMode.HALF_UP);
+				baseEst = estWithRiester;
+				riesterAddBack = zulage.setScale(2, RoundingMode.HALF_UP);
+			}
+		}
+
+		// Anlage Kind Günstigerprüfung (§ 31 EStG: Kinderfreibetrag + BEA vs. Kindergeld)
+		boolean kinderfreibetragApplied = false;
+		BigDecimal kindergeldAddBack = ZERO;
+		if (declaration.getChildrenCount() > 0) {
+			BigDecimal perChildFreibetrag = declaration.getTaxYear() <= 2025
+					? new BigDecimal("9600.00")
+					: new BigDecimal("9756.00");
+			BigDecimal totalKinderfreibetrag = perChildFreibetrag
+					.multiply(BigDecimal.valueOf(declaration.getChildrenCount()));
+			BigDecimal monthlyKg = declaration.getTaxYear() <= 2025
+					? new BigDecimal("255.00")
+					: new BigDecimal("259.00");
+			BigDecimal effectiveKindergeld = declaration.getKindergeldReceived().signum() > 0
+					? declaration.getKindergeldReceived()
+					: monthlyKg.multiply(BigDecimal.valueOf(12L * declaration.getChildrenCount()));
+
+			BigDecimal zvEWithKf = zvE.subtract(totalKinderfreibetrag).max(BigDecimal.ZERO);
+			BigDecimal estWithKf = computeESt(zvEWithKf, isJoint, params);
+			BigDecimal estSavings = baseEst.subtract(estWithKf);
+			if (estSavings.compareTo(effectiveKindergeld) > 0) {
+				kinderfreibetragApplied = true;
+				totalDeductions = totalDeductions.add(totalKinderfreibetrag);
+				zvE = zvEWithKf.setScale(2, RoundingMode.HALF_UP);
+				baseEst = estWithKf;
+				kindergeldAddBack = effectiveKindergeld.setScale(2, RoundingMode.HALF_UP);
+			}
+		}
 
 		// Anlage KAP Günstigerprüfung: compare Abgeltungsteuer 25% vs. progressive tariff on (zvE + taxableKap)
 		BigDecimal kapTaxApplied = ZERO;
@@ -156,7 +208,11 @@ public class AnnualTaxDeclarationService {
 			}
 		}
 
-		BigDecimal festgesetzteEst = baseEst.add(kapTaxApplied).subtract(directCredits)
+		BigDecimal festgesetzteEst = baseEst
+				.add(kapTaxApplied)
+				.add(riesterAddBack)
+				.add(kindergeldAddBack)
+				.subtract(directCredits)
 				.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
 		// Solidaritätszuschlag
@@ -198,6 +254,8 @@ public class AnnualTaxDeclarationService {
 				baseEst.setScale(2, RoundingMode.HALF_UP),
 				kapTaxApplied.setScale(2, RoundingMode.HALF_UP),
 				kapGuenstiger,
+				kinderfreibetragApplied,
+				riesterApplied,
 				directCredits.setScale(2, RoundingMode.HALF_UP),
 				festgesetzteEst,
 				soli,
@@ -208,9 +266,6 @@ public class AnnualTaxDeclarationService {
 				results);
 	}
 
-	/**
-	 * 1-click import from PayrollTaxService into the year's TaxDeclaration & TaxItems.
-	 */
 	@Transactional
 	public TaxDeclaration importFromPayroll(int taxYear) {
 		ZonedDateTime refDate = ZonedDateTime.of(taxYear, 12, 31, 23, 0, 0, 0, TimeZoneConfig.getZoneId());
