@@ -1,10 +1,12 @@
 package de.oberamsystems.slm.controller;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
+import de.oberamsystems.slm.service.WorkingContractService;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +38,15 @@ public class SessionController {
 
 	@Autowired
 	private WorkingSessionRepository workingSessionRepo;
+
+	@Autowired
+	private FreelanceSessionRepository freelanceSessionRepo;
+
+	@Autowired
+	private WorkingContractRepository workingContractRepo;
+
+	@Autowired
+	private WorkingContractService workingContractService;
 
 	@Autowired
 	private LearningSessionRepository learningSessionRepo;
@@ -104,6 +115,7 @@ public class SessionController {
 		} else if ("PRODUCTIVITY".equalsIgnoreCase(type)) {
 			filteredSessions = rangeSessions.stream()
 					.filter(s -> s instanceof CodingSession || s instanceof WorkingSession
+							|| s instanceof FreelanceSession
 							|| s instanceof LearningSession || s instanceof ReadingSession
 							|| s instanceof LectureSession)
 					.collect(Collectors.toList());
@@ -162,6 +174,7 @@ public class SessionController {
 		List<Session> statsSource = "ALL".equalsIgnoreCase(type)
 				? rangeSessions.stream()
 						.filter(s -> s instanceof CodingSession || s instanceof WorkingSession
+								|| s instanceof FreelanceSession
 								|| s instanceof LearningSession || s instanceof ReadingSession
 								|| s instanceof LectureSession)
 						.collect(Collectors.toList())
@@ -196,6 +209,7 @@ public class SessionController {
 					: (s.getDuration() != null ? s.getDuration() : Duration.ZERO);
 			totalLifeDuration = totalLifeDuration.plus(d);
 			if (s instanceof CodingSession || s instanceof WorkingSession
+					|| s instanceof FreelanceSession
 					|| s instanceof LearningSession || s instanceof ReadingSession
 					|| s instanceof LectureSession) {
 				productivityDuration = productivityDuration.plus(d);
@@ -236,6 +250,7 @@ public class SessionController {
 		// Blank session models for form binding
 		model.addAttribute("codingSession", new CodingSession());
 		model.addAttribute("workingSession", new WorkingSession());
+		model.addAttribute("freelanceSession", new FreelanceSession());
 		model.addAttribute("learningSession", new LearningSession());
 		model.addAttribute("gamingSession", new GamingSession());
 		model.addAttribute("readingSession", new ReadingSession());
@@ -279,24 +294,63 @@ public class SessionController {
 		return "redirect:/coding-sessions";
 	}
 
+	@GetMapping("/freelance-sessions")
+	public String viewFreelanceSessions(Model model) {
+		List<FreelanceSession> list = freelanceSessionRepo.findAll();
+		list.sort(Comparator.comparing(FreelanceSession::getStart, Comparator.nullsLast(Comparator.reverseOrder())));
+		model.addAttribute("sessions", list);
+		model.addAttribute("employers", employerRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
+		FreelanceSession fs = new FreelanceSession();
+		fs.setStart(OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES));
+		fs.setEnd(null);
+		fs.setBillable(true);
+		model.addAttribute("freelanceSession", fs);
+		return "freelance-sessions";
+	}
+
+	@PostMapping("/freelance-sessions")
+	public String submitFreelanceSessionDirect(@ModelAttribute FreelanceSession session,
+			@RequestParam(required = false, defaultValue = "0") Long breakMinutes) {
+		initializeSessionStatus(session, breakMinutes);
+		freelanceSessionRepo.save(session);
+		return "redirect:/freelance-sessions";
+	}
+
+	@PostMapping("/sessions/freelance")
+	public String submitFreelanceSession(@ModelAttribute FreelanceSession session,
+			@RequestParam(required = false, defaultValue = "0") Long breakMinutes) {
+		initializeSessionStatus(session, breakMinutes);
+		freelanceSessionRepo.save(session);
+		return "redirect:/sessions?type=FREELANCE";
+	}
+
 	@GetMapping("/working-sessions")
 	public String viewWorkingSessions(Model model) {
 		List<WorkingSession> list = workingSessionRepo.findAll();
 		list.sort(Comparator.comparing(WorkingSession::getStart, Comparator.nullsLast(Comparator.reverseOrder())));
 		model.addAttribute("sessions", list);
-		model.addAttribute("employers", employerRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
+		List<WorkingContract> activeContracts = workingContractService.listActiveContracts();
+		model.addAttribute("activeContracts", activeContracts);
+		java.util.Map<UUID, SalaryPeriod> activePeriodByContract = new java.util.LinkedHashMap<>();
+		for (WorkingContract c : activeContracts) {
+			if (c.getId() != null) {
+				workingContractService.findActiveSalaryPeriod(c.getId())
+						.ifPresent(sp -> activePeriodByContract.put(c.getId(), sp));
+			}
+		}
+		model.addAttribute("activePeriodByContract", activePeriodByContract);
 		WorkingSession ws = new WorkingSession();
 		ws.setStart(OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES));
 		ws.setEnd(null);
-		ws.setBillable(true);
 		model.addAttribute("workingSession", ws);
 		return "working-sessions";
 	}
 
 	@PostMapping("/working-sessions")
 	public String submitWorkingSessionDirect(@ModelAttribute WorkingSession session,
+			@RequestParam(required = false) UUID workingContractId,
 			@RequestParam(required = false, defaultValue = "0") Long breakMinutes) {
-		initializeSessionStatus(session, breakMinutes);
+		prepareContractWorkingSession(session, workingContractId, breakMinutes);
 		workingSessionRepo.save(session);
 		return "redirect:/working-sessions";
 	}
@@ -311,10 +365,28 @@ public class SessionController {
 
 	@PostMapping("/sessions/working")
 	public String submitWorkingSession(@ModelAttribute WorkingSession session,
+			@RequestParam(required = false) UUID workingContractId,
 			@RequestParam(required = false, defaultValue = "0") Long breakMinutes) {
-		initializeSessionStatus(session, breakMinutes);
+		prepareContractWorkingSession(session, workingContractId, breakMinutes);
 		workingSessionRepo.save(session);
 		return "redirect:/sessions?type=WORKING";
+	}
+
+	private void prepareContractWorkingSession(WorkingSession session, @org.jspecify.annotations.Nullable UUID workingContractId,
+			Long breakMinutes) {
+		initializeSessionStatus(session, breakMinutes);
+		UUID cId = workingContractId != null ? workingContractId
+				: (session.getWorkingContract() != null ? session.getWorkingContract().getId() : null);
+		if (cId != null) {
+			WorkingContract contract = workingContractRepo.findById(cId)
+					.orElseThrow(() -> new IllegalArgumentException("Working contract not found: " + cId));
+			session.setWorkingContract(contract);
+			if (session.getSalaryPeriod() == null) {
+				LocalDate sessionDate = session.getStart().atZoneSameInstant(TimeZoneConfig.getZoneId()).toLocalDate();
+				SalaryPeriod resolved = workingContractService.resolveSalaryPeriodForDate(cId, sessionDate);
+				session.setSalaryPeriod(resolved);
+			}
+		}
 	}
 
 	@PostMapping("/sessions/learning")
@@ -549,6 +621,7 @@ public class SessionController {
 		model.addAttribute("books", bookRepo.findAll(Sort.by(Sort.Direction.ASC, "title")));
 		model.addAttribute("sportTypes", sportTypeRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
 		model.addAttribute("employers", employerRepo.findAll(Sort.by(Sort.Direction.ASC, "name")));
+		model.addAttribute("activeContracts", workingContractService.listActiveContracts());
 		model.addAttribute("courses", courseRepo.findAll(Sort.by(Sort.Direction.ASC, "title")));
 		model.addAttribute("lectureActivityTypes", LectureActivityType.values());
 	}

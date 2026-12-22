@@ -10,36 +10,40 @@ import static org.junit.jupiter.api.Assertions.*;
 public class WorkingSessionTest {
 
 	@Test
-	public void testWorkingSessionGettersAndSetters() {
-		WorkingSession ws = new WorkingSession();
+	public void testFreelanceSessionGettersAndSetters() {
+		FreelanceSession fs = new FreelanceSession();
 		Employer employer = new Employer(1L, "Acme Corp");
-		ws.setEmployer(employer);
-		ws.setProject("Enterprise Cloud");
-		ws.setBillable(true);
-		ws.setHourlyRate(new BigDecimal("125.50"));
-		ws.setTaskCategory("Backend Development");
-		ws.setStart(OffsetDateTime.now().minusHours(2));
-		ws.setEnd(OffsetDateTime.now());
-		ws.prePersist();
+		fs.setEmployer(employer);
+		fs.setProject("Enterprise Cloud");
+		fs.setBillable(true);
+		fs.setHourlyRate(new BigDecimal("125.50"));
+		fs.setTaskCategory("Backend Development");
+		fs.setStart(OffsetDateTime.now().minusHours(2));
+		fs.setEnd(OffsetDateTime.now());
+		fs.prePersist();
 
-		assertNotNull(ws.getId());
-		assertEquals(employer, ws.getEmployer());
-		assertEquals("Enterprise Cloud", ws.getProject());
-		assertTrue(ws.getBillable());
-		assertEquals(new BigDecimal("125.50"), ws.getHourlyRate());
-		assertEquals("Backend Development", ws.getTaskCategory());
-		assertTrue(ws.toString().contains("Enterprise Cloud"));
-		assertTrue(ws.toString().contains("Acme Corp"));
+		assertNotNull(fs.getId());
+		assertEquals(employer, fs.getEmployer());
+		assertEquals("Enterprise Cloud", fs.getProject());
+		assertTrue(fs.getBillable());
+		assertEquals(new BigDecimal("125.50"), fs.getHourlyRate());
+		assertEquals("Backend Development", fs.getTaskCategory());
+		assertTrue(fs.toString().contains("Enterprise Cloud"));
+		assertTrue(fs.toString().contains("Acme Corp"));
 	}
 
 	@Test
-	public void testWorkingSessionConstructor() {
-		Employer employer = new Employer(2L, "Globex");
-		WorkingSession ws = new WorkingSession(employer, "Core API", false, new BigDecimal("95.00"), "Consulting");
-		assertEquals(employer, ws.getEmployer());
-		assertEquals("Core API", ws.getProject());
-		assertFalse(ws.getBillable());
-		assertEquals(new BigDecimal("95.00"), ws.getHourlyRate());
-		assertEquals("Consulting", ws.getTaskCategory());
+	public void testWorkingSessionContractBinding() {
+		WorkingContract contract = new WorkingContract();
+		contract.setTitle("Werkstudent Dev");
+		SalaryPeriod period = new SalaryPeriod();
+		period.setHourlyRate(new BigDecimal("22.50"));
+
+		WorkingSession ws = new WorkingSession(contract, period, "Backend Sprint", "Development");
+		assertEquals(contract, ws.getWorkingContract());
+		assertEquals(period, ws.getSalaryPeriod());
+		assertEquals("Backend Sprint", ws.getProject());
+		assertEquals("Development", ws.getTaskCategory());
+		assertTrue(ws.toString().contains("Backend Sprint"));
 	}
 }

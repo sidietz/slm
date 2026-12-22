@@ -8,11 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface WorkingSessionRepository extends JpaRepository<WorkingSession, UUID> {
 
-	List<WorkingSession> findByEmployer(Employer employer);
-
-	List<WorkingSession> findByProject(String project);
-
-	List<WorkingSession> findByBillable(Boolean billable);
+	List<WorkingSession> findByWorkingContractIdOrderByStartDesc(UUID workingContractId);
 
 	List<WorkingSession> findAllByOrderByStartDesc();
 

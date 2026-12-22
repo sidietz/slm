@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: standard-head('Working Contracts & Salary Periods')}"></head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('Working Contracts', 'Configure employment contracts, tax & insurance settings, salary periods, and special payments', 'bi bi-file-earmark-person', 'theme-work', '/finance-management', 'Finance Management')}"></header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show" role="alert">
+            <span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+            <div class="d-flex gap-2">
+                <a th:href="@{/tax}" class="btn btn-outline-danger btn-sm fw-semibold">
+                    <i class="bi bi-percent me-1"></i> Tax Calculator
+                </a>
+                <a th:href="@{/salary}" class="btn btn-outline-success btn-sm fw-semibold">
+                    <i class="bi bi-cash-stack me-1"></i> Salary Overview
+                </a>
+                <a th:href="@{/working-sessions}" class="btn btn-outline-primary btn-sm fw-semibold">
+                    <i class="bi bi-briefcase me-1"></i> Working Sessions
+                </a>
+            </div>
+            <button type="button" class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newContractModal">
+                <i class="bi bi-plus-circle me-1"></i> New Working Contract
+            </button>
+        </div>
+
+        <div th:if="${contracts.empty}" class="card slm-card p-5 text-center text-muted">
+            <i class="bi bi-file-earmark-person fs-1 d-block mb-2"></i>
+            No working contracts yet. Create your first contract above to track employment hours, wage increases, and taxes.
+        </div>
+
+        <div class="vstack gap-4">
+            <div class="card slm-card p-4" th:each="c : ${contracts}">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 pb-3 mb-3 border-bottom">
+                    <div>
+                        <div class="d-flex align-items-center flex-wrap gap-2">
+                            <h2 class="h5 fw-bold mb-0" th:text="${c.title}">Contract Title</h2>
+                            <span th:if="${c.active}" class="badge bg-success-subtle text-success">Active</span>
+                            <span th:if="${!c.active}" class="badge bg-secondary-subtle text-secondary">Ended</span>
+                            <span class="badge bg-primary-subtle text-primary" th:text="${c.employmentType.displayName}">Regular</span>
+                            <span class="badge bg-light text-dark border" th:text="${'StKl ' + c.taxClass + ' · ' + c.federalState}">StKl 1 · BY</span>
+                            <span th:if="${c.churchTax}" class="badge bg-light text-dark border">KiSt</span>
+                            <span th:if="${c.minijobPauschalsteuer}" class="badge bg-info-subtle text-info">2% Pauschalsteuer</span>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            <strong th:text="${c.employer != null ? c.employer.name : 'Unknown'}">Employer</strong>
+                            &middot; Since <span th:text="${#temporals.format(c.startDate, 'dd.MM.yyyy')}">01.01.2026</span>
+                            <span th:if="${c.endDate != null}" th:text="${' – ' + #temporals.format(c.endDate, 'dd.MM.yyyy')}"></span>
+                            &middot; KV: <span th:text="${c.healthInsuranceType.displayName}">GKV</span>
+                            &middot; PV: <span th:text="${c.careInsuranceType.displayName}">GPV</span>
+                            &middot; RV: <span th:text="${c.pensionInsuranceType.displayName}">GRV</span>
+                            <span th:if="${c.selfPaidStudentKvPvMonthly != null}"
+                                  th:text="${' · Self-paid Student KV/PV: ' + c.selfPaidStudentKvPvMonthly + ' €/mo'}"></span>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-sm btn-outline-success fw-semibold"
+                                data-bs-toggle="modal" data-bs-target="#addSalaryPeriodModal"
+                                th:data-contract-id="${c.id}" th:data-contract-title="${c.title}"
+                                onclick="openSalaryPeriodModal(this)">
+                            <i class="bi bi-graph-up-arrow me-1"></i> Add Wage Increase
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning fw-semibold"
+                                data-bs-toggle="modal" data-bs-target="#addSpecialPaymentModal"
+                                th:data-contract-id="${c.id}" th:data-contract-title="${c.title}"
+                                th:data-hourly-rate="${activePeriodByContract[c.id] != null ? activePeriodByContract[c.id].hourlyRate : ''}"
+                                onclick="openSpecialPaymentModal(this)">
+                            <i class="bi bi-gift me-1"></i> Add Special Payment / Overtime
+                        </button>
+                        <form th:action="@{/working-contracts/{id}/toggle-active(id=${c.id})}" method="post" class="d-inline">
+                            <input type="hidden" name="active" th:value="${!c.active}" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                    th:text="${c.active ? 'End Contract' : 'Reactivate'}">End</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Salary Periods Table -->
+                <h3 class="h6 fw-bold text-muted text-uppercase mb-2">Salary Periods</h3>
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Valid From</th>
+                                <th>Valid To</th>
+                                <th>Pay Type</th>
+                                <th class="text-end">Rate / Monthly Gross</th>
+                                <th>Notes</th>
+                                <th class="text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="sp : ${periodsByContract[c.id]}">
+                                <td th:text="${#temporals.format(sp.validFrom, 'dd.MM.yyyy')}">01.01.2026</td>
+                                <td th:text="${sp.validTo != null ? #temporals.format(sp.validTo, 'dd.MM.yyyy') : 'Ongoing'}">Ongoing</td>
+                                <td th:text="${sp.payType.displayName}">Hourly</td>
+                                <td class="text-end fw-bold"
+                                    th:text="${sp.payType.name() == 'HOURLY' ? (#numbers.formatDecimal(sp.hourlyRate, 1, 'POINT', 2, 'COMMA') + ' €/h') : (#numbers.formatDecimal(sp.monthlyGross, 1, 'POINT', 2, 'COMMA') + ' €/mo')}">20,00 €/h</td>
+                                <td class="text-muted small" th:text="${sp.notes ?: '—'}"></td>
+                                <td class="text-center">
+                                    <span th:if="${sp.active}" class="badge bg-success-subtle text-success">Active</span>
+                                    <span th:if="${!sp.active}" class="badge bg-secondary-subtle text-secondary">Closed</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Special Payments / Overtime Table -->
+                <div th:if="${paymentsByContract[c.id] != null and !paymentsByContract[c.id].empty}">
+                    <h3 class="h6 fw-bold text-muted text-uppercase mb-2 mt-3">Special Payments &amp; Overtime Payouts</h3>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Type</th>
+                                    <th>Tax Treatment</th>
+                                    <th class="text-end">Overtime h</th>
+                                    <th class="text-end">Gross (€)</th>
+                                    <th>Description</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="p : ${paymentsByContract[c.id]}">
+                                    <td th:text="${#temporals.format(p.paymentDate, 'dd.MM.yyyy')}">01.12.2026</td>
+                                    <td class="fw-semibold" th:text="${p.paymentType.displayName}">Weihnachtsgeld</td>
+                                    <td>
+                                        <span th:if="${p.einmalbezug}" class="badge bg-warning-subtle text-warning-emphasis">Einmalbezug (§ 39b EStG)</span>
+                                        <span th:if="${!p.einmalbezug}" class="badge bg-light text-dark border">Laufender Arbeitslohn</span>
+                                    </td>
+                                    <td class="text-end" th:text="${p.overtimeHours != null ? p.overtimeHours + ' h' : '—'}">—</td>
+                                    <td class="text-end fw-bold text-success" th:text="${#numbers.formatDecimal(p.grossAmount, 1, 'POINT', 2, 'COMMA') + ' €'}">500,00 €</td>
+                                    <td class="text-muted small" th:text="${p.description ?: '—'}"></td>
+                                    <td class="text-end">
+                                        <form th:action="@{/working-contracts/special-payments/{pid}/delete(pid=${p.id})}" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: New Working Contract -->
+    <div class="modal fade" id="newContractModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form th:action="@{/working-contracts}" method="post" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">New Working Contract</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Employer <span class="text-danger">*</span></label>
+                        <select name="employerId" class="form-select" required>
+                            <option value="">-- Select Employer --</option>
+                            <option th:each="e : ${employers}" th:value="${e.id}" th:text="${e.name}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Contract Title <span class="text-danger">*</span></label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Werkstudent Software Dev" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Start Date <span class="text-danger">*</span></label>
+                        <input type="date" name="startDate" class="form-control" th:value="${today}" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Employment Type</label>
+                        <select name="employmentType" class="form-select">
+                            <option th:each="et : ${employmentTypes}" th:value="${et.name()}" th:text="${et.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Weekly Hours</label>
+                        <input type="number" step="0.5" name="weeklyHours" class="form-control" placeholder="20.0" />
+                    </div>
+
+                    <hr class="my-1" />
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Initial Pay Type</label>
+                        <select name="payType" class="form-select" id="newContractPayType" onchange="togglePayFields('newContractPayType','newContractHourlyWrap','newContractMonthlyWrap')">
+                            <option th:each="pt : ${payTypes}" th:value="${pt.name()}" th:text="${pt.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4" id="newContractHourlyWrap">
+                        <label class="form-label fw-semibold">Hourly Rate (€)</label>
+                        <input type="number" step="0.01" name="hourlyRate" class="form-control" placeholder="20.00" />
+                    </div>
+                    <div class="col-md-4 d-none" id="newContractMonthlyWrap">
+                        <label class="form-label fw-semibold">Monthly Gross (€)</label>
+                        <input type="number" step="0.01" name="monthlyGross" class="form-control" placeholder="3500.00" />
+                    </div>
+
+                    <hr class="my-1" />
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Tax Class (StKl)</label>
+                        <select name="taxClass" class="form-select">
+                            <option value="1" selected>I (Single)</option>
+                            <option value="2">II (Single Parent)</option>
+                            <option value="3">III (Married Higher)</option>
+                            <option value="4">IV (Married Equal)</option>
+                            <option value="5">V (Married Lower)</option>
+                            <option value="6">VI (Second Job)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Federal State</label>
+                        <input type="text" name="federalState" class="form-control" value="BY" maxlength="2" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label fw-semibold">Children Count</label>
+                        <input type="number" min="0" name="childrenCount" class="form-control" value="0" />
+                    </div>
+                    <div class="col-md-3 d-flex flex-column justify-content-end gap-1">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="churchTax" value="true" id="ncChurchTax" />
+                            <label class="form-check-label small" for="ncChurchTax">Church Tax (KiSt)</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="childlessOver23" value="true" id="ncChildless" />
+                            <label class="form-check-label small" for="ncChildless">Childless &ge; 23 (PV+)</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="minijobPauschalsteuer" value="true" id="ncPauschal" />
+                            <label class="form-check-label small" for="ncPauschal">Minijob 2% Pauschal</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Health Insurance (KV)</label>
+                        <select name="healthInsuranceType" class="form-select">
+                            <option th:each="h : ${healthInsuranceTypes}" th:value="${h.name()}" th:text="${h.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">GKV Zusatzbeitrag (%)</label>
+                        <input type="number" step="0.01" name="gkvZusatzbeitragPct" class="form-control" value="2.50" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">PKV Monthly Emp. (€)</label>
+                        <input type="number" step="0.01" name="pkvMonthlyEmployee" class="form-control" placeholder="Optional" />
+                    </div>
+
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Care Insurance (PV)</label>
+                        <select name="careInsuranceType" class="form-select">
+                            <option th:each="ci : ${careInsuranceTypes}" th:value="${ci.name()}" th:text="${ci.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">PPV Monthly Emp. (€)</label>
+                        <input type="number" step="0.01" name="ppvMonthlyEmployee" class="form-control" placeholder="Optional" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Pension (RV)</label>
+                        <select name="pensionInsuranceType" class="form-select">
+                            <option th:each="pi : ${pensionInsuranceTypes}" th:value="${pi.name()}" th:text="${pi.displayName}"></option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Self-Paid Student KV/PV (€/mo)</label>
+                        <input type="number" step="0.01" name="selfPaidStudentKvPvMonthly" class="form-control" placeholder="Optional (Werkstudent only)" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Notes</label>
+                        <input type="text" name="notes" class="form-control" placeholder="Optional contract notes" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Create Contract</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Add Salary Period (Wage Increase) -->
+    <div class="modal fade" id="addSalaryPeriodModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="salaryPeriodForm" method="post" class="modal-content">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Add Wage Increase — <span id="spContractTitle"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Valid From <span class="text-danger">*</span></label>
+                        <input type="date" name="validFrom" class="form-control" th:value="${today}" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Pay Type</label>
+                        <select name="payType" class="form-select" id="spPayType" onchange="togglePayFields('spPayType','spHourlyWrap','spMonthlyWrap')">
+                            <option th:each="pt : ${payTypes}" th:value="${pt.name()}" th:text="${pt.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-12" id="spHourlyWrap">
+                        <label class="form-label fw-semibold">New Hourly Rate (€)</label>
+                        <input type="number" step="0.01" name="hourlyRate" class="form-control" />
+                    </div>
+                    <div class="col-12 d-none" id="spMonthlyWrap">
+                        <label class="form-label fw-semibold">New Monthly Gross (€)</label>
+                        <input type="number" step="0.01" name="monthlyGross" class="form-control" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Notes</label>
+                        <input type="text" name="notes" class="form-control" placeholder="e.g. Annual raise" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success fw-semibold">Activate New Salary Period</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Add Special Payment / Overtime -->
+    <div class="modal fade" id="addSpecialPaymentModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="specialPaymentForm" method="post" class="modal-content">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Add Special Payment — <span id="payContractTitle"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Payment Type</label>
+                        <select name="paymentType" class="form-select" id="payTypeSelect" onchange="onSpecialPaymentTypeChange()">
+                            <option th:each="st : ${specialPaymentTypes}" th:value="${st.name()}" th:text="${st.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Payment Date <span class="text-danger">*</span></label>
+                        <input type="date" name="paymentDate" class="form-control" th:value="${today}" required />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Overtime Hours (optional)</label>
+                        <input type="number" step="0.25" name="overtimeHours" id="overtimeHoursInput" class="form-control" oninput="autoCalcOvertime()" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold">Gross Amount (€) <span class="text-danger">*</span></label>
+                        <input type="number" step="0.01" name="grossAmount" id="specialGrossInput" class="form-control" required />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="einmalbezug" value="true" id="einmalbezugCheck" checked />
+                            <label class="form-check-label small" for="einmalbezugCheck">
+                                One-time special payment (<em>Einmalbezug</em>, § 39b Abs. 3 EStG — uncheck for regular monthly overtime payout)
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Description</label>
+                        <input type="text" name="description" class="form-control" placeholder="e.g. Weihnachtsgeld 2026 or Q4 Overtime" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning fw-semibold">Save Payment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let currentModalHourlyRate = null;
+
+        function togglePayFields(selectId, hourlyId, monthlyId) {
+            const val = document.getElementById(selectId).value;
+            document.getElementById(hourlyId).classList.toggle('d-none', val !== 'HOURLY');
+            document.getElementById(monthlyId).classList.toggle('d-none', val !== 'MONTHLY_FIXED');
+        }
+
+        function openSalaryPeriodModal(btn) {
+            const id = btn.getAttribute('data-contract-id');
+            document.getElementById('spContractTitle').textContent = btn.getAttribute('data-contract-title');
+            document.getElementById('salaryPeriodForm').action = '/working-contracts/' + id + '/salary-periods';
+        }
+
+        function openSpecialPaymentModal(btn) {
+            const id = btn.getAttribute('data-contract-id');
+            document.getElementById('payContractTitle').textContent = btn.getAttribute('data-contract-title');
+            document.getElementById('specialPaymentForm').action = '/working-contracts/' + id + '/special-payments';
+            const rateStr = btn.getAttribute('data-hourly-rate');
+            currentModalHourlyRate = rateStr ? parseFloat(rateStr) : null;
+        }
+
+        function onSpecialPaymentTypeChange() {
+            const t = document.getElementById('payTypeSelect').value;
+            document.getElementById('einmalbezugCheck').checked = (t !== 'OVERTIME_PAYOUT');
+        }
+
+        function autoCalcOvertime() {
+            const hrs = parseFloat(document.getElementById('overtimeHoursInput').value);
+            if (!isNaN(hrs) && currentModalHourlyRate) {
+                document.getElementById('specialGrossInput').value = (hrs * currentModalHourlyRate).toFixed(2);
+            }
+        }
+    </script>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
@@ -48,12 +49,18 @@ import de.oberamsystems.slm.model.SportSession;
 import de.oberamsystems.slm.model.SportSessionRepository;
 import de.oberamsystems.slm.model.SportType;
 import de.oberamsystems.slm.model.SportTypeRepository;
+import de.oberamsystems.slm.model.FreelanceSession;
+import de.oberamsystems.slm.model.FreelanceSessionRepository;
+import de.oberamsystems.slm.model.SalaryPeriod;
+import de.oberamsystems.slm.model.WorkingContract;
+import de.oberamsystems.slm.model.WorkingContractRepository;
 import de.oberamsystems.slm.model.WorkingSession;
 import de.oberamsystems.slm.model.WorkingSessionRepository;
 import de.oberamsystems.slm.service.SalaryService;
 import de.oberamsystems.slm.service.SalaryService.EmployerBreakdownRow;
 import de.oberamsystems.slm.service.SalaryService.SalaryReport;
 import de.oberamsystems.slm.service.SalaryService.SalarySessionRow;
+import de.oberamsystems.slm.service.WorkingContractService;
 import de.oberamsystems.slm.util.SalaryTimeRange;
 
 @Service
@@ -70,6 +77,15 @@ public class McpSessionTools {
 
 	@Autowired
 	private WorkingSessionRepository workingRepo;
+
+	@Autowired
+	private FreelanceSessionRepository freelanceRepo;
+
+	@Autowired
+	private WorkingContractRepository workingContractRepo;
+
+	@Autowired
+	private WorkingContractService workingContractService;
 
 	@Autowired
 	private EmployerRepository employerRepo;
@@ -125,7 +141,7 @@ public class McpSessionTools {
 			}
 			long minutes = (d != null && !d.isNegative()) ? d.toMinutes() : 0;
 
-			if (s instanceof CodingSession || s instanceof WorkingSession || s instanceof LearningSession || s instanceof ReadingSession || s instanceof LectureSession) {
+			if (s instanceof CodingSession || s instanceof WorkingSession || s instanceof FreelanceSession || s instanceof LearningSession || s instanceof ReadingSession || s instanceof LectureSession) {
 				productivityMinutes += minutes;
 			} else if (s instanceof SportSession) {
 				sportMinutes += minutes;
@@ -164,7 +180,7 @@ public class McpSessionTools {
 
 		List<Session> filtered = all.stream().filter(s -> {
 			if ("ALL".equals(cat)) return true;
-			if ("PRODUCTIVITY".equals(cat)) return s instanceof CodingSession || s instanceof WorkingSession || s instanceof LearningSession || s instanceof ReadingSession || s instanceof LectureSession;
+			if ("PRODUCTIVITY".equals(cat)) return s instanceof CodingSession || s instanceof WorkingSession || s instanceof FreelanceSession || s instanceof LearningSession || s instanceof ReadingSession || s instanceof LectureSession;
 			if ("SPORT".equals(cat)) return s instanceof SportSession;
 			if ("WELLNESS".equals(cat)) return s instanceof MeditationSession || s instanceof SleepSession;
 			if ("LEISURE".equals(cat)) return s instanceof GamingSession;
@@ -290,6 +306,9 @@ public class McpSessionTools {
 				map.put("ticket", cs.getTicket());
 			} else if (s instanceof WorkingSession ws) {
 				map.put("project", ws.getProject());
+				map.put("contract", ws.getWorkingContract() != null ? ws.getWorkingContract().getTitle() : null);
+			} else if (s instanceof FreelanceSession fs) {
+				map.put("project", fs.getProject());
 			} else if (s instanceof ReadingSession rs && rs.getBook() != null) {
 				map.put("book", rs.getBook().getTitle());
 			}
@@ -314,11 +333,32 @@ public class McpSessionTools {
 				cs.setProject(titleOrProject != null ? titleOrProject : "General Coding");
 				s = cs;
 			}
+			case "FREELANCE" -> {
+				FreelanceSession fs = new FreelanceSession();
+				fs.setProject(titleOrProject != null ? titleOrProject : "Freelance Work");
+				fs.setBillable(true);
+				s = fs;
+			}
 			case "WORKING" -> {
-				WorkingSession ws = new WorkingSession();
-				ws.setProject(titleOrProject != null ? titleOrProject : "General Work");
-				ws.setBillable(true);
-				s = ws;
+				List<WorkingContract> activeContracts = workingContractService.listActiveContracts();
+				if (activeContracts.isEmpty()) {
+					FreelanceSession fs = new FreelanceSession();
+					fs.setProject(titleOrProject != null ? titleOrProject : "General Work");
+					fs.setBillable(true);
+					s = fs;
+				} else {
+					WorkingContract c = activeContracts.get(0);
+					UUID cId = c.getId();
+					if (cId == null) {
+						throw new IllegalStateException("Active working contract has no ID");
+					}
+					SalaryPeriod sp = workingContractService.resolveSalaryPeriodForDate(cId, now.toLocalDate());
+					WorkingSession ws = new WorkingSession();
+					ws.setWorkingContract(c);
+					ws.setSalaryPeriod(sp);
+					ws.setProject(titleOrProject != null ? titleOrProject : c.getTitle());
+					s = ws;
+				}
 			}
 			case "LEARNING" -> {
 				LearningSession ls = new LearningSession();
@@ -352,9 +392,10 @@ public class McpSessionTools {
 				s = gs;
 			}
 			default -> {
-				WorkingSession ws = new WorkingSession();
-				ws.setProject(titleOrProject != null ? titleOrProject : "General Work");
-				s = ws;
+				FreelanceSession fs = new FreelanceSession();
+				fs.setProject(titleOrProject != null ? titleOrProject : "General Work");
+				fs.setBillable(true);
+				s = fs;
 			}
 		}
 
@@ -420,7 +461,35 @@ public class McpSessionTools {
 		return res;
 	}
 
-	@Tool(description = "Retrieve recent working sessions ordered by most recent first, including client/employer, project, hourly rate, billable flag, task category, and durations")
+	@Tool(description = "Retrieve recent freelance sessions ordered by most recent first, including client/employer, project, hourly rate, billable flag, task category, and durations")
+	public List<Map<String, Object>> getRecentFreelanceSessions(
+			@ToolParam(description = "Maximum number of recent freelance sessions to return (default 5)", required = false) @Nullable Integer limit) {
+		int max = (limit != null && limit > 0) ? limit : 5;
+		return freelanceRepo.findAllByOrderByStartDesc().stream()
+				.limit(max)
+				.map(fs -> {
+					Map<String, Object> map = new LinkedHashMap<>();
+					map.put("id", String.valueOf(fs.getId()));
+					map.put("start", fs.getStart() != null ? fs.getStart().toString() : null);
+					map.put("end", fs.getEnd() != null ? fs.getEnd().toString() : null);
+					map.put("durationMinutes", fs.getDuration() != null ? fs.getDuration().toMinutes() : null);
+					map.put("breakMinutes", fs.getBreakDuration() != null ? fs.getBreakDuration().toMinutes() : 0L);
+					map.put("netDurationMinutes", fs.getNetDuration() != null ? fs.getNetDuration().toMinutes() : null);
+					map.put("employerId", fs.getEmployer() != null ? fs.getEmployer().getId() : null);
+					map.put("employerName", fs.getEmployer() != null ? fs.getEmployer().getName() : null);
+					map.put("project", fs.getProject());
+					map.put("hourlyRate", fs.getHourlyRate());
+					map.put("billable", fs.getBillable());
+					map.put("taskCategory", fs.getTaskCategory());
+					map.put("focusRating", fs.getFocusRating());
+					map.put("outcomeSummary", fs.getOutcomeSummary());
+					map.put("comment", fs.getComment());
+					return map;
+				})
+				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Retrieve recent employment working sessions ordered by most recent first, including working contract, frozen salary period, project, task category, and durations")
 	public List<Map<String, Object>> getRecentWorkingSessions(
 			@ToolParam(description = "Maximum number of recent working sessions to return (default 5)", required = false) @Nullable Integer limit) {
 		int max = (limit != null && limit > 0) ? limit : 5;
@@ -434,11 +503,13 @@ public class McpSessionTools {
 					map.put("durationMinutes", ws.getDuration() != null ? ws.getDuration().toMinutes() : null);
 					map.put("breakMinutes", ws.getBreakDuration() != null ? ws.getBreakDuration().toMinutes() : 0L);
 					map.put("netDurationMinutes", ws.getNetDuration() != null ? ws.getNetDuration().toMinutes() : null);
-					map.put("employerId", ws.getEmployer() != null ? ws.getEmployer().getId() : null);
-					map.put("employerName", ws.getEmployer() != null ? ws.getEmployer().getName() : null);
+					map.put("workingContractId", ws.getWorkingContract() != null ? String.valueOf(ws.getWorkingContract().getId()) : null);
+					map.put("workingContractTitle", ws.getWorkingContract() != null ? ws.getWorkingContract().getTitle() : null);
+					map.put("employerName", ws.getWorkingContract() != null && ws.getWorkingContract().getEmployer() != null
+							? ws.getWorkingContract().getEmployer().getName() : null);
+					map.put("salaryPeriodId", ws.getSalaryPeriod() != null ? String.valueOf(ws.getSalaryPeriod().getId()) : null);
+					map.put("hourlyRate", ws.getSalaryPeriod() != null ? ws.getSalaryPeriod().getHourlyRate() : null);
 					map.put("project", ws.getProject());
-					map.put("hourlyRate", ws.getHourlyRate());
-					map.put("billable", ws.getBillable());
 					map.put("taskCategory", ws.getTaskCategory());
 					map.put("focusRating", ws.getFocusRating());
 					map.put("outcomeSummary", ws.getOutcomeSummary());
@@ -461,21 +532,21 @@ public class McpSessionTools {
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "Log a working session. If employer/client, project, hourlyRate, billable, or taskCategory are omitted and inheritFromLast is true (default), they are automatically inherited from the most recently recorded working session.")
-	public Map<String, Object> logWorkingSession(
+	@Tool(description = "Log a freelance session. If employer/client, project, hourlyRate, billable, or taskCategory are omitted and inheritFromLast is true (default), they are automatically inherited from the most recently recorded freelance session.")
+	public Map<String, Object> logFreelanceSession(
 			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm (e.g. 2026-12-11T08:15)") String startStr,
 			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm (e.g. 2026-12-11T16:45)", required = false) @Nullable String endStr,
-			@ToolParam(description = "Project name (optional; inherits from last working session if omitted)", required = false) @Nullable String project,
-			@ToolParam(description = "Employer/client ID (optional; inherits from last working session if omitted)", required = false) @Nullable Long employerId,
+			@ToolParam(description = "Project name (optional; inherits from last freelance session if omitted)", required = false) @Nullable String project,
+			@ToolParam(description = "Employer/client ID (optional; inherits from last freelance session if omitted)", required = false) @Nullable Long employerId,
 			@ToolParam(description = "Employer/client name (optional; matched case-insensitively against registered employers)", required = false) @Nullable String employerName,
-			@ToolParam(description = "Hourly rate in EUR (optional; inherits from last working session if omitted)", required = false) @Nullable BigDecimal hourlyRate,
-			@ToolParam(description = "Whether the working session is billable (optional; inherits from last working session if omitted)", required = false) @Nullable Boolean billable,
-			@ToolParam(description = "Task category (optional; inherits from last working session if omitted)", required = false) @Nullable String taskCategory,
+			@ToolParam(description = "Hourly rate in EUR (optional; inherits from last freelance session if omitted)", required = false) @Nullable BigDecimal hourlyRate,
+			@ToolParam(description = "Whether the freelance session is billable (optional; inherits from last freelance session if omitted)", required = false) @Nullable Boolean billable,
+			@ToolParam(description = "Task category (optional; inherits from last freelance session if omitted)", required = false) @Nullable String taskCategory,
 			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
 			@ToolParam(description = "Focus rating from 1 to 5", required = false) @Nullable Integer focusRating,
 			@ToolParam(description = "Outcome summary of what was accomplished", required = false) @Nullable String outcome,
 			@ToolParam(description = "Notes or reflection comment", required = false) @Nullable String comment,
-			@ToolParam(description = "Inherit omitted employer, project, hourlyRate, billable, and taskCategory from the most recent working session (default true)", required = false) @Nullable Boolean inheritFromLast) {
+			@ToolParam(description = "Inherit omitted fields from the most recent freelance session (default true)", required = false) @Nullable Boolean inheritFromLast) {
 
 		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
 		OffsetDateTime end = (endStr != null && !endStr.isBlank()) ? StringToOffsetDateTimeConverter.parse(endStr) : null;
@@ -488,7 +559,7 @@ public class McpSessionTools {
 		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
 
 		boolean shouldInherit = inheritFromLast == null || inheritFromLast;
-		Optional<WorkingSession> lastOpt = shouldInherit ? workingRepo.findFirstByOrderByStartDesc() : Optional.empty();
+		Optional<FreelanceSession> lastOpt = shouldInherit ? freelanceRepo.findFirstByOrderByStartDesc() : Optional.empty();
 		List<String> inheritedFields = new ArrayList<>();
 
 		Employer resolvedEmployer = null;
@@ -537,12 +608,96 @@ public class McpSessionTools {
 			inheritedFields.add("taskCategory");
 		}
 
+		FreelanceSession fs = new FreelanceSession();
+		fs.setEmployer(resolvedEmployer);
+		fs.setProject(resolvedProject);
+		fs.setHourlyRate(resolvedHourlyRate);
+		fs.setBillable(resolvedBillable);
+		fs.setTaskCategory(resolvedTaskCategory);
+		fs.setStart(start);
+		fs.setEnd(end);
+		fs.setBreakDuration(Duration.ofMinutes(bMinutes));
+		fs.setFocusRating(focusRating);
+		fs.setOutcomeSummary(outcome);
+		fs.setComment(comment);
+		fs.setStatus(end != null ? "COMPLETED" : "IN_PROGRESS");
+
+		fs = freelanceRepo.save(fs);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(fs.getId()));
+		res.put("status", "SUCCESS");
+		res.put("sessionStatus", fs.getStatus());
+		res.put("start", fs.getStart().toString());
+		res.put("end", fs.getEnd() != null ? fs.getEnd().toString() : null);
+		res.put("breakMinutes", bMinutes);
+		if (fs.getEnd() != null) {
+			long totalMinutes = Duration.between(fs.getStart(), fs.getEnd()).toMinutes();
+			res.put("durationMinutes", totalMinutes);
+			res.put("netDurationMinutes", Math.max(0L, totalMinutes - bMinutes));
+		}
+		res.put("employerId", fs.getEmployer() != null ? fs.getEmployer().getId() : null);
+		res.put("employerName", fs.getEmployer() != null ? fs.getEmployer().getName() : null);
+		res.put("project", fs.getProject());
+		res.put("hourlyRate", fs.getHourlyRate());
+		res.put("billable", fs.getBillable());
+		res.put("taskCategory", fs.getTaskCategory());
+		res.put("inheritedFields", inheritedFields);
+		return res;
+	}
+
+	@Tool(description = "Log an employment working session against an active WorkingContract (use listWorkingContracts to look up contract IDs). Automatically resolves and freezes the SalaryPeriod valid on the session start date.")
+	public Map<String, Object> logWorkingSession(
+			@ToolParam(description = "Working contract UUID (optional; inherits from last working session or first active contract if omitted)", required = false) @Nullable String workingContractId,
+			@ToolParam(description = "Start time in format YYYY-MM-DDTHH:mm (e.g. 2026-12-21T09:00)") String startStr,
+			@ToolParam(description = "End time in format YYYY-MM-DDTHH:mm (e.g. 2026-12-21T13:30)", required = false) @Nullable String endStr,
+			@ToolParam(description = "Optional project or focus area", required = false) @Nullable String project,
+			@ToolParam(description = "Optional task category", required = false) @Nullable String taskCategory,
+			@ToolParam(description = "Break duration in minutes (default 0)", required = false) @Nullable Integer breakMinutes,
+			@ToolParam(description = "Focus rating from 1 to 5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Outcome summary", required = false) @Nullable String outcome,
+			@ToolParam(description = "Notes or comment", required = false) @Nullable String comment) {
+
+		OffsetDateTime start = StringToOffsetDateTimeConverter.parse(startStr);
+		OffsetDateTime end = (endStr != null && !endStr.isBlank()) ? StringToOffsetDateTimeConverter.parse(endStr) : null;
+		if (start == null) {
+			throw new IllegalArgumentException("Invalid start datetime format: " + startStr);
+		}
+		if (endStr != null && !endStr.isBlank() && end == null) {
+			throw new IllegalArgumentException("Invalid end datetime format: " + endStr);
+		}
+		int bMinutes = (breakMinutes != null && breakMinutes >= 0) ? breakMinutes : 0;
+
+		WorkingContract contract;
+		if (workingContractId != null && !workingContractId.isBlank()) {
+			UUID cId = UUID.fromString(workingContractId.trim());
+			contract = workingContractRepo.findById(cId)
+					.orElseThrow(() -> new IllegalArgumentException("Working contract not found: " + cId));
+		} else {
+			Optional<WorkingSession> lastOpt = workingRepo.findFirstByOrderByStartDesc();
+			if (lastOpt.isPresent() && lastOpt.get().getWorkingContract() != null) {
+				contract = lastOpt.get().getWorkingContract();
+			} else {
+				List<WorkingContract> active = workingContractService.listActiveContracts();
+				if (active.isEmpty()) {
+					throw new IllegalArgumentException("No active working contract found. Create one first or use logFreelanceSession.");
+				}
+				contract = active.get(0);
+			}
+		}
+
+		UUID resolvedContractId = contract.getId();
+		if (resolvedContractId == null) {
+			throw new IllegalStateException("Working contract has no ID");
+		}
+		LocalDate sessionDate = start.atZoneSameInstant(TimeZoneConfig.getZoneId()).toLocalDate();
+		SalaryPeriod salaryPeriod = workingContractService.resolveSalaryPeriodForDate(resolvedContractId, sessionDate);
+
 		WorkingSession ws = new WorkingSession();
-		ws.setEmployer(resolvedEmployer);
-		ws.setProject(resolvedProject);
-		ws.setHourlyRate(resolvedHourlyRate);
-		ws.setBillable(resolvedBillable);
-		ws.setTaskCategory(resolvedTaskCategory);
+		ws.setWorkingContract(contract);
+		ws.setSalaryPeriod(salaryPeriod);
+		ws.setProject(project);
+		ws.setTaskCategory(taskCategory);
 		ws.setStart(start);
 		ws.setEnd(end);
 		ws.setBreakDuration(Duration.ofMinutes(bMinutes));
@@ -550,28 +705,19 @@ public class McpSessionTools {
 		ws.setOutcomeSummary(outcome);
 		ws.setComment(comment);
 		ws.setStatus(end != null ? "COMPLETED" : "IN_PROGRESS");
-
 		ws = workingRepo.save(ws);
 
 		Map<String, Object> res = new LinkedHashMap<>();
 		res.put("id", String.valueOf(ws.getId()));
 		res.put("status", "SUCCESS");
-		res.put("sessionStatus", ws.getStatus());
+		res.put("workingContractId", String.valueOf(resolvedContractId));
+		res.put("workingContractTitle", contract.getTitle());
+		res.put("salaryPeriodId", String.valueOf(salaryPeriod.getId()));
+		res.put("payType", salaryPeriod.getPayType().name());
+		res.put("hourlyRate", salaryPeriod.getHourlyRate());
 		res.put("start", ws.getStart().toString());
 		res.put("end", ws.getEnd() != null ? ws.getEnd().toString() : null);
 		res.put("breakMinutes", bMinutes);
-		if (ws.getEnd() != null) {
-			long totalMinutes = Duration.between(ws.getStart(), ws.getEnd()).toMinutes();
-			res.put("durationMinutes", totalMinutes);
-			res.put("netDurationMinutes", Math.max(0L, totalMinutes - bMinutes));
-		}
-		res.put("employerId", ws.getEmployer() != null ? ws.getEmployer().getId() : null);
-		res.put("employerName", ws.getEmployer() != null ? ws.getEmployer().getName() : null);
-		res.put("project", ws.getProject());
-		res.put("hourlyRate", ws.getHourlyRate());
-		res.put("billable", ws.getBillable());
-		res.put("taskCategory", ws.getTaskCategory());
-		res.put("inheritedFields", inheritedFields);
 		return res;
 	}
 
@@ -859,26 +1005,26 @@ public class McpSessionTools {
 		return null;
 	}
 
-	@Tool(description = "Calculate billable salary earnings (sum of net billable working hours times hourly rate) for a duration range (THIS_MONTH, LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, TOTAL), optionally filtered by employerId (use listEmployers to look up)")
+	@Tool(description = "Calculate employment salary earnings (working sessions + fixed monthly salaries + special payments) for a duration range (THIS_MONTH, LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, TOTAL), optionally filtered by employerId (use listEmployers to look up)")
 	public Map<String, Object> getSalarySummary(
 			@ToolParam(description = "Duration range: THIS_MONTH (default), LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, or TOTAL", required = false) @Nullable String range,
-			@ToolParam(description = "Optional Employer ID to filter by (use listEmployers to look up)", required = false) @Nullable Long employerId,
-			@ToolParam(description = "Include non-billable sessions in the returned session list (default false; earnings always count billable sessions only)", required = false) @Nullable Boolean includeNonBillable) {
+			@ToolParam(description = "Optional Employer ID to filter by (use listEmployers to look up)", required = false) @Nullable Long employerId) {
 
 		SalaryTimeRange timeRange = SalaryTimeRange.fromParam(range);
-		boolean showNonBillable = Boolean.TRUE.equals(includeNonBillable);
-		SalaryReport report = salaryService.calculateSalary(timeRange, employerId, showNonBillable);
+		SalaryReport report = salaryService.calculateSalary(timeRange, employerId);
 
 		Map<String, Object> res = new LinkedHashMap<>();
 		res.put("range", report.range().name());
 		res.put("window", report.windowLabel());
 		res.put("totalEarningsEur", report.totalEarnings());
+		res.put("regularHourlyEarningsEur", report.regularEarnings());
+		res.put("fixedMonthlyEarningsEur", report.fixedSalaryEarnings());
+		res.put("specialPaymentEarningsEur", report.specialPaymentEarnings());
 		res.put("totalBillableHours", report.totalBillableHours());
 		res.put("formattedBillableDuration", report.formattedBillableDuration());
 		res.put("effectiveAverageRateEur", report.effectiveAverageRate());
-		res.put("billableSessionCount", report.billableSessionCount());
-		res.put("nonBillableSessionCount", report.nonBillableSessionCount());
-		res.put("missingRateCount", report.missingRateCount());
+		res.put("sessionCount", report.sessionCount());
+		res.put("specialPaymentCount", report.specialPaymentCount());
 
 		List<Map<String, Object>> breakdownList = new ArrayList<>();
 		for (EmployerBreakdownRow emp : report.employerBreakdown()) {
@@ -899,10 +1045,10 @@ public class McpSessionTools {
 			sm.put("id", row.id() != null ? row.id().toString() : null);
 			sm.put("start", row.start().toString());
 			sm.put("end", row.end() != null ? row.end().toString() : null);
+			sm.put("contractTitle", row.contractTitle());
 			sm.put("employerName", row.employerName());
 			sm.put("project", row.project());
 			sm.put("taskCategory", row.taskCategory());
-			sm.put("billable", row.billable());
 			sm.put("netHours", row.netHours());
 			sm.put("hourlyRateEur", row.hourlyRate());
 			sm.put("earningsEur", row.earnings());
@@ -915,6 +1061,7 @@ public class McpSessionTools {
 	private String getSessionTypeName(Session s) {
 		if (s instanceof CodingSession) return "CODING";
 		if (s instanceof WorkingSession) return "WORKING";
+		if (s instanceof FreelanceSession) return "FREELANCE";
 		if (s instanceof LearningSession) return "LEARNING";
 		if (s instanceof ReadingSession) return "READING";
 		if (s instanceof SportSession) return "SPORT";

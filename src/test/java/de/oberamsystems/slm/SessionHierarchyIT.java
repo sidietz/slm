@@ -28,7 +28,7 @@ public class SessionHierarchyIT extends AbstractIntegrationTest {
     private EmployerRepository employerRepository;
 
     @Autowired
-    private WorkingSessionRepository workingSessionRepository;
+    private FreelanceSessionRepository freelanceSessionRepository;
 
     @Test
     public void testPolymorphicSessionHierarchyAndDuration() {
@@ -54,16 +54,16 @@ public class SessionHierarchyIT extends AbstractIntegrationTest {
         meditation.setBreakDuration(Duration.ZERO);
         meditation = meditationSessionRepository.saveAndFlush(meditation);
 
-        // 3. Working session linked to Employer
+        // 3. Freelance session linked to Employer
         Employer employer = new Employer("Oberam Systems");
         employer = employerRepository.saveAndFlush(employer);
 
-        WorkingSession working = new WorkingSession();
-        working.setStart(now.minusHours(6));
-        working.setEnd(now.minusHours(5));
-        working.setEmployer(employer);
-        working.setProject("Client Audit");
-        working = workingSessionRepository.saveAndFlush(working);
+        FreelanceSession freelance = new FreelanceSession();
+        freelance.setStart(now.minusHours(6));
+        freelance.setEnd(now.minusHours(5));
+        freelance.setEmployer(employer);
+        freelance.setProject("Client Audit");
+        freelance = freelanceSessionRepository.saveAndFlush(freelance);
 
         // 4. Query all polymorphically
         List<Session> all = sessionRepository.findAll();
@@ -71,7 +71,7 @@ public class SessionHierarchyIT extends AbstractIntegrationTest {
 
         boolean foundCoding = false;
         boolean foundMeditation = false;
-        boolean foundWorking = false;
+        boolean foundFreelance = false;
 
         for (Session s : all) {
             if (s instanceof CodingSession cs) {
@@ -79,14 +79,14 @@ public class SessionHierarchyIT extends AbstractIntegrationTest {
                 assertEquals("SLM", cs.getProject());
             } else if (s instanceof MeditationSession) {
                 foundMeditation = true;
-            } else if (s instanceof WorkingSession ws) {
-                foundWorking = true;
-                assertEquals("Oberam Systems", ws.getEmployer().getName());
+            } else if (s instanceof FreelanceSession fs) {
+                foundFreelance = true;
+                assertEquals("Oberam Systems", fs.getEmployer().getName());
             }
         }
 
         assertTrue(foundCoding, "CodingSession must be retrieved as polymorphic subclass");
         assertTrue(foundMeditation, "MeditationSession must be retrieved as polymorphic subclass");
-        assertTrue(foundWorking, "WorkingSession must be retrieved as polymorphic subclass");
+        assertTrue(foundFreelance, "FreelanceSession must be retrieved as polymorphic subclass");
     }
 }

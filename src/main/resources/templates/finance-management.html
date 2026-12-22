@@ -5,7 +5,7 @@
 
 <body>
     <!-- Header Hero Banner -->
-    <header th:replace="~{fragments/layout :: header('Finance Management', 'Track double-entry accounting, salary earnings, expenses, purchases, recurring contracts, and billable work', 'bi bi-wallet2', 'theme-work', '/', 'Home')}"></header>
+    <header th:replace="~{fragments/layout :: header('Finance Management', 'Track double-entry accounting, salary earnings, payroll taxes, expenses, purchases, contracts, and work', 'bi bi-wallet2', 'theme-work', '/', 'Home')}"></header>
 
     <main class="container mb-5">
         <!-- Main Finance Cards -->
@@ -24,7 +24,7 @@
                 </div>
             </div>
 
-            <!-- Salary & Billable Earnings -->
+            <!-- Salary & Employment Earnings -->
             <div class="col-md-6 col-lg-4">
                 <div class="card h-100 slm-card-hover border-top border-4 border-success">
                     <div class="card-body text-center p-4 d-flex flex-column">
@@ -32,13 +32,27 @@
                             <i class="bi bi-cash-stack"></i>
                         </div>
                         <h4 class="card-title fw-bold text-dark mb-2">Salary</h4>
-                        <p class="text-muted small mb-3 flex-grow-1">Calculate billable hours &times; hourly wage totals across monthly, quarterly, yearly &amp; total periods.</p>
+                        <p class="text-muted small mb-3 flex-grow-1">Employment earnings from working contracts, hourly sessions, fixed salaries &amp; special payments.</p>
                         <a th:href="@{/salary}" class="btn btn-outline-success w-100 fw-semibold stretched-link">View Salary</a>
                     </div>
                 </div>
             </div>
 
-            <!-- Billable Working Sessions -->
+            <!-- Tax & Social Insurance -->
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-danger">
+                    <div class="card-body text-center p-4 d-flex flex-column">
+                        <div class="mb-3 text-danger fs-1">
+                            <i class="bi bi-percent"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Tax &amp; Deductions</h4>
+                        <p class="text-muted small mb-3 flex-grow-1">German Brutto-Netto payroll taxes (LSt, Soli, KiSt) &amp; social insurance (RV, KV, PV, AV, Werkstudent, Minijob, Midijob).</p>
+                        <a th:href="@{/tax}" class="btn btn-outline-danger w-100 fw-semibold stretched-link">Open Tax Calculator</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Employment Working Sessions -->
             <div class="col-md-6 col-lg-4">
                 <div class="card h-100 slm-card-hover border-top border-4 border-primary">
                     <div class="card-body text-center p-4 d-flex flex-column">
@@ -46,7 +60,7 @@
                             <i class="bi bi-briefcase"></i>
                         </div>
                         <h4 class="card-title fw-bold text-dark mb-2">Working Sessions</h4>
-                        <p class="text-muted small mb-3 flex-grow-1">Log consulting hours, client billing rates, deliverables, and earnings.</p>
+                        <p class="text-muted small mb-3 flex-grow-1">Log employment hours against active working contracts with frozen salary periods.</p>
                         <a th:href="@{/working-sessions}" class="btn btn-outline-primary w-100 fw-semibold stretched-link">Manage Working</a>
                     </div>
                 </div>
@@ -83,21 +97,31 @@
 
         <!-- Configuration Section -->
         <div class="card slm-card p-4">
-            <h3 class="h5 fw-bold text-dark mb-3"><i class="bi bi-sliders me-2 text-warning"></i>Commercial Partners, Contractors &amp; Employers</h3>
+            <h3 class="h5 fw-bold text-dark mb-3"><i class="bi bi-sliders me-2 text-warning"></i>Employment Contracts, Freelance &amp; Commercial Partners</h3>
             <div class="row g-3">
-                <div class="col-md-4">
+                <div class="col-md-4 col-lg">
+                    <a th:href="@{/working-contracts}" class="btn btn-outline-danger w-100 py-2 fw-semibold">
+                        <i class="bi bi-file-earmark-person me-1"></i> Working Contracts
+                    </a>
+                </div>
+                <div class="col-md-4 col-lg">
+                    <a th:href="@{/freelance-sessions}" class="btn btn-outline-primary w-100 py-2">
+                        <i class="bi bi-laptop me-1"></i> Freelance Sessions
+                    </a>
+                </div>
+                <div class="col-md-4 col-lg">
+                    <a th:href="@{/employers}" class="btn btn-outline-secondary w-100 py-2">
+                        <i class="bi bi-briefcase me-1"></i> Employers &amp; Clients
+                    </a>
+                </div>
+                <div class="col-md-6 col-lg">
                     <a th:href="@{/vendors}" class="btn btn-outline-secondary w-100 py-2">
                         <i class="bi bi-shop me-1"></i> Store &amp; Service Vendors
                     </a>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-6 col-lg">
                     <a th:href="@{/contractors}" class="btn btn-outline-secondary w-100 py-2">
                         <i class="bi bi-building me-1"></i> Service Contractors
-                    </a>
-                </div>
-                <div class="col-md-4">
-                    <a th:href="@{/employers}" class="btn btn-outline-secondary w-100 py-2">
-                        <i class="bi bi-briefcase me-1"></i> Employers &amp; Clients
                     </a>
                 </div>
             </div>

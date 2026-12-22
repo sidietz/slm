@@ -23,6 +23,9 @@ public class SessionControllerTest {
     private SessionRepository sessionRepo;
     private CodingSessionRepository codingSessionRepo;
     private WorkingSessionRepository workingSessionRepo;
+    private FreelanceSessionRepository freelanceSessionRepo;
+    private WorkingContractRepository workingContractRepo;
+    private de.oberamsystems.slm.service.WorkingContractService workingContractService;
     private LearningSessionRepository learningSessionRepo;
     private GamingSessionRepository gamingSessionRepo;
     private ReadingSessionRepository readingSessionRepo;
@@ -45,6 +48,9 @@ public class SessionControllerTest {
         sessionRepo = mock(SessionRepository.class);
         codingSessionRepo = mock(CodingSessionRepository.class);
         workingSessionRepo = mock(WorkingSessionRepository.class);
+        freelanceSessionRepo = mock(FreelanceSessionRepository.class);
+        workingContractRepo = mock(WorkingContractRepository.class);
+        workingContractService = mock(de.oberamsystems.slm.service.WorkingContractService.class);
         learningSessionRepo = mock(LearningSessionRepository.class);
         gamingSessionRepo = mock(GamingSessionRepository.class);
         readingSessionRepo = mock(ReadingSessionRepository.class);
@@ -63,6 +69,10 @@ public class SessionControllerTest {
         setField("sessionRepo", sessionRepo);
         setField("codingSessionRepo", codingSessionRepo);
         setField("workingSessionRepo", workingSessionRepo);
+        setField("freelanceSessionRepo", freelanceSessionRepo);
+        setField("workingContractRepo", workingContractRepo);
+        setField("workingContractService", workingContractService);
+        when(workingContractService.listActiveContracts()).thenReturn(new ArrayList<>());
         setField("learningSessionRepo", learningSessionRepo);
         setField("gamingSessionRepo", gamingSessionRepo);
         setField("readingSessionRepo", readingSessionRepo);
@@ -168,6 +178,7 @@ public class SessionControllerTest {
     @Test
     public void testWorkingSessionsViewAndSubmit() {
         when(workingSessionRepo.findAll()).thenReturn(new ArrayList<>());
+        when(freelanceSessionRepo.findAll()).thenReturn(new ArrayList<>());
         when(employerRepo.findAll()).thenReturn(new ArrayList<>());
         when(employerRepo.findAll(any(Sort.class))).thenReturn(new ArrayList<>());
 
@@ -175,20 +186,26 @@ public class SessionControllerTest {
         String view = controller.viewWorkingSessions(model);
         assertEquals("working-sessions", view);
         assertNotNull(model.getAttribute("workingSession"));
-        assertNotNull(model.getAttribute("employers"));
+        assertNotNull(model.getAttribute("activeContracts"));
 
         WorkingSession ws = new WorkingSession();
         ws.setProject("Client Project");
-        String redirect = controller.submitWorkingSessionDirect(ws, 30L);
+        String redirect = controller.submitWorkingSessionDirect(ws, null, 30L);
         assertEquals("redirect:/working-sessions", redirect);
         assertEquals(Duration.ofMinutes(30), ws.getBreakDuration());
         verify(workingSessionRepo).save(ws);
 
         WorkingSession ws2 = new WorkingSession();
-        String redirect2 = controller.submitWorkingSession(ws2, 15L);
+        String redirect2 = controller.submitWorkingSession(ws2, null, 15L);
         assertEquals("redirect:/sessions?type=WORKING", redirect2);
         assertEquals(Duration.ofMinutes(15), ws2.getBreakDuration());
         verify(workingSessionRepo).save(ws2);
+
+        ConcurrentModel fModel = new ConcurrentModel();
+        assertEquals("freelance-sessions", controller.viewFreelanceSessions(fModel));
+        FreelanceSession fs = new FreelanceSession();
+        assertEquals("redirect:/freelance-sessions", controller.submitFreelanceSessionDirect(fs, 10L));
+        verify(freelanceSessionRepo).save(fs);
     }
 
     @Test

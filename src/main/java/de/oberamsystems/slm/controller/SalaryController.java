@@ -25,18 +25,16 @@ public class SalaryController {
 	public String salary(
 			@RequestParam(name = "range", required = false) @Nullable String rangeParam,
 			@RequestParam(name = "employerId", required = false) @Nullable Long employerId,
-			@RequestParam(name = "includeNonBillable", defaultValue = "false") boolean includeNonBillable,
 			Model model) {
 
 		SalaryTimeRange activeRange = SalaryTimeRange.fromParam(rangeParam);
-		SalaryReport report = salaryService.calculateSalary(activeRange, employerId, includeNonBillable);
+		SalaryReport report = salaryService.calculateSalary(activeRange, employerId);
 
 		model.addAttribute("report", report);
 		model.addAttribute("timeRanges", SalaryTimeRange.values());
 		model.addAttribute("activeRange", activeRange.name());
 		model.addAttribute("employers", salaryService.listEmployersSorted());
 		model.addAttribute("selectedEmployerId", employerId);
-		model.addAttribute("includeNonBillable", includeNonBillable);
 
 		return "salary";
 	}

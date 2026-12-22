@@ -1645,3 +1645,32 @@ Personal double-entry accounting in German / GnuCash workflows commonly isolates
   - Clean annual separation with immutable archived years, instant one-click rollover preserving exact opening balances (`Anfangsbestand`) and BAföG 50/50 templates/schedules, and historical multi-year browsing.
 - **Constraints**:
   - Existing databases must apply [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) before using Phase 4 year-wise books.
+
+---
+
+## ADR 043: German Payroll Tax & Social Insurance Module (`/tax`), `WorkingContract` / `SalaryPeriod` / `SpecialPayment`, and `FreelanceSession` vs. `WorkingSession` Split
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+SLM previously modeled all paid work under a single `WorkingSession` entity with ad-hoc per-session `hourly_rate` and `billable` flags — suitable for freelance consulting, but insufficient for German employment contracts requiring wage history (`SalaryPeriod`), multi-contract support (e.g. main job + Minijob), special payments (`Weihnachtsgeld`, `Urlaubsgeld`, overtime payouts), and statutory German Brutto-Netto payroll & social insurance deductions (`Lohnsteuer`, `Solidaritätszuschlag`, `Kirchensteuer`, `RV`, `AV`, `KV`, `PV`, `Werkstudentenprivileg`, `Minijob`, and `Midijob` sliding scale).
+
+### Decision
+1. **Employment vs. Freelance Session Separation**:
+   - Renamed legacy `working_session` → `freelance_session` ([`FreelanceSession.java`](src/main/java/de/oberamsystems/slm/model/FreelanceSession.java), discriminator `FREELANCE`, `/freelance-sessions`) preserving all freelance billing logic.
+   - Introduced contract-backed [`WorkingSession.java`](src/main/java/de/oberamsystems/slm/model/WorkingSession.java) (`working_session`, discriminator `WORKING`, `/working-sessions`) referencing `working_contract_id` and a **frozen `salary_period_id`** automatically resolved for `session.start.toLocalDate()` so future wage raises never mutate historical sessions.
+   - Both `FreelanceSession` and `WorkingSession` remain in the **Productivity** pillar (ADR 011 / ADR 012); `/salary` reports Employment earnings exclusively.
+2. **Contract, Wage History & Special Payments Schema**:
+   - Added [`WorkingContract.java`](src/main/java/de/oberamsystems/slm/model/WorkingContract.java) (`employment_type` enum `REGULAR`/`WERKSTUDENT`/`MINIJOB`/`MIDIJOB` without a redundant boolean, `tax_class` 1–6, `federal_state`, `church_tax`, `children_count`, `childless_over_23`, `health_insurance_type` `GKV`/`PKV`/`NONE`, `care_insurance_type` `GPV`/`PPV`/`NONE`, `pension_insurance_type` `GRV`/`MINIJOB_OPT_OUT`/`NONE`, and optional `self_paid_student_kv_pv_monthly`).
+   - Added [`SalaryPeriod.java`](src/main/java/de/oberamsystems/slm/model/SalaryPeriod.java) (`HOURLY` / `MONTHLY_FIXED`) with partial unique index `uq_salary_period_active_per_contract (working_contract_id) WHERE valid_to IS NULL` enforcing at most one active period per contract.
+   - Added [`SpecialPayment.java`](src/main/java/de/oberamsystems/slm/model/SpecialPayment.java) (`WEIHNACHTSGELD`, `URLAUBSGELD`, `BONUS`, `OVERTIME_PAYOUT`, `OTHER`) with `einmalbezug` distinguishing `§ 39b Abs. 3 EStG` one-time payments from regular monthly overtime payouts.
+3. **Hybrid DB-Backed `tax_year_parameters` + Pure Java Payroll Engine**:
+   - Stored year-specific German statutory constants (2025, 2026, 2027 `Grundfreibetrag`, `§ 32a EStG` zone limits, `Minijob`/`Midijob` thresholds, `BBG` for KV/PV & RV/AV, SV rates) in PostgreSQL `tax_year_parameters` ([`TaxYearParameters.java`](src/main/java/de/oberamsystems/slm/model/TaxYearParameters.java)) so future years can be added or updated via `/tax` or MCP without redeploying, while keeping calculation formulas in [`PayrollTaxService.java`](src/main/java/de/oberamsystems/slm/service/PayrollTaxService.java).
+4. **MCP Tool Synchronization & Transactional Migration**:
+   - Added [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java) (`listWorkingContracts`, `createWorkingContract`, `addSalaryPeriod`, `logSpecialPayment`, `getPayrollTaxSummary`, `listTaxYearParameters`) registered in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java), and updated [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java) with `logFreelanceSession`/`getRecentFreelanceSessions` and contract-backed `logWorkingSession`/`getRecentWorkingSessions`.
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and authored transactional migration [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql).
+
+### Consequences & Trade-offs
+- **Benefits**: Accurate German Brutto-Netto payroll calculations across multiple concurrent contracts, immutable historical wage tracking, overtime/Weihnachtsgeld support, and zero-redeploy annual parameter updates.
+- **Constraints**: Existing databases must execute [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql) before deploying `v0.0.3-rc23`.

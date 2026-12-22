@@ -54,6 +54,11 @@
                         color: white;
                 }
 
+                .badge-freelance {
+                        background-color: #6366f1;
+                        color: white;
+                }
+
                 .badge-learning {
                         background-color: #8b5cf6;
                         color: white;
@@ -160,7 +165,7 @@
                                                                 th:text="${activeSessions[0].activityType.displayName}">LECTURE</span>
                                                 </div>
                                                 <h4 class="fw-bold mb-0 text-white"
-                                                        th:text="${activeSessions[0].getClass().getSimpleName() == 'WorkingSession' ? activeSessions[0].project : (activeSessions[0].getClass().getSimpleName() == 'CodingSession' ? activeSessions[0].project : (activeSessions[0].getClass().getSimpleName() == 'ReadingSession' and activeSessions[0].book != null ? activeSessions[0].book.title : (activeSessions[0].getClass().getSimpleName() == 'GamingSession' and activeSessions[0].game != null ? activeSessions[0].game.title : (activeSessions[0].getClass().getSimpleName() == 'SportSession' and activeSessions[0].type != null ? activeSessions[0].type.name : (activeSessions[0].getClass().getSimpleName() == 'LectureSession' and activeSessions[0].course != null ? activeSessions[0].course.title : 'Ongoing Activity')))))}">
+                                                        th:text="${activeSessions[0].getClass().getSimpleName() == 'WorkingSession' ? (activeSessions[0].workingContract != null ? activeSessions[0].workingContract.title : activeSessions[0].project) : (activeSessions[0].getClass().getSimpleName() == 'FreelanceSession' ? activeSessions[0].project : (activeSessions[0].getClass().getSimpleName() == 'CodingSession' ? activeSessions[0].project : (activeSessions[0].getClass().getSimpleName() == 'ReadingSession' and activeSessions[0].book != null ? activeSessions[0].book.title : (activeSessions[0].getClass().getSimpleName() == 'GamingSession' and activeSessions[0].game != null ? activeSessions[0].game.title : (activeSessions[0].getClass().getSimpleName() == 'SportSession' and activeSessions[0].type != null ? activeSessions[0].type.name : (activeSessions[0].getClass().getSimpleName() == 'LectureSession' and activeSessions[0].course != null ? activeSessions[0].course.title : 'Ongoing Activity'))))))}">
                                                         Ongoing Session</h4>
                                                 <small class="text-white-50">
                                                         Started at <span
@@ -394,6 +399,12 @@
                                         </a>
                                 </li>
                                 <li class="nav-item">
+                                        <a class="nav-link" th:classappend="${activeType == 'FREELANCE'} ? 'active' : ''"
+                                                th:href="@{/sessions(type='FREELANCE', range=${activeRange})}">
+                                                <i class="bi bi-laptop me-1"></i> Freelance
+                                        </a>
+                                </li>
+                                <li class="nav-item">
                                         <a class="nav-link" th:classappend="${activeType == 'LEARNING'} ? 'active' : ''"
                                                 th:href="@{/sessions(type='LEARNING', range=${activeRange})}">
                                                 <i class="bi bi-book-half me-1"></i> Learning
@@ -493,12 +504,13 @@
                                                                 <span th:class="'badge rounded-pill ' + 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Coding')} ? 'badge-coding' : 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Working')} ? 'badge-working' : 
+                                    (${#strings.contains(s.getClass().getSimpleName(), 'Freelance')} ? 'badge-freelance' :
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Learning')} ? 'badge-learning' : 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Gaming')} ? 'badge-gaming' : 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Reading')} ? 'badge-reading' : 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Meditation')} ? 'badge-meditation' : 
                                     (${#strings.contains(s.getClass().getSimpleName(), 'Sport')} ? 'badge-sport' : 
-                                    (${#strings.contains(s.getClass().getSimpleName(), 'Lecture')} ? 'badge-lecture' : 'badge-sleep'))))))))"
+                                    (${#strings.contains(s.getClass().getSimpleName(), 'Lecture')} ? 'badge-lecture' : 'badge-sleep')))))))))"
                                                                         th:text="${#strings.replace(s.getClass().getSimpleName(), 'Session', '')}">
                                                                         Session
                                                                 </span>
@@ -517,9 +529,26 @@
                                                                                 th:text="${(s.repository != null ? s.repository : '') + (s.branch != null and !s.branch.empty ? ' @ ' + s.branch : '')}">
                                                                                 repo</div>
                                                                 </div>
-                                                                <!-- Working Details -->
+                                                                <!-- Working Details (Contract-backed) -->
                                                                 <div
                                                                         th:if="${#strings.contains(s.getClass().getSimpleName(), 'Working')}">
+                                                                        <strong th:text="${s.workingContract != null ? s.workingContract.title : (s.project != null ? s.project : 'Working')}">Contract</strong>
+                                                                        <span th:if="${s.workingContract != null and s.workingContract.employer != null}"
+                                                                                class="text-muted small"
+                                                                                th:text="'(' + ${s.workingContract.employer.name} + ')'">Employer</span>
+                                                                        <div class="small">
+                                                                                <span th:if="${s.project != null and !s.project.empty}"
+                                                                                        class="text-muted me-1" th:text="${s.project}"></span>
+                                                                                <span th:if="${s.salaryPeriod != null and s.salaryPeriod.payType.name() == 'HOURLY' and s.salaryPeriod.hourlyRate != null}"
+                                                                                        class="badge bg-success-subtle text-success"
+                                                                                        th:text="${s.salaryPeriod.hourlyRate + ' €/h'}"></span>
+                                                                                <span th:if="${s.salaryPeriod != null and s.salaryPeriod.payType.name() == 'MONTHLY_FIXED'}"
+                                                                                        class="badge bg-info-subtle text-info">Fixed Monthly</span>
+                                                                        </div>
+                                                                </div>
+                                                                <!-- Freelance Details -->
+                                                                <div
+                                                                        th:if="${#strings.contains(s.getClass().getSimpleName(), 'Freelance')}">
                                                                         <strong th:text="${s.project}">Project</strong>
                                                                         <span th:if="${s.employer != null}"
                                                                                 class="text-muted small"
@@ -529,7 +558,7 @@
                                                                                         class="badge bg-success-subtle text-success">Billable</span>
                                                                                 <span th:if="${s.hourlyRate}"
                                                                                         class="text-muted ms-1"
-                                                                                        th:text="'$' + ${s.hourlyRate} + '/h'">$100/h</span>
+                                                                                        th:text="'€' + ${s.hourlyRate} + '/h'">€100/h</span>
                                                                         </div>
                                                                 </div>
                                                                 <!-- Learning Details -->
@@ -737,15 +766,16 @@
                                                                                 th:data-comment="${s.comment}"
                                                                                 th:data-focus="${s.focusRating}"
                                                                                 th:data-outcome="${s.outcomeSummary}"
-                                                                                th:data-project="${(#strings.contains(s.getClass().getSimpleName(), 'Coding') or #strings.contains(s.getClass().getSimpleName(), 'Working')) and s.project != null ? s.project : ''}"
+                                                                                th:data-project="${(#strings.contains(s.getClass().getSimpleName(), 'Coding') or #strings.contains(s.getClass().getSimpleName(), 'Working') or #strings.contains(s.getClass().getSimpleName(), 'Freelance')) and s.project != null ? s.project : ''}"
                                                                                 th:data-repository="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.repository != null ? s.repository : ''}"
                                                                                 th:data-branch="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.branch != null ? s.branch : ''}"
                                                                                 th:data-ticket="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.ticket != null ? s.ticket : ''}"
                                                                                 th:data-language="${#strings.contains(s.getClass().getSimpleName(), 'Coding') and s.language != null ? s.language : ''}"
-                                                                                th:data-employer-id="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.employer != null ? s.employer.id : ''}"
-                                                                                th:data-hourly-rate="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.hourlyRate != null ? s.hourlyRate : ''}"
-                                                                                th:data-task-category="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.taskCategory != null ? s.taskCategory : ''}"
-                                                                                th:data-billable="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.billable != null ? s.billable : ''}"
+                                                                                th:data-working-contract-id="${#strings.contains(s.getClass().getSimpleName(), 'Working') and s.workingContract != null ? s.workingContract.id : ''}"
+                                                                                th:data-employer-id="${#strings.contains(s.getClass().getSimpleName(), 'Freelance') and s.employer != null ? s.employer.id : ''}"
+                                                                                th:data-hourly-rate="${#strings.contains(s.getClass().getSimpleName(), 'Freelance') and s.hourlyRate != null ? s.hourlyRate : ''}"
+                                                                                th:data-task-category="${(#strings.contains(s.getClass().getSimpleName(), 'Working') or #strings.contains(s.getClass().getSimpleName(), 'Freelance')) and s.taskCategory != null ? s.taskCategory : ''}"
+                                                                                th:data-billable="${#strings.contains(s.getClass().getSimpleName(), 'Freelance') and s.billable != null ? s.billable : ''}"
                                                                                 th:data-learning-item-id="${#strings.contains(s.getClass().getSimpleName(), 'Learning') and s.learningItem != null ? s.learningItem.id : ''}"
                                                                                 th:data-units-completed="${#strings.contains(s.getClass().getSimpleName(), 'Learning') and s.unitsCompleted != null ? s.unitsCompleted : ''}"
                                                                                 th:data-game-id="${#strings.contains(s.getClass().getSimpleName(), 'Gaming') and s.game != null ? s.game.id : ''}"
@@ -890,6 +920,13 @@
                                                                 Working</label>
 
                                                         <input type="radio" class="btn-check" name="modalType"
+                                                                id="typeFreelance" value="freelance"
+                                                                onchange="switchModalForm('freelance')">
+                                                        <label class="btn btn-outline-primary" for="typeFreelance"><i
+                                                                        class="bi bi-laptop me-1"></i>
+                                                                Freelance</label>
+
+                                                        <input type="radio" class="btn-check" name="modalType"
                                                                 id="typeLearning" value="learning"
                                                                 onchange="switchModalForm('learning')">
                                                         <label class="btn btn-outline-primary" for="typeLearning"><i
@@ -1025,10 +1062,82 @@
                                                 </div>
                                         </form>
 
-                                        <!-- WORKING FORM -->
+                                        <!-- WORKING FORM (Contract-backed) -->
                                         <form id="form-working" th:action="@{/sessions/working}"
                                                 th:object="${workingSession}" method="post" style="display: none;">
                                                 <input type="hidden" th:field="*{id}" id="workingId" />
+                                                <div class="row g-3">
+                                                        <div class="col-md-6">
+                                                                <label class="form-label fw-semibold">Active Working Contract</label>
+                                                                <select name="workingContractId" class="form-select" required>
+                                                                        <option value="">-- Select Contract --</option>
+                                                                        <option th:each="c : ${activeContracts}"
+                                                                                th:value="${c.id}"
+                                                                                th:text="${c.title + (c.employer != null ? ' (' + c.employer.name + ')' : '')}">
+                                                                        </option>
+                                                                </select>
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                                <label class="form-label fw-semibold">Project / Focus Area</label>
+                                                                <input type="text" th:field="*{project}"
+                                                                        class="form-control"
+                                                                        placeholder="Optional project">
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                                <label class="form-label">Task Category</label>
+                                                                <input type="text" th:field="*{taskCategory}"
+                                                                        class="form-control"
+                                                                        placeholder="Development, Meeting...">
+                                                        </div>
+                                                        <div class="col-md-6">
+                                                                <label class="form-label">Focus Rating</label>
+                                                                <select th:field="*{focusRating}" class="form-select">
+                                                                        <option value="5">★★★★★ (5 - Deep Flow)</option>
+                                                                        <option value="4">★★★★☆ (4 - Good Focus)</option>
+                                                                        <option value="3" selected>★★★☆☆ (3 - Moderate)</option>
+                                                                        <option value="2">★★☆☆☆ (2 - Distracted)</option>
+                                                                        <option value="1">★☆☆☆☆ (1 - Very Distracted)</option>
+                                                                </select>
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                                <label class="form-label fw-semibold">Start Time</label>
+                                                                <input type="datetime-local" th:field="*{start}"
+                                                                        class="form-control" required>
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                                <label class="form-label fw-semibold">End Time</label>
+                                                                <input type="datetime-local" th:field="*{end}"
+                                                                        class="form-control">
+                                                        </div>
+                                                        <div class="col-md-4">
+                                                                <label class="form-label">Break (minutes)</label>
+                                                                <input type="number" name="breakMinutes"
+                                                                        class="form-control" value="0" min="0">
+                                                        </div>
+                                                        <div class="col-12">
+                                                                <label class="form-label">Outcome / Accomplished</label>
+                                                                <input type="text" th:field="*{outcomeSummary}"
+                                                                        class="form-control"
+                                                                        placeholder="Deliverables accomplished">
+                                                        </div>
+                                                        <div class="col-12">
+                                                                <label class="form-label">Notes &amp; Comments</label>
+                                                                <textarea th:field="*{comment}" class="form-control"
+                                                                        rows="2"></textarea>
+                                                        </div>
+                                                </div>
+                                                <div class="mt-4 text-end">
+                                                        <button type="button" class="btn btn-secondary me-2"
+                                                                data-bs-dismiss="modal">Cancel</button>
+                                                        <button type="submit" class="btn btn-primary fw-bold">Save
+                                                                Working Session</button>
+                                                </div>
+                                        </form>
+
+                                        <!-- FREELANCE FORM -->
+                                        <form id="form-freelance" th:action="@{/sessions/freelance}"
+                                                th:object="${freelanceSession}" method="post" style="display: none;">
+                                                <input type="hidden" th:field="*{id}" id="freelanceId" />
                                                 <div class="row g-3">
                                                         <div class="col-md-6">
                                                                 <label class="form-label fw-semibold">Employer /
@@ -1049,7 +1158,7 @@
                                                                         placeholder="Client project" required>
                                                         </div>
                                                         <div class="col-md-4">
-                                                                <label class="form-label">Hourly Rate ($/€)</label>
+                                                                <label class="form-label">Hourly Rate (€)</label>
                                                                 <input type="number" step="0.5" th:field="*{hourlyRate}"
                                                                         class="form-control" placeholder="100.00">
                                                         </div>
@@ -1117,7 +1226,7 @@
                                                         <button type="button" class="btn btn-secondary me-2"
                                                                 data-bs-dismiss="modal">Cancel</button>
                                                         <button type="submit" class="btn btn-primary fw-bold">Save
-                                                                Working Session</button>
+                                                                Freelance Session</button>
                                                 </div>
                                         </form>
 
@@ -1659,7 +1768,7 @@
 
         <script>
                 function switchModalForm(type) {
-                        const forms = ['coding', 'working', 'learning', 'gaming', 'reading', 'meditation', 'sport', 'sleep', 'lecture'];
+                        const forms = ['coding', 'working', 'freelance', 'learning', 'gaming', 'reading', 'meditation', 'sport', 'sleep', 'lecture'];
                         forms.forEach(f => {
                                 const formEl = document.getElementById('form-' + f);
                                 if (formEl) {
@@ -1867,6 +1976,13 @@
                                                                 const langInput = form.querySelector('input[name="language"]');
                                                                 if (langInput) langInput.value = button.getAttribute('data-language') || '';
                                                         } else if (type === 'working') {
+                                                                const contractSelect = form.querySelector('select[name="workingContractId"]');
+                                                                if (contractSelect) contractSelect.value = button.getAttribute('data-working-contract-id') || '';
+                                                                const projectInput = form.querySelector('input[name="project"]');
+                                                                if (projectInput) projectInput.value = button.getAttribute('data-project') || '';
+                                                                const taskInput = form.querySelector('input[name="taskCategory"]');
+                                                                if (taskInput) taskInput.value = button.getAttribute('data-task-category') || '';
+                                                        } else if (type === 'freelance') {
                                                                 const employerSelect = form.querySelector('select[name="employer"]');
                                                                 if (employerSelect) employerSelect.value = button.getAttribute('data-employer-id') || '';
                                                                 const projectInput = form.querySelector('input[name="project"]');

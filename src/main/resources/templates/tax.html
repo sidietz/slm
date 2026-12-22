@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: standard-head('Tax & Social Insurance')}"></head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('Tax & Social Insurance', 'German Brutto-Netto payroll taxes & social insurance deductions across working contracts', 'bi bi-percent', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Duration Tabs & Actions -->
+        <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <ul class="nav nav-pills bg-white p-1 rounded-pill shadow-sm" role="tablist">
+                <li class="nav-item" th:each="r : ${timeRanges}">
+                    <a class="nav-link py-1 px-3 small fw-semibold rounded-pill"
+                       th:classappend="${activeRange == r.name()} ? 'active' : ''"
+                       th:href="@{/tax(range=${r.name()}, contractId=${selectedContractId})}">
+                        <i th:class="${'bi ' + r.iconClass + ' me-1'}"></i>
+                        <span th:text="${r.displayName}">This Month</span>
+                    </a>
+                </li>
+            </ul>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-white text-secondary border shadow-sm px-3 py-2 rounded-pill">
+                    <i class="bi bi-calendar3 me-1 text-danger"></i>
+                    <span th:text="${report.windowLabel()}">Window</span>
+                </span>
+                <a th:href="@{/working-contracts}" class="btn btn-sm btn-primary rounded-pill fw-semibold">
+                    <i class="bi bi-file-earmark-person me-1"></i> Manage Working Contracts
+                </a>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold"
+                        data-bs-toggle="modal" data-bs-target="#taxParamsModal">
+                    <i class="bi bi-sliders me-1"></i> Tax Year Parameters
+                </button>
+            </div>
+        </section>
+
+        <!-- Contract Filter Bar -->
+        <section class="card slm-card p-3 mb-4">
+            <form th:action="@{/tax}" method="get" class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <input type="hidden" name="range" th:value="${activeRange}" />
+                <div class="d-flex align-items-center gap-2">
+                    <label for="contractSelect" class="form-label mb-0 small fw-semibold text-muted text-nowrap">
+                        <i class="bi bi-file-earmark-person me-1"></i> Contract:
+                    </label>
+                    <select id="contractSelect" name="contractId" class="form-select form-select-sm" style="min-width: 260px;" onchange="this.form.submit()">
+                        <option value="">All Contracts (Combined)</option>
+                        <option th:each="c : ${contracts}"
+                                th:value="${c.id}"
+                                th:text="${c.title + (c.employer != null ? ' (' + c.employer.name + ')' : '') + (c.active ? '' : ' [Ended]')}"
+                                th:selected="${selectedContractId != null and selectedContractId.equals(c.id)}">Contract</option>
+                    </select>
+                </div>
+                <div class="small text-muted">
+                    Statutory rules loaded from <code>tax_year_parameters</code> (Year <strong th:text="${report.taxYear()}">2026</strong>)
+                </div>
+            </form>
+        </section>
+
+        <!-- KPI Summary Row -->
+        <section class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card h-100 p-3 border-top border-4 border-primary">
+                    <span class="text-muted small fw-semibold text-uppercase">Gross Salary (Brutto)</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-primary"
+                        th:text="${#numbers.formatDecimal(report.totalGross(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small mt-1"
+                          th:if="${report.totalSpecialPaymentGross().signum() > 0}"
+                          th:text="${'incl. ' + #numbers.formatDecimal(report.totalSpecialPaymentGross(), 1, 'POINT', 2, 'COMMA') + ' € special payments'}"></span>
+                    <span class="text-muted small mt-1"
+                          th:if="${report.totalSpecialPaymentGross().signum() == 0}"
+                          th:text="${report.contractBreakdowns().size() + ' contract(s)'}"></span>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card h-100 p-3 border-top border-4 border-danger">
+                    <span class="text-muted small fw-semibold text-uppercase">Payroll Taxes</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-danger"
+                        th:text="${'−' + #numbers.formatDecimal(report.totalTaxes(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</h3>
+                    <span class="text-muted small mt-1">Lohnsteuer + Soli + Kirchensteuer</span>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card h-100 p-3 border-top border-4 border-warning">
+                    <span class="text-muted small fw-semibold text-uppercase">Social Insurance (SV)</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-warning"
+                        th:text="${'−' + #numbers.formatDecimal(report.totalSocialInsurance(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</h3>
+                    <span class="text-muted small mt-1">RV + AV + KV + PV (Employee)</span>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card h-100 p-3 border-top border-4 border-success">
+                    <span class="text-muted small fw-semibold text-uppercase">Estimated Net Pay</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-success"
+                        th:text="${#numbers.formatDecimal(report.totalNetPayroll(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                    <span class="text-muted small mt-1" th:if="${report.totalSelfPaidStudentKvPv().signum() > 0}"
+                          th:text="${'After student KV/PV: ' + #numbers.formatDecimal(report.totalNetAfterStudentKvPv(), 1, 'POINT', 2, 'COMMA') + ' €'}"></span>
+                    <span class="text-muted small mt-1" th:if="${report.totalSelfPaidStudentKvPv().signum() == 0}">Payroll net payout</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Per-Contract Breakdown Cards -->
+        <section th:if="${report.contractBreakdowns().empty}" class="card slm-card p-5 text-center text-muted">
+            <i class="bi bi-file-earmark-person fs-1 mb-2 d-block"></i>
+            <p class="mb-3">No working contracts configured yet. Add a working contract to calculate Brutto-Netto payroll taxes and social insurance.</p>
+            <div>
+                <a th:href="@{/working-contracts}" class="btn btn-primary fw-semibold">Create Working Contract</a>
+            </div>
+        </section>
+
+        <section class="vstack gap-4" th:if="${!report.contractBreakdowns().empty}">
+            <div class="card slm-card p-4" th:each="bd : ${report.contractBreakdowns()}">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 pb-3 mb-3 border-bottom">
+                    <div>
+                        <h2 class="h5 fw-bold mb-1">
+                            <span th:text="${bd.contractTitle()}">Contract</span>
+                            <span class="text-muted fw-normal fs-6" th:text="${' · ' + bd.employerName()}"></span>
+                        </h2>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span class="badge bg-primary-subtle text-primary" th:text="${bd.employmentType().displayName}">Regular</span>
+                            <span class="badge bg-secondary-subtle text-secondary" th:text="${'StKl ' + bd.taxClass() + ' · ' + bd.federalState()}">StKl 1 · BY</span>
+                            <span class="badge bg-info-subtle text-info" th:if="${bd.midijobApplied()}">Midijob (Übergangsbereich)</span>
+                            <span class="badge bg-light text-muted border" th:text="${bd.monthsCounted() + ' active month(s)'}">1 month</span>
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="small text-muted">Estimated Payroll Net</div>
+                        <div class="h4 fw-bold text-success mb-0"
+                             th:text="${#numbers.formatDecimal(bd.netPayroll(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Payroll Component</th>
+                                <th class="text-end">Amount (€)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Regular Gross Salary (<em>Laufender Arbeitslohn</em>)</td>
+                                <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(bd.regularGross(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            </tr>
+                            <tr th:if="${bd.specialPaymentGross().signum() > 0}">
+                                <td>Special Payments / <em>Einmalbezug</em> (Weihnachtsgeld, Bonus, etc.)</td>
+                                <td class="text-end fw-semibold" th:text="${#numbers.formatDecimal(bd.specialPaymentGross(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            </tr>
+                            <tr class="table-light fw-bold">
+                                <td>Total Gross (Brutto)</td>
+                                <td class="text-end" th:text="${#numbers.formatDecimal(bd.totalGross(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-danger">Lohnsteuer (Income Tax)</td>
+                                <td class="text-end text-danger" th:text="${'−' + #numbers.formatDecimal(bd.lohnsteuer(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr th:if="${bd.solidariteatszuschlag().signum() > 0}">
+                                <td class="ps-4 text-danger">Solidaritätszuschlag</td>
+                                <td class="text-end text-danger" th:text="${'−' + #numbers.formatDecimal(bd.solidariteatszuschlag(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr th:if="${bd.kirchensteuer().signum() > 0}">
+                                <td class="ps-4 text-danger">Kirchensteuer</td>
+                                <td class="text-end text-danger" th:text="${'−' + #numbers.formatDecimal(bd.kirchensteuer(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-warning-emphasis">Rentenversicherung (RV)</td>
+                                <td class="text-end text-warning-emphasis" th:text="${'−' + #numbers.formatDecimal(bd.rvEmployee(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-warning-emphasis">Arbeitslosenversicherung (AV)</td>
+                                <td class="text-end text-warning-emphasis" th:text="${'−' + #numbers.formatDecimal(bd.avEmployee(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-warning-emphasis">Krankenversicherung (KV)</td>
+                                <td class="text-end text-warning-emphasis" th:text="${'−' + #numbers.formatDecimal(bd.kvEmployee(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr>
+                                <td class="ps-4 text-warning-emphasis">Pflegeversicherung (PV)</td>
+                                <td class="text-end text-warning-emphasis" th:text="${'−' + #numbers.formatDecimal(bd.pvEmployee(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr class="table-success fw-bold">
+                                <td>Estimated Payroll Net (Netto)</td>
+                                <td class="text-end text-success" th:text="${#numbers.formatDecimal(bd.netPayroll(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            </tr>
+                            <tr th:if="${bd.selfPaidStudentKvPv().signum() > 0}">
+                                <td class="text-muted">Self-paid Student KV/PV (outside payroll, included in Vorsorgepauschale)</td>
+                                <td class="text-end text-muted" th:text="${'−' + #numbers.formatDecimal(bd.selfPaidStudentKvPv(), 1, 'POINT', 2, 'COMMA') + ' €'}">−0,00 €</td>
+                            </tr>
+                            <tr th:if="${bd.selfPaidStudentKvPv().signum() > 0}" class="fw-bold">
+                                <td>Net Cash After Student KV/PV</td>
+                                <td class="text-end text-success" th:text="${#numbers.formatDecimal(bd.netAfterStudentKvPv(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Tax Year Parameters Reference & Editor Modal -->
+    <div class="modal fade" id="taxParamsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-sliders me-2"></i>German Statutory Tax Year Parameters</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive mb-4">
+                        <table class="table table-sm table-bordered align-middle small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Year</th>
+                                    <th class="text-end">Grundfreibetrag</th>
+                                    <th class="text-end">Minijob / mo</th>
+                                    <th class="text-end">Midijob / mo</th>
+                                    <th class="text-end">BBG KV/PV</th>
+                                    <th class="text-end">BBG RV/AV</th>
+                                    <th class="text-end">RV %</th>
+                                    <th class="text-end">AV %</th>
+                                    <th class="text-end">GKV Base %</th>
+                                    <th class="text-end">GPV Base %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="p : ${taxYearParameters}">
+                                    <td class="fw-bold" th:text="${p.taxYear}">2026</td>
+                                    <td class="text-end" th:text="${p.grundfreibetrag + ' €'}">12348 €</td>
+                                    <td class="text-end" th:text="${p.minijobLimitMonthly + ' €'}">603 €</td>
+                                    <td class="text-end" th:text="${p.midijobLimitMonthly + ' €'}">2000 €</td>
+                                    <td class="text-end" th:text="${p.bbgKvPvMonthly + ' €'}">5812.50 €</td>
+                                    <td class="text-end" th:text="${p.bbgRvAvMonthly + ' €'}">8450 €</td>
+                                    <td class="text-end" th:text="${p.rvTotalRatePct + '%'}">18.60%</td>
+                                    <td class="text-end" th:text="${p.avTotalRatePct + '%'}">2.60%</td>
+                                    <td class="text-end" th:text="${p.gkvBaseRatePct + '%'}">14.60%</td>
+                                    <td class="text-end" th:text="${p.gpvBaseRatePct + '%'}">3.60%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h6 class="fw-bold mb-2">Add / Update Tax Year Parameters</h6>
+                    <form th:action="@{/tax/parameters}" th:object="${newTaxYearParams}" method="post" class="row g-2 small">
+                        <div class="col-md-2">
+                            <label class="form-label">Tax Year</label>
+                            <input type="number" th:field="*{taxYear}" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Grundfreibetrag (€)</label>
+                            <input type="number" step="0.01" th:field="*{grundfreibetrag}" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Minijob Limit (€)</label>
+                            <input type="number" step="0.01" th:field="*{minijobLimitMonthly}" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">BBG KV/PV Monthly (€)</label>
+                            <input type="number" step="0.01" th:field="*{bbgKvPvMonthly}" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">BBG RV/AV Monthly (€)</label>
+                            <input type="number" step="0.01" th:field="*{bbgRvAvMonthly}" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-12 text-end mt-2">
+                            <button type="submit" class="btn btn-sm btn-primary fw-semibold">Save Year Parameters</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

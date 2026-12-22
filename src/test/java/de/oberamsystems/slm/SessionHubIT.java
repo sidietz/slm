@@ -42,6 +42,9 @@ public class SessionHubIT extends AbstractIntegrationTest {
     private WorkingSessionRepository workingSessionRepository;
 
     @Autowired
+    private FreelanceSessionRepository freelanceSessionRepository;
+
+    @Autowired
     private LearningSessionRepository learningSessionRepository;
 
     @Autowired
@@ -235,17 +238,17 @@ public class SessionHubIT extends AbstractIntegrationTest {
 
         assertEquals(1, codingSessionRepository.count());
 
-        // Direct working sessions
+        // Direct freelance sessions
         Employer employer = new Employer();
         employer.setName("Acme Tech");
         employer = employerRepository.saveAndFlush(employer);
 
-        mockMvc.perform(get("/working-sessions"))
+        mockMvc.perform(get("/freelance-sessions"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("working-sessions"))
-                .andExpect(model().attributeExists("sessions", "employers", "workingSession"));
+                .andExpect(view().name("freelance-sessions"))
+                .andExpect(model().attributeExists("sessions", "employers", "freelanceSession"));
 
-        mockMvc.perform(post("/working-sessions")
+        mockMvc.perform(post("/freelance-sessions")
                         .with(csrf())
                         .param("start", "2026-10-19T09:00")
                         .param("end", "2026-10-19T17:00")
@@ -254,9 +257,9 @@ public class SessionHubIT extends AbstractIntegrationTest {
                         .param("billable", "true")
                         .param("focusRating", "4"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/working-sessions"));
+                .andExpect(redirectedUrl("/freelance-sessions"));
 
-        assertEquals(1, workingSessionRepository.count());
+        assertEquals(1, freelanceSessionRepository.count());
     }
 
     @Test
@@ -272,12 +275,12 @@ public class SessionHubIT extends AbstractIntegrationTest {
                 .andExpect(redirectedUrl("/sessions?type=CODING"));
         assertEquals(1, codingSessionRepository.count());
 
-        // 2. POST /sessions/working
+        // 2. POST /sessions/freelance
         Employer employer = new Employer();
         employer.setName("Global Inc");
         employer = employerRepository.saveAndFlush(employer);
 
-        mockMvc.perform(post("/sessions/working")
+        mockMvc.perform(post("/sessions/freelance")
                         .with(csrf())
                         .param("start", "2026-10-19T08:00")
                         .param("end", "2026-10-19T16:00")
@@ -285,8 +288,8 @@ public class SessionHubIT extends AbstractIntegrationTest {
                         .param("employer", employer.getId().toString())
                         .param("billable", "false"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sessions?type=WORKING"));
-        assertEquals(1, workingSessionRepository.count());
+                .andExpect(redirectedUrl("/sessions?type=FREELANCE"));
+        assertEquals(1, freelanceSessionRepository.count());
 
         // 3. POST /sessions/learning
         LearningItem item = new LearningItem();
@@ -423,7 +426,7 @@ public class SessionHubIT extends AbstractIntegrationTest {
         employer.setName("Acme Corp");
         employer = employerRepository.saveAndFlush(employer);
 
-        mockMvc.perform(post("/sessions/working")
+        mockMvc.perform(post("/sessions/freelance")
                         .with(csrf())
                         .param("project", "Cloud Architecture Migration")
                         .param("start", "2026-10-19T14:00")
@@ -432,12 +435,12 @@ public class SessionHubIT extends AbstractIntegrationTest {
                         .param("breakMinutes", "0")
                         .param("billable", "true"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sessions?type=WORKING"));
+                .andExpect(redirectedUrl("/sessions?type=FREELANCE"));
 
         entityManager.flush();
         entityManager.clear();
 
-        WorkingSession saved = workingSessionRepository.findAll().stream()
+        FreelanceSession saved = freelanceSessionRepository.findAll().stream()
                 .filter(w -> "Cloud Architecture Migration".equals(w.getProject()))
                 .findFirst().orElseThrow();
 
@@ -451,13 +454,13 @@ public class SessionHubIT extends AbstractIntegrationTest {
 
     @Test
     void testStopActiveWorkingSession() throws Exception {
-        WorkingSession active = new WorkingSession();
+        FreelanceSession active = new FreelanceSession();
         active.setProject("Autonomous Agent Testing");
         active.setStart(OffsetDateTime.now().minusHours(2));
         active.setEnd(null);
         active.setStatus("IN_PROGRESS");
         active.setBreakDuration(Duration.ZERO);
-        active = workingSessionRepository.saveAndFlush(active);
+        active = freelanceSessionRepository.saveAndFlush(active);
         UUID activeId = active.getId();
 
         entityManager.flush();
@@ -470,9 +473,9 @@ public class SessionHubIT extends AbstractIntegrationTest {
                         .param("focusRating", "5")
                         .param("outcomeSummary", "Completed test coverage for active sessions")
                         .param("comment", "Great deep flow state")
-                        .param("returnType", "WORKING"))
+                        .param("returnType", "FREELANCE"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sessions?type=WORKING"));
+                .andExpect(redirectedUrl("/sessions?type=FREELANCE"));
 
         entityManager.flush();
         entityManager.clear();
@@ -665,16 +668,16 @@ public class SessionHubIT extends AbstractIntegrationTest {
         coding.setStatus("COMPLETED");
         codingSessionRepository.saveAndFlush(coding);
 
-        // WorkingSession
+        // FreelanceSession
         Employer emp = new Employer();
         emp.setName("Oberam Systems");
         emp = employerRepository.saveAndFlush(emp);
-        WorkingSession working = new WorkingSession(emp, "Client Portal", false, new java.math.BigDecimal("120.50"), "Architecture");
-        working.setStart(toOffset(2026, 10, 19, 10, 30));
-        working.setEnd(toOffset(2026, 10, 19, 12, 0));
-        working.setBreakDuration(Duration.ZERO);
-        working.setStatus("COMPLETED");
-        workingSessionRepository.saveAndFlush(working);
+        FreelanceSession freelance = new FreelanceSession(emp, "Client Portal", false, new java.math.BigDecimal("120.50"), "Architecture");
+        freelance.setStart(toOffset(2026, 10, 19, 10, 30));
+        freelance.setEnd(toOffset(2026, 10, 19, 12, 0));
+        freelance.setBreakDuration(Duration.ZERO);
+        freelance.setStatus("COMPLETED");
+        freelanceSessionRepository.saveAndFlush(freelance);
 
         // LearningSession
         LearningItem item = new LearningItem();

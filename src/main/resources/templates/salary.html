@@ -1,65 +1,57 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 
-<head th:replace="~{fragments/layout :: standard-head('Salary & Billable Earnings')}"></head>
+<head th:replace="~{fragments/layout :: standard-head('Salary & Employment Earnings')}"></head>
 
 <body>
     <!-- Header Hero Banner -->
-    <header th:replace="~{fragments/layout :: header('Salary & Billable Earnings', 'Calculated from billable working sessions (net hours × hourly wage)', 'bi bi-cash-stack', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
+    <header th:replace="~{fragments/layout :: header('Salary & Employment Earnings', 'Calculated from working contracts, hourly working sessions, fixed monthly salaries & special payments', 'bi bi-cash-stack', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
 
     <main class="container mb-5">
-        <!-- Duration Range Tabs (Modeled after /sessions) -->
+        <!-- Duration Range Tabs -->
         <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
             <ul class="nav nav-pills bg-white p-1 rounded-pill shadow-sm" role="tablist" aria-label="Salary Duration Filter">
                 <li class="nav-item" th:each="r : ${timeRanges}">
                     <a class="nav-link py-1 px-3 small fw-semibold rounded-pill"
                        th:classappend="${activeRange == r.name()} ? 'active' : ''"
-                       th:href="@{/salary(range=${r.name()}, employerId=${selectedEmployerId}, includeNonBillable=${includeNonBillable})}">
+                       th:href="@{/salary(range=${r.name()}, employerId=${selectedEmployerId})}">
                         <i th:class="${'bi ' + r.iconClass + ' me-1'}"></i>
                         <span th:text="${r.displayName}">This Month</span>
                     </a>
                 </li>
             </ul>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge bg-white text-secondary border shadow-sm px-3 py-2 rounded-pill">
                     <i class="bi bi-calendar3 me-1 text-success"></i>
                     <span th:text="${report.windowLabel()}">01.12.2026 – 21.12.2026</span>
                 </span>
+                <a th:href="@{/tax(range=${activeRange})}" class="btn btn-sm btn-outline-danger rounded-pill fw-semibold">
+                    <i class="bi bi-percent me-1"></i> Brutto-Netto Tax
+                </a>
                 <a th:href="@{/working-sessions}" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold">
                     <i class="bi bi-plus-circle me-1"></i> Log Working Session
                 </a>
             </div>
         </section>
 
-        <!-- Filter Bar: Employer Dropdown + Non-Billable Toggle -->
+        <!-- Filter Bar -->
         <section class="card slm-card p-3 mb-4">
             <form th:action="@{/salary}" method="get" class="d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <input type="hidden" name="range" th:value="${activeRange}" />
-                <div class="d-flex flex-wrap align-items-center gap-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="employerIdSelect" class="form-label mb-0 small fw-semibold text-muted text-nowrap">
-                            <i class="bi bi-briefcase me-1"></i> Employer:
-                        </label>
-                        <select id="employerIdSelect" name="employerId" class="form-select form-select-sm" style="min-width: 200px;" onchange="this.form.submit()">
-                            <option value="">All Employers</option>
-                            <option th:each="e : ${employers}"
-                                    th:value="${e.id}"
-                                    th:text="${e.name}"
-                                    th:selected="${selectedEmployerId != null and selectedEmployerId.equals(e.id)}">Employer</option>
-                        </select>
-                    </div>
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" role="switch" id="includeNonBillableSwitch"
-                               name="includeNonBillable" value="true"
-                               th:checked="${includeNonBillable}"
-                               onchange="this.form.submit()" />
-                        <label class="form-check-label small text-muted fw-medium" for="includeNonBillableSwitch">
-                            Show non-billable sessions (&euro;0.00)
-                        </label>
-                    </div>
+                <div class="d-flex align-items-center gap-2">
+                    <label for="employerIdSelect" class="form-label mb-0 small fw-semibold text-muted text-nowrap">
+                        <i class="bi bi-briefcase me-1"></i> Employer:
+                    </label>
+                    <select id="employerIdSelect" name="employerId" class="form-select form-select-sm" style="min-width: 220px;" onchange="this.form.submit()">
+                        <option value="">All Employers</option>
+                        <option th:each="e : ${employers}"
+                                th:value="${e.id}"
+                                th:text="${e.name}"
+                                th:selected="${selectedEmployerId != null and selectedEmployerId.equals(e.id)}">Employer</option>
+                    </select>
                 </div>
                 <div class="small text-muted">
-                    Formula: <code>&Sigma;(net_hours &times; hourly_rate)</code>
+                    Formula: <code>&Sigma;(net_hours &times; frozen_rate) + fixed_monthly + special_payments</code>
                 </div>
             </form>
         </section>
@@ -76,7 +68,11 @@
                             <span class="text-muted small fw-semibold text-uppercase">Total Earnings (Gross)</span>
                             <h3 class="fw-bold mb-0 text-success"
                                 th:text="${#numbers.formatDecimal(report.totalEarnings(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
-                            <span class="text-muted" style="font-size: 0.75rem;">Billable sessions only</span>
+                            <span class="text-muted" style="font-size: 0.75rem;"
+                                  th:if="${report.specialPaymentEarnings().signum() > 0}"
+                                  th:text="${'incl. ' + #numbers.formatDecimal(report.specialPaymentEarnings(), 1, 'POINT', 2, 'COMMA') + ' € special'}"></span>
+                            <span class="text-muted" style="font-size: 0.75rem;"
+                                  th:if="${report.specialPaymentEarnings().signum() == 0}">Employment contracts</span>
                         </div>
                     </div>
                 </div>
@@ -89,11 +85,11 @@
                             <i class="bi bi-clock-history fs-3"></i>
                         </div>
                         <div>
-                            <span class="text-muted small fw-semibold text-uppercase">Billable Hours</span>
+                            <span class="text-muted small fw-semibold text-uppercase">Logged Hours</span>
                             <h3 class="fw-bold mb-0 text-primary"
                                 th:text="${#numbers.formatDecimal(report.totalBillableHours(), 1, 'POINT', 2, 'COMMA') + ' h'}">0,00 h</h3>
                             <span class="text-muted" style="font-size: 0.75rem;"
-                                  th:text="${report.formattedBillableDuration() + ' net working time'}">0m net working time</span>
+                                  th:text="${report.formattedBillableDuration() + ' net working time'}">0m</span>
                         </div>
                     </div>
                 </div>
@@ -109,7 +105,7 @@
                             <span class="text-muted small fw-semibold text-uppercase">Effective Avg. Rate</span>
                             <h3 class="fw-bold mb-0 text-info"
                                 th:text="${#numbers.formatDecimal(report.effectiveAverageRate(), 1, 'POINT', 2, 'COMMA') + ' €/h'}">0,00 €/h</h3>
-                            <span class="text-muted" style="font-size: 0.75rem;">Weighted across period</span>
+                            <span class="text-muted" style="font-size: 0.75rem;">Across logged hours</span>
                         </div>
                     </div>
                 </div>
@@ -122,12 +118,10 @@
                             <i class="bi bi-briefcase-fill fs-3"></i>
                         </div>
                         <div>
-                            <span class="text-muted small fw-semibold text-uppercase">Billable Sessions</span>
-                            <h3 class="fw-bold mb-0 text-dark" th:text="${report.billableSessionCount()}">0</h3>
-                            <span class="text-muted" style="font-size: 0.75rem;" th:if="${report.missingRateCount() == 0}"
-                                  th:text="${report.nonBillableSessionCount() + ' non-billable in period'}">0 non-billable in period</span>
-                            <span class="text-danger fw-semibold" style="font-size: 0.75rem;" th:if="${report.missingRateCount() > 0}"
-                                  th:text="${report.missingRateCount() + ' missing hourly rate'}">1 missing hourly rate</span>
+                            <span class="text-muted small fw-semibold text-uppercase">Working Sessions</span>
+                            <h3 class="fw-bold mb-0 text-dark" th:text="${report.sessionCount()}">0</h3>
+                            <span class="text-muted" style="font-size: 0.75rem;"
+                                  th:text="${report.specialPaymentCount() + ' special payment(s)'}">0 special payment(s)</span>
                         </div>
                     </div>
                 </div>
@@ -142,36 +136,65 @@
                 </h2>
                 <span class="small text-muted">Proportional share of period earnings</span>
             </div>
-
             <div th:if="${report.employerBreakdown().empty}" class="text-muted small py-2">
-                No billable working sessions recorded for this period.
+                No employment earnings recorded for this period.
             </div>
-
             <div class="vstack gap-3" th:if="${!report.employerBreakdown().empty}">
                 <div th:each="emp, iter : ${report.employerBreakdown()}">
                     <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2 mb-1 small">
                         <div>
                             <span class="fw-bold text-dark" th:text="${emp.employerName()}">Employer</span>
                             <span class="text-muted ms-1"
-                                  th:text="${'(' + emp.sessionCount() + (emp.sessionCount() == 1 ? ' session' : ' sessions') + ' · ' + #numbers.formatDecimal(emp.totalHours(), 1, 'POINT', 2, 'COMMA') + ' h / ' + emp.formattedNetDuration() + ')'}">
-                                (1 session · 4,00 h)
-                            </span>
+                                  th:text="${'(' + emp.sessionCount() + ' sessions · ' + #numbers.formatDecimal(emp.totalHours(), 1, 'POINT', 2, 'COMMA') + ' h)'}"></span>
                         </div>
                         <div class="fw-bold text-dark">
                             <span class="text-success"
                                   th:text="${#numbers.formatDecimal(emp.totalEarnings(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</span>
                             <span class="text-muted fw-normal ms-1"
-                                  th:text="${'(' + #numbers.formatDecimal(emp.sharePercent(), 1, 1, 'COMMA') + '%)'}">(100,0%)</span>
+                                  th:text="${'(' + #numbers.formatDecimal(emp.sharePercent(), 1, 1, 'COMMA') + '%)'}"></span>
                         </div>
                     </div>
                     <div class="progress" style="height: 8px;">
                         <div class="progress-bar"
                              th:classappend="${iter.index % 4 == 0 ? 'bg-success' : (iter.index % 4 == 1 ? 'bg-primary' : (iter.index % 4 == 2 ? 'bg-info' : 'bg-warning'))}"
-                             role="progressbar"
-                             th:style="${'width: ' + emp.sharePercent() + '%'}"
-                             th:aria-valuenow="${emp.sharePercent()}" aria-valuemin="0" aria-valuemax="100"></div>
+                             role="progressbar" th:style="${'width: ' + emp.sharePercent() + '%'}"></div>
                     </div>
                 </div>
+            </div>
+        </section>
+
+        <!-- Special Payments Table (when present) -->
+        <section class="card slm-card p-4 mb-4" th:if="${!report.specialPayments().empty}">
+            <h2 class="h5 fw-bold mb-3 text-dark">
+                <i class="bi bi-gift me-2 text-warning"></i>Special Payments &amp; Overtime Payouts
+            </h2>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Employer / Contract</th>
+                            <th>Type</th>
+                            <th class="text-end">Overtime h</th>
+                            <th class="text-end">Gross (€)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="sp : ${report.specialPayments()}">
+                            <td th:text="${#temporals.format(sp.paymentDate(), 'dd.MM.yyyy')}"></td>
+                            <td>
+                                <div class="fw-semibold" th:text="${sp.contractTitle()}"></div>
+                                <div class="small text-muted" th:text="${sp.employerName()}"></div>
+                            </td>
+                            <td>
+                                <span th:text="${sp.paymentTypeLabel()}"></span>
+                                <span th:if="${sp.einmalbezug()}" class="badge bg-warning-subtle text-warning-emphasis ms-1">Einmalbezug</span>
+                            </td>
+                            <td class="text-end" th:text="${sp.overtimeHours() != null ? sp.overtimeHours() + ' h' : '—'}"></td>
+                            <td class="text-end fw-bold text-success" th:text="${#numbers.formatDecimal(sp.grossAmount(), 1, 'POINT', 2, 'COMMA') + ' €'}"></td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </section>
 
@@ -184,74 +207,61 @@
                 </h2>
                 <span class="small text-muted">Sorted by start date descending</span>
             </div>
-
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
                             <th>Date &amp; Time</th>
-                            <th>Employer / Project</th>
+                            <th>Contract / Project</th>
                             <th>Category</th>
                             <th class="text-end">Net Hours</th>
-                            <th class="text-end">Hourly Rate</th>
+                            <th class="text-end">Frozen Rate</th>
                             <th class="text-end">Earnings</th>
-                            <th class="text-center">Billing</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr th:if="${report.sessions().empty}">
-                            <td colspan="7" class="text-center py-4 text-muted">
+                            <td colspan="6" class="text-center py-4 text-muted">
                                 <i class="bi bi-inbox fs-2 d-block mb-2"></i>
                                 No working sessions found for the selected period.
                             </td>
                         </tr>
-                        <tr th:each="row : ${report.sessions()}" th:classappend="${!row.billable()} ? 'table-light text-muted' : ''">
+                        <tr th:each="row : ${report.sessions()}">
                             <td class="text-nowrap">
-                                <div class="fw-semibold" th:text="${#temporals.format(row.start(), 'dd.MM.yyyy')}">21.12.2026</div>
+                                <div class="fw-semibold" th:text="${#temporals.format(row.start(), 'dd.MM.yyyy')}"></div>
                                 <div class="small text-muted">
-                                    <span th:text="${#temporals.format(row.start(), 'HH:mm')}">09:00</span>
-                                    <span th:if="${row.end() != null}" th:text="${' – ' + #temporals.format(row.end(), 'HH:mm')}"> – 13:00</span>
-                                    <span th:if="${row.end() == null}" class="badge bg-warning text-dark ms-1">Active</span>
+                                    <span th:text="${#temporals.format(row.start(), 'HH:mm')}"></span>
+                                    <span th:if="${row.end() != null}" th:text="${' – ' + #temporals.format(row.end(), 'HH:mm')}"></span>
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-semibold" th:text="${row.project()}">Project</div>
-                                <div class="small text-muted" th:text="${row.employerName()}">Employer</div>
+                                <div class="fw-semibold" th:text="${row.contractTitle()}"></div>
+                                <div class="small text-muted" th:text="${row.employerName() + ' · ' + row.project()}"></div>
                             </td>
                             <td>
                                 <span th:if="${row.taskCategory() != null and !row.taskCategory().isBlank()}"
-                                      class="badge bg-secondary-subtle text-secondary"
-                                      th:text="${row.taskCategory()}">Development</span>
+                                      class="badge bg-secondary-subtle text-secondary" th:text="${row.taskCategory()}"></span>
                                 <span th:if="${row.taskCategory() == null or row.taskCategory().isBlank()}" class="text-muted small">&mdash;</span>
                             </td>
                             <td class="text-end text-nowrap">
-                                <div class="fw-semibold" th:text="${#numbers.formatDecimal(row.netHours(), 1, 'POINT', 2, 'COMMA') + ' h'}">0,00 h</div>
-                                <div class="small text-muted" th:text="${row.formattedNetDuration()}">0m</div>
+                                <div class="fw-semibold" th:text="${#numbers.formatDecimal(row.netHours(), 1, 'POINT', 2, 'COMMA') + ' h'}"></div>
+                                <div class="small text-muted" th:text="${row.formattedNetDuration()}"></div>
                             </td>
                             <td class="text-end text-nowrap">
                                 <span th:if="${row.hourlyRate() != null}"
-                                      th:text="${#numbers.formatDecimal(row.hourlyRate(), 1, 'POINT', 2, 'COMMA') + ' €/h'}">100,00 €/h</span>
-                                <span th:if="${row.hourlyRate() == null and row.billable()}" class="badge bg-danger-subtle text-danger">Missing Rate</span>
-                                <span th:if="${row.hourlyRate() == null and !row.billable()}" class="text-muted">&mdash;</span>
+                                      th:text="${#numbers.formatDecimal(row.hourlyRate(), 1, 'POINT', 2, 'COMMA') + ' €/h'}"></span>
+                                <span th:if="${row.hourlyRate() == null}" class="badge bg-info-subtle text-info">Fixed Monthly</span>
                             </td>
-                            <td class="text-end text-nowrap fw-bold"
-                                th:classappend="${row.billable()} ? 'text-success' : 'text-muted'"
-                                th:text="${#numbers.formatDecimal(row.earnings(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
-                            <td class="text-center">
-                                <span th:if="${row.billable()}" class="badge bg-success-subtle text-success">Billable</span>
-                                <span th:if="${!row.billable()}" class="badge bg-secondary-subtle text-secondary">Non-billable</span>
-                            </td>
+                            <td class="text-end text-nowrap fw-bold text-success"
+                                th:text="${#numbers.formatDecimal(row.earnings(), 1, 'POINT', 2, 'COMMA') + ' €'}"></td>
                         </tr>
                     </tbody>
                     <tfoot class="table-light fw-bold">
                         <tr>
-                            <td colspan="3" class="text-end text-muted text-uppercase small">Period Total (Billable)</td>
-                            <td class="text-end text-nowrap"
-                                th:text="${#numbers.formatDecimal(report.totalBillableHours(), 1, 'POINT', 2, 'COMMA') + ' h'}">0,00 h</td>
+                            <td colspan="3" class="text-end text-muted text-uppercase small">Period Total (All Employment Earnings)</td>
+                            <td class="text-end text-nowrap" th:text="${#numbers.formatDecimal(report.totalBillableHours(), 1, 'POINT', 2, 'COMMA') + ' h'}"></td>
                             <td class="text-end text-muted">&mdash;</td>
-                            <td class="text-end text-nowrap text-success fs-6"
-                                th:text="${#numbers.formatDecimal(report.totalEarnings(), 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</td>
-                            <td></td>
+                            <td class="text-end text-nowrap text-success fs-6" th:text="${#numbers.formatDecimal(report.totalEarnings(), 1, 'POINT', 2, 'COMMA') + ' €'}"></td>
                         </tr>
                     </tfoot>
                 </table>

@@ -1,7 +1,5 @@
 package de.oberamsystems.slm.model;
 
-import java.math.BigDecimal;
-
 import org.jspecify.annotations.Nullable;
 
 import jakarta.persistence.*;
@@ -12,17 +10,15 @@ import jakarta.persistence.*;
 public class WorkingSession extends Session {
 
 	@ManyToOne
-	@JoinColumn(name = "employer_id", referencedColumnName = "id")
-	private @Nullable Employer employer;
+	@JoinColumn(name = "working_contract_id", referencedColumnName = "id", nullable = false)
+	private @Nullable WorkingContract workingContract;
+
+	@ManyToOne
+	@JoinColumn(name = "salary_period_id", referencedColumnName = "id", nullable = false)
+	private @Nullable SalaryPeriod salaryPeriod;
 
 	@Column(name = "project", columnDefinition = "TEXT")
 	private @Nullable String project;
-
-	@Column(name = "billable")
-	private @Nullable Boolean billable = true;
-
-	@Column(name = "hourly_rate")
-	private @Nullable BigDecimal hourlyRate;
 
 	@Column(name = "task_category", columnDefinition = "TEXT")
 	private @Nullable String taskCategory;
@@ -31,22 +27,29 @@ public class WorkingSession extends Session {
 		super();
 	}
 
-	public WorkingSession(@Nullable Employer employer, @Nullable String project, @Nullable Boolean billable,
-			@Nullable BigDecimal hourlyRate, @Nullable String taskCategory) {
+	public WorkingSession(@Nullable WorkingContract workingContract, @Nullable SalaryPeriod salaryPeriod,
+			@Nullable String project, @Nullable String taskCategory) {
 		super();
-		this.employer = employer;
+		this.workingContract = workingContract;
+		this.salaryPeriod = salaryPeriod;
 		this.project = project;
-		this.billable = billable;
-		this.hourlyRate = hourlyRate;
 		this.taskCategory = taskCategory;
 	}
 
-	public @Nullable Employer getEmployer() {
-		return employer;
+	public @Nullable WorkingContract getWorkingContract() {
+		return workingContract;
 	}
 
-	public void setEmployer(@Nullable Employer employer) {
-		this.employer = employer;
+	public void setWorkingContract(@Nullable WorkingContract workingContract) {
+		this.workingContract = workingContract;
+	}
+
+	public @Nullable SalaryPeriod getSalaryPeriod() {
+		return salaryPeriod;
+	}
+
+	public void setSalaryPeriod(@Nullable SalaryPeriod salaryPeriod) {
+		this.salaryPeriod = salaryPeriod;
 	}
 
 	public @Nullable String getProject() {
@@ -55,22 +58,6 @@ public class WorkingSession extends Session {
 
 	public void setProject(@Nullable String project) {
 		this.project = project;
-	}
-
-	public @Nullable Boolean getBillable() {
-		return billable;
-	}
-
-	public void setBillable(@Nullable Boolean billable) {
-		this.billable = billable;
-	}
-
-	public @Nullable BigDecimal getHourlyRate() {
-		return hourlyRate;
-	}
-
-	public void setHourlyRate(@Nullable BigDecimal hourlyRate) {
-		this.hourlyRate = hourlyRate;
 	}
 
 	public @Nullable String getTaskCategory() {
@@ -84,7 +71,8 @@ public class WorkingSession extends Session {
 	@Override
 	public String toString() {
 		return String.format(
-				"WorkingSession [id=%s, employer=%s, project=%s, billable=%s, hourlyRate=%s, taskCategory=%s, session=%s]",
-				getId(), employer, project, billable, hourlyRate, taskCategory, super.toString());
+				"WorkingSession [id=%s, workingContract=%s, salaryPeriod=%s, project=%s, taskCategory=%s, session=%s]",
+				getId(), workingContract != null ? workingContract.getId() : null,
+				salaryPeriod != null ? salaryPeriod.getId() : null, project, taskCategory, super.toString());
 	}
 }

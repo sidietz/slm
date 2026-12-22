@@ -1,0 +1,253 @@
+package de.oberamsystems.slm.mcp;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.tool.annotation.Tool;
+import org.springframework.ai.tool.annotation.ToolParam;
+import org.springframework.stereotype.Service;
+
+import de.oberamsystems.slm.model.CareInsuranceType;
+import de.oberamsystems.slm.model.Employer;
+import de.oberamsystems.slm.model.EmployerRepository;
+import de.oberamsystems.slm.model.EmploymentType;
+import de.oberamsystems.slm.model.HealthInsuranceType;
+import de.oberamsystems.slm.model.PayType;
+import de.oberamsystems.slm.model.PensionInsuranceType;
+import de.oberamsystems.slm.model.SalaryPeriod;
+import de.oberamsystems.slm.model.SpecialPayment;
+import de.oberamsystems.slm.model.SpecialPaymentType;
+import de.oberamsystems.slm.model.TaxYearParameters;
+import de.oberamsystems.slm.model.WorkingContract;
+import de.oberamsystems.slm.service.PayrollTaxService;
+import de.oberamsystems.slm.service.PayrollTaxService.PayrollBreakdown;
+import de.oberamsystems.slm.service.PayrollTaxService.TaxSummaryReport;
+import de.oberamsystems.slm.service.WorkingContractService;
+import de.oberamsystems.slm.util.SalaryTimeRange;
+
+@Service
+public class McpTaxTools {
+
+	private final WorkingContractService contractService;
+	private final PayrollTaxService payrollTaxService;
+	private final EmployerRepository employerRepo;
+
+	public McpTaxTools(
+			WorkingContractService contractService,
+			PayrollTaxService payrollTaxService,
+			EmployerRepository employerRepo) {
+		this.contractService = contractService;
+		this.payrollTaxService = payrollTaxService;
+		this.employerRepo = employerRepo;
+	}
+
+	@Tool(description = "List all working contracts (active first, then start date descending) including their active salary period")
+	public List<Map<String, Object>> listWorkingContracts(
+			@ToolParam(description = "If true, return only active contracts (default false)", required = false) @Nullable Boolean activeOnly) {
+		List<WorkingContract> list = Boolean.TRUE.equals(activeOnly)
+				? contractService.listActiveContracts()
+				: contractService.listAllContracts();
+
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (WorkingContract c : list) {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", c.getId() != null ? c.getId().toString() : null);
+			m.put("title", c.getTitle());
+			m.put("employerId", c.getEmployer() != null ? c.getEmployer().getId() : null);
+			m.put("employerName", c.getEmployer() != null ? c.getEmployer().getName() : null);
+			m.put("active", c.isActive());
+			m.put("startDate", c.getStartDate().toString());
+			m.put("endDate", c.getEndDate() != null ? c.getEndDate().toString() : null);
+			m.put("employmentType", c.getEmploymentType().name());
+			m.put("taxClass", c.getTaxClass());
+			m.put("federalState", c.getFederalState());
+			m.put("healthInsuranceType", c.getHealthInsuranceType().name());
+			m.put("careInsuranceType", c.getCareInsuranceType().name());
+			m.put("pensionInsuranceType", c.getPensionInsuranceType().name());
+			if (c.getId() != null) {
+				contractService.findActiveSalaryPeriod(c.getId()).ifPresent(sp -> {
+					m.put("activeSalaryPeriodId", sp.getId() != null ? sp.getId().toString() : null);
+					m.put("payType", sp.getPayType().name());
+					m.put("hourlyRate", sp.getHourlyRate());
+					m.put("monthlyGross", sp.getMonthlyGross());
+				});
+			}
+			out.add(m);
+		}
+		return out;
+	}
+
+	@Tool(description = "Create a new working contract with its initial active salary period (use listEmployers to look up employerId)")
+	public Map<String, Object> createWorkingContract(
+			@ToolParam(description = "Employer ID (use listEmployers to look up)") Long employerId,
+			@ToolParam(description = "Contract title (e.g. Werkstudent Software Dev)") String title,
+			@ToolParam(description = "Start date YYYY-MM-DD") String startDate,
+			@ToolParam(description = "Employment type: REGULAR, WERKSTUDENT, MINIJOB, or MIDIJOB (default REGULAR)", required = false) @Nullable String employmentType,
+			@ToolParam(description = "Pay type: HOURLY or MONTHLY_FIXED (default HOURLY)", required = false) @Nullable String payType,
+			@ToolParam(description = "Hourly rate in EUR (required if payType is HOURLY)", required = false) @Nullable BigDecimal hourlyRate,
+			@ToolParam(description = "Monthly gross salary in EUR (required if payType is MONTHLY_FIXED)", required = false) @Nullable BigDecimal monthlyGross,
+			@ToolParam(description = "German Steuerklasse 1-6 (default 1)", required = false) @Nullable Integer taxClass,
+			@ToolParam(description = "Federal state 2-letter code e.g. BY, BW, NW, SN (default BY)", required = false) @Nullable String federalState,
+			@ToolParam(description = "Church tax enabled (default false)", required = false) @Nullable Boolean churchTax,
+			@ToolParam(description = "Minijob 2% Pauschalsteuer paid by employer (default false)", required = false) @Nullable Boolean minijobPauschalsteuer,
+			@ToolParam(description = "Health insurance: GKV, PKV, or NONE (default GKV)", required = false) @Nullable String healthInsuranceType,
+			@ToolParam(description = "Care insurance: GPV, PPV, or NONE (default GPV)", required = false) @Nullable String careInsuranceType,
+			@ToolParam(description = "Pension insurance: GRV, MINIJOB_OPT_OUT, or NONE (default GRV)", required = false) @Nullable String pensionInsuranceType,
+			@ToolParam(description = "Self-paid monthly student KV/PV in EUR under WERKSTUDENT (optional)", required = false) @Nullable BigDecimal selfPaidStudentKvPvMonthly) {
+
+		Employer emp = employerRepo.findById(employerId)
+				.orElseThrow(() -> new IllegalArgumentException("Employer not found: " + employerId));
+
+		WorkingContract c = new WorkingContract();
+		c.setEmployer(emp);
+		c.setTitle(title);
+		c.setStartDate(LocalDate.parse(startDate));
+		c.setActive(true);
+		c.setEmploymentType(employmentType != null ? EmploymentType.valueOf(employmentType.trim().toUpperCase(Locale.ROOT)) : EmploymentType.REGULAR);
+		c.setTaxClass(taxClass != null ? taxClass.shortValue() : (short) 1);
+		c.setFederalState(federalState != null && !federalState.isBlank() ? federalState.trim().toUpperCase(Locale.ROOT) : "BY");
+		c.setChurchTax(Boolean.TRUE.equals(churchTax));
+		c.setMinijobPauschalsteuer(Boolean.TRUE.equals(minijobPauschalsteuer));
+		c.setHealthInsuranceType(healthInsuranceType != null ? HealthInsuranceType.valueOf(healthInsuranceType.trim().toUpperCase(Locale.ROOT)) : HealthInsuranceType.GKV);
+		c.setCareInsuranceType(careInsuranceType != null ? CareInsuranceType.valueOf(careInsuranceType.trim().toUpperCase(Locale.ROOT)) : CareInsuranceType.GPV);
+		c.setPensionInsuranceType(pensionInsuranceType != null ? PensionInsuranceType.valueOf(pensionInsuranceType.trim().toUpperCase(Locale.ROOT)) : PensionInsuranceType.GRV);
+		c.setSelfPaidStudentKvPvMonthly(selfPaidStudentKvPvMonthly);
+
+		PayType pt = payType != null ? PayType.valueOf(payType.trim().toUpperCase(Locale.ROOT)) : PayType.HOURLY;
+		WorkingContract saved = contractService.createContractWithInitialPeriod(c, pt, hourlyRate, monthlyGross, "Initial salary period");
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(saved.getId()));
+		res.put("title", saved.getTitle());
+		res.put("employmentType", saved.getEmploymentType().name());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Add a new salary period (wage increase) to an existing working contract, automatically closing the previous active period")
+	public Map<String, Object> addSalaryPeriod(
+			@ToolParam(description = "Working contract UUID (use listWorkingContracts to look up)") String workingContractId,
+			@ToolParam(description = "Effective date YYYY-MM-DD (must be after current active period's validFrom)") String validFrom,
+			@ToolParam(description = "Pay type: HOURLY or MONTHLY_FIXED") String payType,
+			@ToolParam(description = "New hourly rate in EUR (for HOURLY)", required = false) @Nullable BigDecimal hourlyRate,
+			@ToolParam(description = "New monthly gross in EUR (for MONTHLY_FIXED)", required = false) @Nullable BigDecimal monthlyGross,
+			@ToolParam(description = "Optional notes", required = false) @Nullable String notes) {
+		SalaryPeriod sp = contractService.addSalaryPeriod(
+				UUID.fromString(workingContractId.trim()),
+				PayType.valueOf(payType.trim().toUpperCase(Locale.ROOT)),
+				hourlyRate,
+				monthlyGross,
+				LocalDate.parse(validFrom),
+				notes);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(sp.getId()));
+		res.put("validFrom", sp.getValidFrom().toString());
+		res.put("payType", sp.getPayType().name());
+		res.put("hourlyRate", sp.getHourlyRate());
+		res.put("monthlyGross", sp.getMonthlyGross());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Record a special payment (WEIHNACHTSGELD, URLAUBSGELD, BONUS, OVERTIME_PAYOUT, OTHER) for a working contract")
+	public Map<String, Object> logSpecialPayment(
+			@ToolParam(description = "Working contract UUID (use listWorkingContracts to look up)") String workingContractId,
+			@ToolParam(description = "Type: WEIHNACHTSGELD, URLAUBSGELD, BONUS, OVERTIME_PAYOUT, or OTHER") String paymentType,
+			@ToolParam(description = "Payment date YYYY-MM-DD") String paymentDate,
+			@ToolParam(description = "Gross amount in EUR") BigDecimal grossAmount,
+			@ToolParam(description = "Optional overtime hours (for OVERTIME_PAYOUT)", required = false) @Nullable BigDecimal overtimeHours,
+			@ToolParam(description = "Whether taxed as Einmalbezug (§ 39b Abs. 3 EStG); default true except false for OVERTIME_PAYOUT", required = false) @Nullable Boolean einmalbezug,
+			@ToolParam(description = "Optional description", required = false) @Nullable String description) {
+		SpecialPaymentType type = SpecialPaymentType.valueOf(paymentType.trim().toUpperCase(Locale.ROOT));
+		boolean isEinmal = einmalbezug != null ? einmalbezug : (type != SpecialPaymentType.OVERTIME_PAYOUT);
+		SpecialPayment sp = contractService.addSpecialPayment(
+				UUID.fromString(workingContractId.trim()),
+				type,
+				LocalDate.parse(paymentDate),
+				grossAmount,
+				overtimeHours,
+				isEinmal,
+				description);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(sp.getId()));
+		res.put("paymentType", sp.getPaymentType().name());
+		res.put("grossAmountEur", sp.getGrossAmount());
+		res.put("einmalbezug", sp.isEinmalbezug());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Calculate German Brutto-Netto payroll taxes (Lohnsteuer, Soli, Kirchensteuer) and social insurance (RV, AV, KV, PV) across working contracts for a duration range")
+	public Map<String, Object> getPayrollTaxSummary(
+			@ToolParam(description = "Duration range: THIS_MONTH (default), LAST_MONTH, THIS_QUARTER, LAST_QUARTER, THIS_YEAR, LAST_YEAR, or TOTAL", required = false) @Nullable String range,
+			@ToolParam(description = "Optional working contract UUID to filter by", required = false) @Nullable String workingContractId) {
+		SalaryTimeRange timeRange = SalaryTimeRange.fromParam(range);
+		UUID cId = (workingContractId != null && !workingContractId.isBlank()) ? UUID.fromString(workingContractId.trim()) : null;
+		TaxSummaryReport report = payrollTaxService.calculateTaxSummary(timeRange, cId);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("range", report.range().name());
+		res.put("window", report.windowLabel());
+		res.put("taxYear", report.taxYear());
+		res.put("totalGrossEur", report.totalGross());
+		res.put("totalRegularGrossEur", report.totalRegularGross());
+		res.put("totalSpecialPaymentGrossEur", report.totalSpecialPaymentGross());
+		res.put("totalTaxesEur", report.totalTaxes());
+		res.put("totalSocialInsuranceEur", report.totalSocialInsurance());
+		res.put("totalNetPayrollEur", report.totalNetPayroll());
+		res.put("totalSelfPaidStudentKvPvEur", report.totalSelfPaidStudentKvPv());
+		res.put("totalNetAfterStudentKvPvEur", report.totalNetAfterStudentKvPv());
+
+		List<Map<String, Object>> contracts = new ArrayList<>();
+		for (PayrollBreakdown bd : report.contractBreakdowns()) {
+			Map<String, Object> cm = new LinkedHashMap<>();
+			cm.put("contractId", bd.contractId() != null ? bd.contractId().toString() : null);
+			cm.put("contractTitle", bd.contractTitle());
+			cm.put("employerName", bd.employerName());
+			cm.put("employmentType", bd.employmentType().name());
+			cm.put("taxClass", bd.taxClass());
+			cm.put("midijobApplied", bd.midijobApplied());
+			cm.put("totalGrossEur", bd.totalGross());
+			cm.put("lohnsteuerEur", bd.lohnsteuer());
+			cm.put("solidariteatszuschlagEur", bd.solidariteatszuschlag());
+			cm.put("kirchensteuerEur", bd.kirchensteuer());
+			cm.put("rvEmployeeEur", bd.rvEmployee());
+			cm.put("avEmployeeEur", bd.avEmployee());
+			cm.put("kvEmployeeEur", bd.kvEmployee());
+			cm.put("pvEmployeeEur", bd.pvEmployee());
+			cm.put("netPayrollEur", bd.netPayroll());
+			cm.put("selfPaidStudentKvPvEur", bd.selfPaidStudentKvPv());
+			cm.put("netAfterStudentKvPvEur", bd.netAfterStudentKvPv());
+			contracts.add(cm);
+		}
+		res.put("contracts", contracts);
+		return res;
+	}
+
+	@Tool(description = "List all configured German statutory tax year parameters (Grundfreibetrag, Minijob/Midijob limits, BBG, SV rates)")
+	public List<Map<String, Object>> listTaxYearParameters() {
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (TaxYearParameters p : payrollTaxService.listAllTaxYearParameters()) {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("taxYear", p.getTaxYear());
+			m.put("grundfreibetrag", p.getGrundfreibetrag());
+			m.put("minijobLimitMonthly", p.getMinijobLimitMonthly());
+			m.put("midijobLimitMonthly", p.getMidijobLimitMonthly());
+			m.put("bbgKvPvMonthly", p.getBbgKvPvMonthly());
+			m.put("bbgRvAvMonthly", p.getBbgRvAvMonthly());
+			m.put("rvTotalRatePct", p.getRvTotalRatePct());
+			m.put("avTotalRatePct", p.getAvTotalRatePct());
+			m.put("gkvBaseRatePct", p.getGkvBaseRatePct());
+			m.put("gpvBaseRatePct", p.getGpvBaseRatePct());
+			out.add(m);
+		}
+		return out;
+	}
+}
