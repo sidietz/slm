@@ -123,11 +123,18 @@
                     <h5 class="mb-0 fw-semibold text-dark"><i class="bi bi-gift-fill me-2 text-danger"></i>Gifts &amp; Ideas</h5>
                     <span class="badge bg-danger-subtle text-danger rounded-pill px-3 py-1" th:text="${#lists.size(gifts)} + ' gifts'">0 gifts</span>
                 </div>
-                <div class="d-flex gap-2">
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#giftMappingModal">
+                        <i class="bi bi-diagram-3 me-1"></i> Account Mapping
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#giftImportModal">
+                        <i class="bi bi-cloud-download me-1"></i> Import from Accounting
+                        <span class="badge bg-success-subtle text-success ms-1" th:text="${#lists.size(unlinkedGiftSplits)}">0</span>
+                    </button>
                     <a th:href="@{/humans}" class="btn btn-outline-secondary btn-sm fw-semibold">
                         <i class="bi bi-people me-1"></i> Contacts
                     </a>
-                    <button type="button" class="btn btn-primary fw-semibold" onclick="openCreateGiftModal()">
+                    <button type="button" class="btn btn-primary btn-sm fw-semibold" onclick="openCreateGiftModal()">
                         <i class="bi bi-plus-circle me-1"></i> Add Gift
                     </button>
                 </div>
@@ -142,7 +149,8 @@
                             <th>Status</th>
                             <th>Price / Budget</th>
                             <th>Vendor / Date</th>
-                            <th class="text-end pe-3" style="width: 170px;">Actions</th>
+                            <th>Accounting</th>
+                            <th class="text-end pe-3" style="width: 195px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -189,8 +197,27 @@
                                 <div th:if="${g.purchaseDate != null}" th:text="${#temporals.format(g.purchaseDate, 'dd.MM.yyyy')}">01.12.2026</div>
                                 <span th:if="${g.vendor == null and g.purchaseDate == null}">—</span>
                             </td>
+                            <td>
+                                <a th:if="${g.accountingTransaction != null}"
+                                   th:href="@{/accounting(year=${g.purchaseDate != null ? g.purchaseDate.year : (g.occasionYear != null ? g.occasionYear : currentYear)})}"
+                                   class="badge bg-success-subtle text-success text-decoration-none rounded-pill px-2 py-1"
+                                   title="Linked to Accounting ledger transaction">
+                                    <i class="bi bi-check2-circle me-1"></i>Booked
+                                </a>
+                                <span th:if="${g.accountingTransaction == null}" class="text-muted small">—</span>
+                            </td>
                             <td class="text-end pe-3">
                                 <div class="d-flex justify-content-end align-items-center gap-1">
+                                    <!-- 1-Click Book in Accounting -->
+                                    <form th:if="${g.accountingTransaction == null and g.status.name() != 'CANCELLED' and g.price != null and g.price.doubleValue() > 0 and giftMappings[g.direction.name()] != null}"
+                                          th:action="@{/gifts/{id}/book(id=${g.id})}" method="post" class="d-inline"
+                                          th:data-title="${g.title}"
+                                          th:data-acc="${giftMappings[g.direction.name()].accountFullName}"
+                                          onsubmit="return confirm('Book ' + this.dataset.title + ' in Accounting under ' + this.dataset.acc + '?');">
+                                        <button type="submit" class="btn btn-sm btn-outline-success" title="Book in Accounting">
+                                            <i class="bi bi-journal-plus"></i>
+                                        </button>
+                                    </form>
                                     <!-- One-Click Status Advance -->
                                     <form th:if="${g.direction.name() == 'GIVEN' and g.status.nextStatus() != null}"
                                           th:action="@{/gifts/{id}/status(id=${g.id})}" method="post" class="d-inline">
@@ -225,7 +252,7 @@
                                     </button>
                                     <!-- Delete Button -->
                                     <form th:action="@{/gifts/{id}/delete(id=${g.id})}" method="post"
-                                          onsubmit="return confirm('Delete this gift entry?');" class="d-inline">
+                                          onsubmit="return confirm('Delete this gift entry? (Any linked Accounting transaction will remain untouched.)');" class="d-inline">
                                         <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Gift">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -234,7 +261,7 @@
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(gifts)}">
-                            <td colspan="7" class="text-center py-4 text-muted">
+                            <td colspan="8" class="text-center py-4 text-muted">
                                 No gifts found for the current filters. Click "Add Gift" above to log an idea or present.
                             </td>
                         </tr>
@@ -264,8 +291,11 @@
                             </div>
                             <div class="col-md-4">
                                 <label for="modalGiftDirection" class="form-label fw-semibold">Direction</label>
-                                <select id="modalGiftDirection" name="direction" class="form-select">
-                                    <option th:each="d : ${directions}" th:value="${d.name()}" th:text="${d.displayName}"></option>
+                                <select id="modalGiftDirection" name="direction" class="form-select" onchange="updateGiftMappedAccountHint()">
+                                    <option th:each="d : ${directions}"
+                                            th:value="${d.name()}"
+                                            th:data-mapped-account="${giftMappings[d.name()] != null ? giftMappings[d.name()].accountFullName : ''}"
+                                            th:text="${d.displayName}"></option>
                                 </select>
                             </div>
                             <div class="col-md-6">
@@ -334,6 +364,29 @@
                                 <label for="modalGiftNotes" class="form-label fw-semibold">Notes</label>
                                 <textarea id="modalGiftNotes" name="notes" class="form-control" rows="2" placeholder="Wrapping notes, reaction, receipt location..."></textarea>
                             </div>
+                            <!-- Accounting Integration Box -->
+                            <div class="col-12">
+                                <div class="p-3 bg-light rounded border">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="modalGiftBookInAccounting" name="bookInAccounting" value="true">
+                                            <label class="form-check-label fw-semibold" for="modalGiftBookInAccounting">
+                                                <i class="bi bi-journal-check me-1 text-success"></i>Also book in Accounting (requires Price &gt; 0)
+                                            </label>
+                                        </div>
+                                        <span id="giftMappedAccountBadge" class="badge bg-primary-subtle text-primary small"></span>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label for="modalGiftPaymentAccount" class="form-label small fw-semibold text-muted mb-1">Payment / Counter Account (optional — defaults to Girokonto)</label>
+                                        <select id="modalGiftPaymentAccount" name="paymentAccountId" class="form-select form-select-sm">
+                                            <option value="">— Default (Mapping / Girokonto) —</option>
+                                            <option th:each="pa : ${accountingPaymentAccounts}"
+                                                    th:value="${pa.id}"
+                                                    th:text="${pa.fullName}"></option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-top py-3">
@@ -347,12 +400,168 @@
         </div>
     </div>
 
+    <!-- Modal: Gift Accounting Account Mapping -->
+    <div class="modal fade" id="giftMappingModal" tabindex="-1" aria-labelledby="giftMappingModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="giftMappingModalLabel">
+                        <i class="bi bi-diagram-3 me-2 text-primary"></i>Gift Direction → Accounting Account Mapping
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/gifts/mappings}" method="post">
+                    <datalist id="accountingGiftAccountList">
+                        <option th:each="ga : ${accountingGiftAccounts}" th:value="${ga.fullName}"></option>
+                    </datalist>
+                    <datalist id="accountingGiftPaymentList">
+                        <option th:each="pa : ${accountingPaymentAccounts}" th:value="${pa.fullName}"></option>
+                    </datalist>
+                    <div class="modal-body p-4">
+                        <p class="text-muted small mb-3">
+                            Mappings use hierarchical account full names (e.g. <code>Aufwendungen:Geschenke</code> for Given, <code>Erträge:Geschenke</code> for Received) so they work across every fiscal year automatically.
+                        </p>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 24%;">Direction</th>
+                                        <th style="width: 44%;">Accounting Account</th>
+                                        <th style="width: 32%;">Default Payment Account</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="d : ${directions}">
+                                        <td>
+                                            <span class="badge" th:classappend="${d.badgeClass}">
+                                                <i th:class="${'bi ' + d.iconClass + ' me-1'}"></i>
+                                                <span th:text="${d.displayName}"></span>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm"
+                                                   list="accountingGiftAccountList"
+                                                   th:name="'acc_' + ${d.name()}"
+                                                   th:value="${giftMappings[d.name()] != null ? giftMappings[d.name()].accountFullName : ''}"
+                                                   placeholder="e.g. Aufwendungen:Geschenke">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm"
+                                                   list="accountingGiftPaymentList"
+                                                   th:name="'pay_' + ${d.name()}"
+                                                   th:value="${giftMappings[d.name()] != null and giftMappings[d.name()].defaultPaymentAccountFullName != null ? giftMappings[d.name()].defaultPaymentAccountFullName : ''}"
+                                                   placeholder="Default: Girokonto">
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-3">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-check2-circle me-1"></i> Save Mappings
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Import Unlinked Gift Splits from Accounting -->
+    <div class="modal fade" id="giftImportModal" tabindex="-1" aria-labelledby="giftImportModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="giftImportModalLabel">
+                        <i class="bi bi-cloud-download me-2 text-success"></i>Import Unlinked Gift Transactions from Accounting
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        Accounting splits posted to mapped gift accounts (e.g. <code>Aufwendungen:Geschenke</code>) that are not yet linked to a Gift appear below. Importing links them 1:1 without creating duplicate ledger entries.
+                    </p>
+                    <div th:if="${#lists.isEmpty(unlinkedGiftSplits)}" class="text-center py-4 text-muted">
+                        <i class="bi bi-check-circle fs-2 d-block mb-2 text-success"></i>
+                        All mapped Accounting gift transactions are already linked!
+                    </div>
+                    <div th:if="${!#lists.isEmpty(unlinkedGiftSplits)}" class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description &amp; Account</th>
+                                    <th class="text-end">Amount</th>
+                                    <th>Assign Contact, Direction &amp; Occasion</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="u : ${unlinkedGiftSplits}">
+                                    <td class="font-monospace small text-muted text-nowrap"
+                                        th:text="${#temporals.format(u.entryDate(), 'dd.MM.yyyy')}"></td>
+                                    <td>
+                                        <div class="fw-semibold text-dark" th:text="${u.description()}"></div>
+                                        <span class="badge bg-light text-dark border small" th:text="${u.accountFullName()}"></span>
+                                    </td>
+                                    <td class="text-end fw-bold font-monospace text-nowrap"
+                                        th:classappend="${u.suggestedDirection().name() == 'RECEIVED' ? 'text-success' : 'text-danger'}"
+                                        th:text="${#numbers.formatDecimal(u.amount().abs(), 1, 2)} + ' €'"></td>
+                                    <td>
+                                        <form th:action="@{/gifts/import-from-accounting}" method="post"
+                                              class="d-flex align-items-center gap-1 flex-wrap">
+                                            <input type="hidden" name="splitId" th:value="${u.splitId()}">
+                                            <select name="humanId" class="form-select form-select-sm" style="width: 160px;" required>
+                                                <option value="">-- Contact --</option>
+                                                <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.fullName}"></option>
+                                            </select>
+                                            <select name="direction" class="form-select form-select-sm" style="width: 120px;" required>
+                                                <option th:each="d : ${directions}" th:value="${d.name()}"
+                                                        th:selected="${d == u.suggestedDirection()}"
+                                                        th:text="${d.displayName}"></option>
+                                            </select>
+                                            <select name="occasion" class="form-select form-select-sm" style="width: 130px;" required>
+                                                <option th:each="o : ${occasions}" th:value="${o.name()}"
+                                                        th:text="${o.displayName}"></option>
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-success" title="Import Gift">
+                                                <i class="bi bi-download"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-top py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <footer th:replace="~{fragments/layout :: footer}"></footer>
 
     <script th:inline="javascript">
         /*<![CDATA[*/
         const defaultGiftYear = /*[[${currentYear}]]*/ 2026;
         /*]]>*/
+
+        function updateGiftMappedAccountHint() {
+            const select = document.getElementById('modalGiftDirection');
+            const badge = document.getElementById('giftMappedAccountBadge');
+            if (!select || !badge) return;
+            const opt = select.options[select.selectedIndex];
+            const mapped = opt ? opt.dataset.mappedAccount : '';
+            if (mapped) {
+                badge.textContent = '→ ' + mapped;
+                badge.className = 'badge bg-primary-subtle text-primary small';
+            } else {
+                badge.textContent = 'Unmapped (configure in Account Mapping)';
+                badge.className = 'badge bg-warning-subtle text-warning-emphasis small';
+            }
+        }
 
         function openCreateGiftModal() {
             const form = document.getElementById('giftForm');
@@ -362,6 +571,8 @@
             document.getElementById('modalGiftOccasion').value = 'CHRISTMAS';
             document.getElementById('modalGiftYear').value = defaultGiftYear;
             document.getElementById('modalGiftStatus').value = 'IDEA';
+            document.getElementById('modalGiftBookInAccounting').checked = false;
+            updateGiftMappedAccountHint();
 
             document.getElementById('giftModalLabel').innerHTML = '<i class="bi bi-gift me-2 text-danger"></i>Add Gift';
             const submitBtn = document.getElementById('modalGiftSubmitBtn');
@@ -393,6 +604,8 @@
             document.getElementById('modalGiftPurchaseDate').value = ds.purchaseDate || '';
             document.getElementById('modalGiftUrl').value = ds.url || '';
             document.getElementById('modalGiftNotes').value = ds.notes || '';
+            document.getElementById('modalGiftBookInAccounting').checked = false;
+            updateGiftMappedAccountHint();
 
             document.getElementById('giftModalLabel').innerHTML = '<i class="bi bi-pencil-square me-2 text-warning"></i>Edit Gift';
             const submitBtn = document.getElementById('modalGiftSubmitBtn');

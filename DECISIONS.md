@@ -1776,3 +1776,26 @@ Vehicle expenses in `/car-expenses` track domain-specific metadata (vehicle assi
 ### Consequences & Trade-offs
 - **Benefits**: Eliminates double entry for vehicle operating costs while keeping granular Spritmonitor TCO & `€/100km` analytics intact.
 - **Constraints**: Existing databases must apply [`migration_2026-12-24_3.sql`](src/main/resources/migration_2026-12-24_3.sql) before deploying.
+
+---
+
+## ADR 048: Bidirectional Gift Management (`/gifts`) ↔ `/accounting` Integration
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+Gift tracking in `/gifts` captures contact associations, occasions, budgets, and status pipelines (`IDEA` → `BOUGHT` → `GIVEN`), while `/accounting` tracks actual gift expenses (`Aufwendungen:Geschenke`) and received cash gifts (`Erträge:Geschenke`). Without integration, bought gifts had to be booked manually in both modules.
+
+### Decision
+1. **Fiscal-Year-Agnostic Mapping Table (`gift_account_mapping`)**:
+   - Added [`GiftAccountMapping.java`](src/main/java/de/oberamsystems/slm/model/GiftAccountMapping.java) mapping `GiftDirection` (`GIVEN`, `RECEIVED`) to hierarchical `account_full_name` (pre-seeded with `GIVEN` → `Aufwendungen:Geschenke` and `RECEIVED` → `Erträge:Geschenke`) and optional `default_payment_account_full_name`, without inserting into `accounting_account` during migration.
+2. **1:1 Ledger Linkage (`gift.accounting_transaction_id`) & Bidirectional Workflows**:
+   - Added nullable FK `gift.accounting_transaction_id UUID REFERENCES accounting_transaction(id) ON DELETE SET NULL` across baseline schemas and transactional [`migration_2026-12-24_4.sql`](src/main/resources/migration_2026-12-24_4.sql).
+   - Built [`GiftAccountingService.java`](src/main/java/de/oberamsystems/slm/service/GiftAccountingService.java) and updated [`GiftController.java`](src/main/java/de/oberamsystems/slm/controller/GiftController.java) & [`gifts.html`](src/main/resources/templates/gifts.html) with an **Account Mapping** modal, *"Also book in Accounting"* toggle + 1-click **Book** button, **Import from Accounting** modal for unlinked gift splits, and safe deletion preserving linked `AccountingTransaction`s.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpGiftTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpGiftTools.java) with `bookGiftInAccounting`, `listGiftAccountMappings`, `setGiftAccountMapping`, and `accountingTransactionId` on gift DTOs.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry for gifts while keeping contact/occasion/budget tracking intact across all fiscal years.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24_4.sql`](src/main/resources/migration_2026-12-24_4.sql) before deploying.

@@ -737,12 +737,24 @@ CREATE TABLE gift (
     purchase_date DATE,
     url TEXT,
     notes TEXT,
+    accounting_transaction_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_gift_human ON gift(human_id);
 CREATE INDEX idx_gift_occasion_year ON gift(occasion, occasion_year DESC);
 CREATE INDEX idx_gift_status ON gift(status);
+
+CREATE TABLE gift_account_mapping (
+    direction gift_direction PRIMARY KEY,
+    account_full_name TEXT NOT NULL,
+    default_payment_account_full_name TEXT
+);
+
+INSERT INTO gift_account_mapping (direction, account_full_name) VALUES
+    ('GIVEN', 'Aufwendungen:Geschenke'),
+    ('RECEIVED', 'Erträge:Geschenke')
+ON CONFLICT (direction) DO NOTHING;
 
 -- Romantic Dates Management (Native UUIDv7)
 CREATE TABLE romantic_date (
@@ -839,6 +851,11 @@ ALTER TABLE car_expense
     ADD CONSTRAINT fk_car_expense_accounting_tx
     FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
 CREATE INDEX idx_car_expense_accounting_tx ON car_expense(accounting_transaction_id);
+
+ALTER TABLE gift
+    ADD CONSTRAINT fk_gift_accounting_tx
+    FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
+CREATE INDEX idx_gift_accounting_tx ON gift(accounting_transaction_id);
 
 CREATE TABLE accounting_split (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

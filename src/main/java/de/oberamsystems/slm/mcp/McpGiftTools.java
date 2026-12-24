@@ -2,6 +2,7 @@ package de.oberamsystems.slm.mcp;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,22 +16,29 @@ import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Gift;
+import de.oberamsystems.slm.model.GiftAccountMapping;
 import de.oberamsystems.slm.model.GiftDirection;
 import de.oberamsystems.slm.model.GiftOccasion;
 import de.oberamsystems.slm.model.GiftRepository;
 import de.oberamsystems.slm.model.GiftStatus;
 import de.oberamsystems.slm.model.Human;
 import de.oberamsystems.slm.model.HumanRepository;
+import de.oberamsystems.slm.service.GiftAccountingService;
 
 @Service
 public class McpGiftTools {
 
 	private final GiftRepository giftRepo;
 	private final HumanRepository humanRepo;
+	private final GiftAccountingService giftAccountingService;
 
-	public McpGiftTools(GiftRepository giftRepo, HumanRepository humanRepo) {
+	public McpGiftTools(
+			GiftRepository giftRepo,
+			HumanRepository humanRepo,
+			GiftAccountingService giftAccountingService) {
 		this.giftRepo = giftRepo;
 		this.humanRepo = humanRepo;
+		this.giftAccountingService = giftAccountingService;
 	}
 
 	@Tool(description = "List and filter gifts (given or received) by contact name, occasion (e.g. CHRISTMAS, BIRTHDAY, ANNIVERSARY), year, status (IDEA, PLANNED, ORDERED, BOUGHT, WRAPPED, GIVEN, RECEIVED, CANCELLED), or direction (GIVEN, RECEIVED).")
@@ -135,7 +143,60 @@ public class McpGiftTools {
 		if (g.getNotes() != null) {
 			dto.put("notes", g.getNotes());
 		}
+		if (g.getAccountingTransaction() != null && g.getAccountingTransaction().getId() != null) {
+			dto.put("accountingTransactionId", g.getAccountingTransaction().getId().toString());
+		}
 		return dto;
+	}
+
+	@Tool(description = "Book an existing gift (with price > 0) in /accounting using its direction's mapped account (default Aufwendungen:Geschenke for GIVEN, Erträge:Geschenke for RECEIVED)")
+	public Map<String, Object> bookGiftInAccounting(
+			@ToolParam(description = "UUID of the gift to book") String giftId,
+			@ToolParam(description = "Optional payment/counter account fullName (defaults to mapping default or Girokonto)", required = false) @Nullable String paymentAccountFullName) {
+
+		UUID uuid = UUID.fromString(giftId.trim());
+		Gift gift = giftRepo.findById(uuid)
+				.orElseThrow(() -> new IllegalArgumentException("Gift not found: " + giftId));
+		var tx = giftAccountingService.bookGiftInAccounting(gift, null, paymentAccountFullName);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("giftId", uuid.toString());
+		res.put("accountingTransactionId", String.valueOf(tx.getId()));
+		res.put("entryDate", tx.getEntryDate().toString());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "List all configured mappings from GiftDirection (GIVEN, RECEIVED) to Accounting account full names")
+	public List<Map<String, Object>> listGiftAccountMappings() {
+		Map<GiftDirection, GiftAccountMapping> mappings = giftAccountingService.getMappingsMap();
+		List<Map<String, Object>> list = new ArrayList<>();
+		for (GiftDirection dir : GiftDirection.values()) {
+			GiftAccountMapping m = mappings.get(dir);
+			if (m != null) {
+				Map<String, Object> entry = new LinkedHashMap<>();
+				entry.put("direction", dir.name());
+				entry.put("accountFullName", m.getAccountFullName());
+				entry.put("defaultPaymentAccountFullName", m.getDefaultPaymentAccountFullName());
+				list.add(entry);
+			}
+		}
+		return list;
+	}
+
+	@Tool(description = "Configure or clear the Accounting account mapping for a GiftDirection (GIVEN or RECEIVED)")
+	public Map<String, Object> setGiftAccountMapping(
+			@ToolParam(description = "GiftDirection enum name: GIVEN or RECEIVED") String direction,
+			@ToolParam(description = "Target Accounting account fullName (e.g. 'Aufwendungen:Geschenke', blank to remove)", required = false) @Nullable String accountFullName,
+			@ToolParam(description = "Optional default payment account fullName (e.g. 'Aktiva:Barvermögen:Girokonto')", required = false) @Nullable String defaultPaymentAccountFullName) {
+
+		GiftDirection dir = GiftDirection.valueOf(direction.trim().toUpperCase(Locale.ROOT));
+		GiftAccountMapping saved = giftAccountingService.saveMapping(dir, accountFullName, defaultPaymentAccountFullName);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("direction", dir.name());
+		res.put("accountFullName", saved != null ? saved.getAccountFullName() : null);
+		res.put("defaultPaymentAccountFullName", saved != null ? saved.getDefaultPaymentAccountFullName() : null);
+		res.put("status", "SUCCESS");
+		return res;
 	}
 
 	private static <E extends Enum<E>> @Nullable E parseEnum(Class<E> enumType, @Nullable String value) {
