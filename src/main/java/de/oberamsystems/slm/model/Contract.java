@@ -62,6 +62,10 @@ public class Contract {
 
 	@Column(name = "active")
 	private boolean isActive = true;
+
+	@ManyToOne(fetch = FetchType.EAGER)
+	@JoinColumn(name = "accounting_template_id")
+	private @Nullable AccountingTemplate accountingTemplate;
 	
 	public Contract() {
 	}
@@ -226,5 +230,13 @@ public class Contract {
 	
 	public boolean getIsActive() {
 		return isActive;
+	}
+
+	public @Nullable AccountingTemplate getAccountingTemplate() {
+		return accountingTemplate;
+	}
+
+	public void setAccountingTemplate(@Nullable AccountingTemplate accountingTemplate) {
+		this.accountingTemplate = accountingTemplate;
 	}
 }

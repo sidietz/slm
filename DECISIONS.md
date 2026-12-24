@@ -1723,3 +1723,29 @@ Beyond monthly Brutto-Netto payroll calculations (ADR 043 & ADR 044), users need
 ### Consequences & Trade-offs
 - **Benefits**: Seamless Accounting-to-Tax workflow with ADR 007 receipt archiving and an extensible plug-in architecture for German ELSTER *Anlagen*.
 - **Constraints**: Existing databases must apply [`migration_2026-12-22_2.sql`](src/main/resources/migration_2026-12-22_2.sql).
+
+---
+
+## ADR 046: Integrating `/contracts` with Accounting Split Templates & `/purchases` with Threshold-Filtered Accounting Expenses
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+Following the introduction of double-entry accounting (`/accounting`, ADRs 039–042), the legacy `/contracts` and `/purchases` modules remained isolated from the accounting ledger. Users had to double-enter recurring contract payments and notable purchases manually, and terminating a contract did not stop its recurring scheduled accounting transaction.
+
+### Decision
+1. **Contracts ↔ `AccountingTemplate` Linkage & Automation**:
+   - Added nullable FK `contract.accounting_template_id UUID REFERENCES accounting_template(id) ON DELETE SET NULL` (with index `idx_contract_accounting_template`), synchronized across [`tables.sql`](src/main/resources/tables.sql), [`init.sql`](init.sql), [`schema-init.sql`](src/test/resources/schema-init.sql), and transactional migration [`migration_2026-12-24.sql`](src/main/resources/migration_2026-12-24.sql).
+   - Kept `Contract.fee` editable (for monthly commitment KPIs and percentage-based templates) with an optional UI prefill helper from `AccountingTemplate.getFixedTotalAmount()`.
+   - Added 1-click booking (`POST /contracts/{id}/book`) invoking `AccountingTemplateService.applyTemplate(...)`, and updated `POST /contracts/{id}/terminate` to automatically deactivate any active `AccountingScheduledTx` referencing that contract's linked template.
+   - Updated [`AccountingBookService.closeAndOpenNextYear(...)`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java) to automatically re-link active `Contract`s from the closed fiscal year's template to the newly cloned `AccountingTemplate` in year `Y+1` (exposing `contractsRelinked` on `RolloverResult`).
+2. **Purchases ↔ Accounting `EXPENSE` Splits (Configurable Threshold)**:
+   - Updated [`PurchaseController.java`](src/main/java/de/oberamsystems/slm/controller/PurchaseController.java) and [`purchases.html`](src/main/resources/templates/purchases.html) to query positive `AccountType.EXPENSE` splits (`s.amount >= :minAmount`, excluding `CLOSE-%` closing entries) via [`AccountingSplitRepository.findExpenseSplitsAboveThreshold(...)`](src/main/java/de/oberamsystems/slm/model/AccountingSplitRepository.java), defaulting to `100.00 €` and the active fiscal year, with optional `"All Years"` and expense-account filters.
+   - Preserved historical `purchase` records in a separate read-only **Legacy Purchases** tab so no legacy data is lost while routing new purchase bookings to `/accounting`.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpSpendTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSpendTools.java) with `accountingTemplateId`/`accountingTemplateName` on `listContracts` & `createContract`, plus new `bookContract` and `listLargeExpenses` tools.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry between `/contracts`, `/purchases`, and `/accounting`; prevents forgotten recurring bookings after contract termination; preserves contract-template links seamlessly across annual fiscal rollovers.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24.sql`](src/main/resources/migration_2026-12-24.sql) before deploying.

@@ -16,4 +16,6 @@ public interface AccountingScheduledTxRepository extends JpaRepository<Accountin
 
 	List<AccountingScheduledTx> findByTemplateBookIdAndActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(
 			UUID bookId, LocalDate date);
+
+	List<AccountingScheduledTx> findByTemplateIdAndActiveTrue(UUID templateId);
 }

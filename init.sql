@@ -363,7 +363,7 @@ CREATE INDEX IF NOT EXISTS idx_lecture_note_course ON lecture_note(course_id);
 CREATE INDEX IF NOT EXISTS idx_lecture_note_session ON lecture_note(lecture_session_id);
 
 CREATE TABLE contractor(id BIGSERIAL PRIMARY KEY, name TEXT UNIQUE);
-CREATE TABLE contract(id BIGSERIAL PRIMARY KEY, title TEXT, contractor_id BIGINT REFERENCES contractor(id), fee REAL, start_date DATE, initial_end_date DATE, auto_extension BOOL NOT NULL DEFAULT TRUE, auto_extension_months INT NOT NULL DEFAULT 1, is_canceled BOOL NOT NULL DEFAULT FALSE, cancellation_date DATE, termination_date DATE, active BOOL);
+CREATE TABLE contract(id BIGSERIAL PRIMARY KEY, title TEXT, contractor_id BIGINT REFERENCES contractor(id), fee REAL, start_date DATE, initial_end_date DATE, auto_extension BOOL NOT NULL DEFAULT TRUE, auto_extension_months INT NOT NULL DEFAULT 1, is_canceled BOOL NOT NULL DEFAULT FALSE, cancellation_date DATE, termination_date DATE, active BOOL, accounting_template_id UUID);
 
 CREATE TABLE speciality(id BIGSERIAL PRIMARY KEY, title TEXT UNIQUE);
 CREATE TABLE doctor(id BIGSERIAL PRIMARY KEY, firstname TEXT, lastname TEXT, speciality BIGINT NOT NULL REFERENCES speciality(id), place TEXT, city TEXT, plz TEXT, point_id BIGINT REFERENCES point(id), base_point_id BIGINT REFERENCES point(id), air_distance DOUBLE PRECISION);
@@ -834,6 +834,11 @@ CREATE TABLE accounting_template (
 );
 
 CREATE UNIQUE INDEX idx_accounting_template_book_name_lower ON accounting_template(book_id, LOWER(name));
+
+ALTER TABLE contract
+    ADD CONSTRAINT fk_contract_accounting_template
+    FOREIGN KEY (accounting_template_id) REFERENCES accounting_template(id) ON DELETE SET NULL;
+CREATE INDEX idx_contract_accounting_template ON contract(accounting_template_id);
 
 CREATE TABLE accounting_template_line (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

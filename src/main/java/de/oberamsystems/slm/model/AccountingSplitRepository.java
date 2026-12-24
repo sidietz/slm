@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -36,4 +37,57 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 	List<Object[]> sumAmountsByAccountForBookUpTo(@Param("bookId") UUID bookId, @Param("asOf") LocalDate asOf);
 
 	boolean existsByAccountId(UUID accountId);
+
+	@Query("SELECT s FROM AccountingSplit s "
+			+ "JOIN FETCH s.transaction t "
+			+ "JOIN FETCH t.book b "
+			+ "JOIN FETCH s.account a "
+			+ "WHERE a.accountType = :accountType "
+			+ "AND s.amount >= :minAmount "
+			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "ORDER BY t.entryDate DESC, s.id DESC")
+	List<AccountingSplit> findSplitsByAccountTypeAboveThreshold(
+			@Param("accountType") AccountType accountType,
+			@Param("minAmount") BigDecimal minAmount);
+
+	@Query("SELECT s FROM AccountingSplit s "
+			+ "JOIN FETCH s.transaction t "
+			+ "JOIN FETCH t.book b "
+			+ "JOIN FETCH s.account a "
+			+ "WHERE a.accountType = :accountType "
+			+ "AND s.amount >= :minAmount "
+			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "AND b.id = :bookId "
+			+ "ORDER BY t.entryDate DESC, s.id DESC")
+	List<AccountingSplit> findSplitsByAccountTypeAboveThresholdForBook(
+			@Param("accountType") AccountType accountType,
+			@Param("minAmount") BigDecimal minAmount,
+			@Param("bookId") UUID bookId);
+
+	@Query("SELECT s FROM AccountingSplit s "
+			+ "JOIN FETCH s.transaction t "
+			+ "JOIN FETCH t.book b "
+			+ "JOIN FETCH s.account a "
+			+ "WHERE a.accountType = :accountType "
+			+ "AND s.amount >= :minAmount "
+			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "AND a.id = :accountId "
+			+ "ORDER BY t.entryDate DESC, s.id DESC")
+	List<AccountingSplit> findSplitsByAccountTypeAboveThresholdForAccount(
+			@Param("accountType") AccountType accountType,
+			@Param("minAmount") BigDecimal minAmount,
+			@Param("accountId") UUID accountId);
+
+	default List<AccountingSplit> findExpenseSplitsAboveThreshold(
+			BigDecimal minAmount,
+			@Nullable UUID bookId,
+			@Nullable UUID accountId) {
+		if (accountId != null) {
+			return findSplitsByAccountTypeAboveThresholdForAccount(AccountType.EXPENSE, minAmount, accountId);
+		}
+		if (bookId != null) {
+			return findSplitsByAccountTypeAboveThresholdForBook(AccountType.EXPENSE, minAmount, bookId);
+		}
+		return findSplitsByAccountTypeAboveThreshold(AccountType.EXPENSE, minAmount);
+	}
 }

@@ -940,9 +940,9 @@ public class AccountingController {
 			RolloverResult res = bookService.closeAndOpenNextYear(sourceYear, openingEquityAccountId, postClosingEntry);
 			session.setAttribute(SESSION_BOOK_YEAR, res.targetYear());
 			redirectAttributes.addFlashAttribute("successMessage",
-					String.format("Closed %d and opened %d: copied %d accounts, %d template(s), %d schedule(s), and carried forward %d opening balance(s) via Anfangsbestand.",
+					String.format("Closed %d and opened %d: copied %d accounts, %d template(s), %d schedule(s), re-linked %d contract(s), and carried forward %d opening balance(s) via Anfangsbestand.",
 							res.sourceYear(), res.targetYear(), res.accountsCopied(),
-							res.templatesCopied(), res.schedulesCopied(), res.openingBalancesCarried()));
+							res.templatesCopied(), res.schedulesCopied(), res.contractsRelinked(), res.openingBalancesCarried()));
 			return "redirect:/accounting?year=" + res.targetYear();
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Annual rollover failed: " + ex.getMessage());
