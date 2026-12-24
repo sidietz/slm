@@ -20,6 +20,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
+import de.oberamsystems.slm.model.AccountingAccount;
+import de.oberamsystems.slm.model.AccountingAccountRepository;
 import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingSplitRepository;
@@ -60,6 +62,9 @@ public class McpSpendTools {
 
 	@Autowired
 	private AccountingSplitRepository accountingSplitRepo;
+
+	@Autowired
+	private AccountingAccountRepository accountingAccountRepo;
 
 	@Autowired
 	private AccountingBookService accountingBookService;
@@ -164,16 +169,18 @@ public class McpSpendTools {
 		return res;
 	}
 
-	@Tool(description = "List notable accounting expenses at or above a minimum EUR threshold (default 100 EUR) as shown on /purchases, ordered by most recent date first")
+	@Tool(description = "List notable accounting expenses at or above a minimum EUR threshold (default 100 EUR) as shown on /purchases, excluding accounts marked excludeFromPurchases unless includeExcluded is true, ordered by most recent date first")
 	public List<Map<String, Object>> listLargeExpenses(
 			@ToolParam(description = "Minimum expense amount in EUR (default 100.0)", required = false) @Nullable Double minAmount,
 			@ToolParam(description = "Optional fiscal year (e.g. 2026); omit for active fiscal year, or pass 0 for all years", required = false) @Nullable Integer fiscalYear,
-			@ToolParam(description = "Maximum number of expenses to return (default 50)", required = false) @Nullable Integer limit) {
+			@ToolParam(description = "Maximum number of expenses to return (default 50)", required = false) @Nullable Integer limit,
+			@ToolParam(description = "If true, include expenses from accounts excluded from /purchases (default false)", required = false) @Nullable Boolean includeExcluded) {
 
 		BigDecimal threshold = (minAmount != null && minAmount >= 0)
 				? BigDecimal.valueOf(minAmount).setScale(2, RoundingMode.HALF_UP)
 				: new BigDecimal("100.00");
 		int max = (limit != null && limit > 0) ? limit : 50;
+		boolean showExcluded = Boolean.TRUE.equals(includeExcluded);
 
 		UUID bookId;
 		if (fiscalYear == null) {
@@ -185,7 +192,7 @@ public class McpSpendTools {
 			bookId = Objects.requireNonNull(book.getId());
 		}
 
-		return accountingSplitRepo.findExpenseSplitsAboveThreshold(threshold, bookId, null).stream()
+		return accountingSplitRepo.findExpenseSplitsAboveThreshold(threshold, bookId, null, showExcluded).stream()
 				.limit(max)
 				.map(s -> {
 					AccountingTransaction tx = Objects.requireNonNull(s.getTransaction());
@@ -197,10 +204,32 @@ public class McpSpendTools {
 					m.put("description", tx.getDescription());
 					m.put("memo", s.getMemo());
 					m.put("expenseAccount", s.getAccount().getFullName());
+					m.put("excludedFromPurchases", s.getAccount().isExcludeFromPurchases());
 					m.put("amount", s.getAmount());
 					return m;
 				})
 				.collect(Collectors.toList());
+	}
+
+	@Tool(description = "Exclude or re-include an accounting expense account (matched by fullName across all fiscal years) from the /purchases view")
+	public Map<String, Object> setAccountExcludedFromPurchases(
+			@ToolParam(description = "Full hierarchical account name (e.g. 'Aufwendungen:Sonstiges:Abschreibungen')") String accountFullName,
+			@ToolParam(description = "True to exclude from /purchases, false to include") boolean excluded) {
+
+		List<AccountingAccount> matched = accountingAccountRepo.findAllByFullNameIgnoreCase(accountFullName.trim());
+		if (matched.isEmpty()) {
+			throw new IllegalArgumentException("No accounting account found with fullName: " + accountFullName);
+		}
+		for (AccountingAccount acc : matched) {
+			acc.setExcludeFromPurchases(excluded);
+			accountingAccountRepo.save(acc);
+		}
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("accountFullName", accountFullName.trim());
+		res.put("excluded", excluded);
+		res.put("updatedBooksCount", matched.size());
+		res.put("status", "SUCCESS");
+		return res;
 	}
 
 	@Tool(description = "List contracts and subscriptions with monthly fee, contractor, linked accounting split template, term dates, and calculated lifecycle status")

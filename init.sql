@@ -788,7 +788,8 @@ CREATE TABLE accounting_account (
     namespace TEXT NOT NULL DEFAULT 'CURRENCY',
     hidden BOOLEAN NOT NULL DEFAULT FALSE,
     tax_related BOOLEAN NOT NULL DEFAULT FALSE,
-    placeholder BOOLEAN NOT NULL DEFAULT FALSE
+    placeholder BOOLEAN NOT NULL DEFAULT FALSE,
+    exclude_from_purchases BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX idx_accounting_account_book ON accounting_account(book_id);

@@ -471,6 +471,7 @@ public class AccountingBookService {
 				copy.setHidden(oldAcc.isHidden());
 				copy.setTaxRelated(oldAcc.isTaxRelated());
 				copy.setPlaceholder(oldAcc.isPlaceholder());
+				copy.setExcludeFromPurchases(oldAcc.isExcludeFromPurchases());
 				oldToNew.put(Objects.requireNonNull(oldAcc.getId()), accountRepo.save(copy));
 			}
 			remaining = nextRemaining;

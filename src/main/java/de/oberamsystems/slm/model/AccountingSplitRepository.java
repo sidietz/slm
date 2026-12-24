@@ -45,10 +45,12 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 			+ "WHERE a.accountType = :accountType "
 			+ "AND s.amount >= :minAmount "
 			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "AND (:includeExcluded = true OR a.excludeFromPurchases = false) "
 			+ "ORDER BY t.entryDate DESC, s.id DESC")
 	List<AccountingSplit> findSplitsByAccountTypeAboveThreshold(
 			@Param("accountType") AccountType accountType,
-			@Param("minAmount") BigDecimal minAmount);
+			@Param("minAmount") BigDecimal minAmount,
+			@Param("includeExcluded") boolean includeExcluded);
 
 	@Query("SELECT s FROM AccountingSplit s "
 			+ "JOIN FETCH s.transaction t "
@@ -57,12 +59,14 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 			+ "WHERE a.accountType = :accountType "
 			+ "AND s.amount >= :minAmount "
 			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "AND (:includeExcluded = true OR a.excludeFromPurchases = false) "
 			+ "AND b.id = :bookId "
 			+ "ORDER BY t.entryDate DESC, s.id DESC")
 	List<AccountingSplit> findSplitsByAccountTypeAboveThresholdForBook(
 			@Param("accountType") AccountType accountType,
 			@Param("minAmount") BigDecimal minAmount,
-			@Param("bookId") UUID bookId);
+			@Param("bookId") UUID bookId,
+			@Param("includeExcluded") boolean includeExcluded);
 
 	@Query("SELECT s FROM AccountingSplit s "
 			+ "JOIN FETCH s.transaction t "
@@ -82,12 +86,20 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 			BigDecimal minAmount,
 			@Nullable UUID bookId,
 			@Nullable UUID accountId) {
+		return findExpenseSplitsAboveThreshold(minAmount, bookId, accountId, false);
+	}
+
+	default List<AccountingSplit> findExpenseSplitsAboveThreshold(
+			BigDecimal minAmount,
+			@Nullable UUID bookId,
+			@Nullable UUID accountId,
+			boolean includeExcluded) {
 		if (accountId != null) {
 			return findSplitsByAccountTypeAboveThresholdForAccount(AccountType.EXPENSE, minAmount, accountId);
 		}
 		if (bookId != null) {
-			return findSplitsByAccountTypeAboveThresholdForBook(AccountType.EXPENSE, minAmount, bookId);
+			return findSplitsByAccountTypeAboveThresholdForBook(AccountType.EXPENSE, minAmount, bookId, includeExcluded);
 		}
-		return findSplitsByAccountTypeAboveThreshold(AccountType.EXPENSE, minAmount);
+		return findSplitsByAccountTypeAboveThreshold(AccountType.EXPENSE, minAmount, includeExcluded);
 	}
 }

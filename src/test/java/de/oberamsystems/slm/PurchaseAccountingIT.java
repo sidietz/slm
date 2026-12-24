@@ -3,10 +3,14 @@ package de.oberamsystems.slm;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
@@ -135,8 +139,72 @@ public class PurchaseAccountingIT extends AbstractIntegrationTest {
 				.andExpect(content().string(containsString("Workstation Laptop")));
 
 		// 5. MCP listLargeExpenses respects threshold & fiscal year
-		var mcp2033 = mcpSpendTools.listLargeExpenses(100.0, 2033, 20);
+		var mcp2033 = mcpSpendTools.listLargeExpenses(100.0, 2033, 20, false);
 		assertEquals(1, mcp2033.size());
 		assertEquals("4K Monitor", mcp2033.get(0).get("description"));
+	}
+
+	@Test
+	void testExcludedExpenseAccountsToggleSyncAndRollover() throws Exception {
+		AccountingBook book2035 = bookService.createEmptyBook(2035, "Excluded IT 2035");
+		AccountingAccount giro35 = createAccount(book2035, AccountType.ASSET, "Girokonto", "Aktiva:Girokonto");
+		createAccount(book2035, AccountType.EQUITY, "Anfangsbestand", "Eigenkapital:Anfangsbestand");
+		AccountingAccount tech35 = createAccount(book2035, AccountType.EXPENSE, "Elektronik", "Aufwendungen:Elektronik");
+		AccountingAccount abschreibung35 = createAccount(book2035, AccountType.EXPENSE,
+				"Abschreibungen", "Aufwendungen:Sonstiges:Abschreibungen");
+		AccountingAccount wertverlust35 = createAccount(book2035, AccountType.EXPENSE,
+				"Wertverlust", "Aufwendungen:Fahrtkosten:Auto:Wertverlust");
+
+		accountingService.recordTransaction(LocalDate.of(2035, 2, 1), "Studio Display", null, null, List.of(
+				new SplitInput(Objects.requireNonNull(tech35.getId()), new BigDecimal("1599.00"), null),
+				new SplitInput(Objects.requireNonNull(giro35.getId()), new BigDecimal("-1599.00"), null)));
+		accountingService.recordTransaction(LocalDate.of(2035, 6, 30), "Laptop AfA 2035", null, null, List.of(
+				new SplitInput(Objects.requireNonNull(abschreibung35.getId()), new BigDecimal("450.00"), null),
+				new SplitInput(Objects.requireNonNull(giro35.getId()), new BigDecimal("-450.00"), null)));
+		accountingService.recordTransaction(LocalDate.of(2035, 12, 31), "Car Depreciation 2035", null, null, List.of(
+				new SplitInput(Objects.requireNonNull(wertverlust35.getId()), new BigDecimal("2000.00"), null),
+				new SplitInput(Objects.requireNonNull(giro35.getId()), new BigDecimal("-2000.00"), null)));
+
+		// Exclude both Abschreibungen and Wertverlust via POST /purchases/excluded-accounts
+		mockMvc.perform(post("/purchases/excluded-accounts")
+						.with(user("simon"))
+						.with(csrf())
+						.param("year", "2035")
+						.param("minAmount", "100.00")
+						.param("syncAcrossYears", "true")
+						.param("excludedAccountIds", String.valueOf(abschreibung35.getId()))
+						.param("excludedAccountIds", String.valueOf(wertverlust35.getId())))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/purchases?minAmount=100.00&year=2035"));
+
+		// Default GET /purchases hides both excluded depreciation accounts
+		mockMvc.perform(get("/purchases").with(user("simon")).param("year", "2035"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Studio Display")))
+				.andExpect(content().string(not(containsString("Laptop AfA 2035"))))
+				.andExpect(content().string(not(containsString("Car Depreciation 2035"))));
+
+		// includeExcluded=true reveals them
+		mockMvc.perform(get("/purchases").with(user("simon")).param("year", "2035").param("includeExcluded", "true"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Studio Display")))
+				.andExpect(content().string(containsString("Laptop AfA 2035")))
+				.andExpect(content().string(containsString("Car Depreciation 2035")));
+
+		// MCP listLargeExpenses respects exclusion by default
+		assertEquals(1, mcpSpendTools.listLargeExpenses(100.0, 2035, 20, false).size());
+		assertEquals(3, mcpSpendTools.listLargeExpenses(100.0, 2035, 20, true).size());
+
+		// Fiscal-year rollover 2035 -> 2036 preserves excludeFromPurchases on cloned accounts
+		bookService.closeAndOpenNextYear(2035, null, true);
+		AccountingBook book2036 = bookService.resolveBook(2036);
+		AccountingAccount clonedAbschreibung = accountRepo
+				.findByBookIdAndFullNameIgnoreCase(Objects.requireNonNull(book2036.getId()), "Aufwendungen:Sonstiges:Abschreibungen")
+				.orElseThrow();
+		AccountingAccount clonedWertverlust = accountRepo
+				.findByBookIdAndFullNameIgnoreCase(Objects.requireNonNull(book2036.getId()), "Aufwendungen:Fahrtkosten:Auto:Wertverlust")
+				.orElseThrow();
+		assertTrue(clonedAbschreibung.isExcludeFromPurchases());
+		assertTrue(clonedWertverlust.isExcludeFromPurchases());
 	}
 }

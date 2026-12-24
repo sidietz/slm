@@ -71,6 +71,9 @@ public class AccountingAccount {
 	@Column(name = "placeholder", nullable = false)
 	private boolean placeholder = false;
 
+	@Column(name = "exclude_from_purchases", nullable = false)
+	private boolean excludeFromPurchases = false;
+
 	public AccountingAccount() {
 	}
 
@@ -192,6 +195,14 @@ public class AccountingAccount {
 
 	public void setPlaceholder(boolean placeholder) {
 		this.placeholder = placeholder;
+	}
+
+	public boolean isExcludeFromPurchases() {
+		return excludeFromPurchases;
+	}
+
+	public void setExcludeFromPurchases(boolean excludeFromPurchases) {
+		this.excludeFromPurchases = excludeFromPurchases;
 	}
 
 	public int getDepth() {
