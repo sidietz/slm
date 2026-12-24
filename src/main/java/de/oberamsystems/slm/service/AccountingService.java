@@ -61,7 +61,8 @@ public class AccountingService {
 			BigDecimal splitDelta,
 			BigDecimal runningBalance,
 			ReconcileState reconcileState,
-			int splitCount) {
+			int splitCount,
+			boolean taxRelevant) {
 	}
 
 	public record ReconciliationSnapshot(
@@ -91,16 +92,19 @@ public class AccountingService {
 	private final AccountingTransactionRepository transactionRepo;
 	private final AccountingSplitRepository splitRepo;
 	private final AccountingBookService bookService;
+	private final TaxItemService taxItemService;
 
 	public AccountingService(
 			AccountingAccountRepository accountRepo,
 			AccountingTransactionRepository transactionRepo,
 			AccountingSplitRepository splitRepo,
-			AccountingBookService bookService) {
+			AccountingBookService bookService,
+			TaxItemService taxItemService) {
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
 		this.splitRepo = splitRepo;
 		this.bookService = bookService;
+		this.taxItemService = taxItemService;
 	}
 
 	public static BigDecimal toDisplayBalance(AccountType type, BigDecimal rawNetDebit) {
@@ -225,6 +229,9 @@ public class AccountingService {
 			}
 			sum = sum.add(scaledAmount);
 			AccountingSplit split = new AccountingSplit(account, scaledAmount, blankToNull(si.memo()));
+			if (account.isTaxRelated() && (account.getAccountType() == AccountType.EXPENSE || account.getAccountType() == AccountType.INCOME)) {
+				split.setTaxRelevant(true);
+			}
 			if (si.nativeAmount() != null) {
 				split.setNativeAmount(si.nativeAmount().setScale(2, RoundingMode.HALF_UP));
 			}
@@ -245,7 +252,13 @@ public class AccountingService {
 					"Transaction is unbalanced by " + sum.toPlainString() + " EUR (splits must sum to 0.00).");
 		}
 
-		return transactionRepo.save(tx);
+		AccountingTransaction saved = transactionRepo.saveAndFlush(tx);
+		for (AccountingSplit s : saved.getSplits()) {
+			if (s.isTaxRelevant()) {
+				taxItemService.syncFromSplit(s);
+			}
+		}
+		return saved;
 	}
 
 	@Transactional
@@ -420,7 +433,8 @@ public class AccountingService {
 							delta,
 							running,
 							sp.getReconcileState(),
-							splits.size()));
+							splits.size(),
+							sp.isTaxRelevant()));
 				}
 			}
 		}

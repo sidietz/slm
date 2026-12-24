@@ -142,8 +142,8 @@ public class AccountingIT extends AbstractIntegrationTest {
 		assertEquals(0, new BigDecimal("467.00").compareTo(summary.netWorth()));
 		assertEquals(0, new BigDecimal("467.00").compareTo(summary.monthIncome()));
 
-		// 4. Verify UI routes (Spend Management tile, Accounting overview, Account Register, CSV export)
-		mockMvc.perform(get("/spend-management"))
+		// 4. Verify UI routes (Finance Management tile, Accounting overview, Account Register, CSV export)
+		mockMvc.perform(get("/finance-management"))
 				.andExpect(status().isOk())
 				.andExpect(content().string(containsString("href=\"/accounting\"")));
 

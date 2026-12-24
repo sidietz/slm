@@ -12,7 +12,8 @@ public class ManagementControllersTest {
         assertEquals("misc-management", new MiscManagementController().index());
         assertEquals("book-management", new BookManagementController().index());
         assertEquals("activity-management", new ActivityManagementController().index());
-        assertEquals("spend-management", new SpendManagementController().index());
+        assertEquals("finance-management", new FinanceManagementController().index());
+        assertEquals("redirect:/finance-management", new FinanceManagementController().legacySpendRedirect());
         assertEquals("human-management", new HumanManagementController().index());
     }
 }

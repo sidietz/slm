@@ -42,8 +42,8 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.mcp.McpSessionTools;
 import de.oberamsystems.slm.model.Employer;
 import de.oberamsystems.slm.model.EmployerRepository;
-import de.oberamsystems.slm.model.WorkingSession;
-import de.oberamsystems.slm.model.WorkingSessionRepository;
+import de.oberamsystems.slm.model.FreelanceSession;
+import de.oberamsystems.slm.model.FreelanceSessionRepository;
 
 @Transactional
 public class ChatIT extends AbstractIntegrationTest {
@@ -58,7 +58,7 @@ public class ChatIT extends AbstractIntegrationTest {
 	private EmployerRepository employerRepo;
 
 	@Autowired
-	private WorkingSessionRepository workingRepo;
+	private FreelanceSessionRepository freelanceRepo;
 
 	@MockitoBean
 	private ChatModel chatModel;
@@ -138,10 +138,10 @@ public class ChatIT extends AbstractIntegrationTest {
 	}
 
 	@Test
-	void mcpLogWorkingSessionInheritsClientAndHourlyRateFromLastSession() {
+	void mcpLogFreelanceSessionInheritsClientAndHourlyRateFromLastSession() {
 		Employer acme = employerRepo.save(new Employer("Acme Consulting GmbH"));
 
-		WorkingSession previous = new WorkingSession();
+		FreelanceSession previous = new FreelanceSession();
 		previous.setEmployer(acme);
 		previous.setProject("Platform Modernization");
 		previous.setHourlyRate(new BigDecimal("115.00"));
@@ -152,14 +152,14 @@ public class ChatIT extends AbstractIntegrationTest {
 		previous.setEnd(previous.getStart().plusHours(8));
 		previous.setBreakDuration(Duration.ofMinutes(30));
 		previous.setStatus("COMPLETED");
-		workingRepo.save(previous);
+		freelanceRepo.save(previous);
 
-		List<Map<String, Object>> recent = mcpSessionTools.getRecentWorkingSessions(1);
+		List<Map<String, Object>> recent = mcpSessionTools.getRecentFreelanceSessions(1);
 		assertEquals(1, recent.size());
 		assertEquals("Acme Consulting GmbH", recent.get(0).get("employerName"));
 		assertEquals(0, new BigDecimal("115.00").compareTo((BigDecimal) recent.get(0).get("hourlyRate")));
 
-		Map<String, Object> created = mcpSessionTools.logWorkingSession(
+		Map<String, Object> created = mcpSessionTools.logFreelanceSession(
 				"2026-12-11T08:15",
 				"2026-12-11T16:45",
 				null, null, null, null, null, null,

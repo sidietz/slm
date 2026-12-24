@@ -1,5 +1,7 @@
 package de.oberamsystems.slm.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,6 +22,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 @Entity
 @Table(name = "accounting_template")
@@ -67,6 +70,21 @@ public class AccountingTemplate {
 
 	public boolean isPercentageBased() {
 		return lines.stream().anyMatch(l -> l.getPercentage() != null);
+	}
+
+	@Transient
+	public @Nullable BigDecimal getFixedTotalAmount() {
+		if (lines.isEmpty() || isPercentageBased()) {
+			return null;
+		}
+		BigDecimal total = BigDecimal.ZERO;
+		for (AccountingTemplateLine line : lines) {
+			BigDecimal fixed = line.getFixedAmount();
+			if (fixed != null && fixed.compareTo(BigDecimal.ZERO) > 0) {
+				total = total.add(fixed);
+			}
+		}
+		return total.compareTo(BigDecimal.ZERO) > 0 ? total.setScale(2, RoundingMode.HALF_UP) : null;
 	}
 
 	public @Nullable UUID getId() {

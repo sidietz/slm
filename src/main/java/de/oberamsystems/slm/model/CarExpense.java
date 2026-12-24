@@ -61,6 +61,10 @@ public class CarExpense {
 	@Column(name = "note")
 	private @Nullable String note;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "accounting_transaction_id")
+	private @Nullable AccountingTransaction accountingTransaction;
+
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
 	private @Nullable OffsetDateTime createdAt;
 
@@ -146,6 +150,14 @@ public class CarExpense {
 
 	public void setNote(@Nullable String note) {
 		this.note = note;
+	}
+
+	public @Nullable AccountingTransaction getAccountingTransaction() {
+		return accountingTransaction;
+	}
+
+	public void setAccountingTransaction(@Nullable AccountingTransaction accountingTransaction) {
+		this.accountingTransaction = accountingTransaction;
 	}
 
 	public @Nullable OffsetDateTime getCreatedAt() {

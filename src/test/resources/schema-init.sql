@@ -348,7 +348,7 @@ CREATE TABLE gaming_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE
 CREATE TABLE coding_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, project TEXT, repository TEXT, branch TEXT, ticket TEXT, language TEXT);
 
 CREATE TABLE employer(id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE working_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, employer_id BIGINT REFERENCES employer(id), project TEXT, billable BOOLEAN DEFAULT TRUE, hourly_rate NUMERIC(10, 2), task_category TEXT);
+CREATE TABLE freelance_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, employer_id BIGINT REFERENCES employer(id), project TEXT, billable BOOLEAN DEFAULT TRUE, hourly_rate NUMERIC(10, 2), task_category TEXT);
 CREATE TABLE sleep_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, is_nap BOOLEAN DEFAULT FALSE, deep_sleep_duration INTERVAL, rem_sleep_duration INTERVAL, light_sleep_duration INTERVAL, awake_count INTEGER DEFAULT 0);
 CREATE TABLE course (id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, code TEXT, semester TEXT, ects_credits NUMERIC(3, 1), lecturer_id BIGINT REFERENCES human(id) ON DELETE SET NULL, default_room TEXT, meeting_link TEXT, syllabus TEXT, exam_date TIMESTAMPTZ, exam_location TEXT, grade NUMERIC(3, 2), exam_passed BOOLEAN, status status_type DEFAULT 'IN_PROGRESS', created_at TIMESTAMPTZ, last_updated TIMESTAMPTZ);
 CREATE TABLE lecture_session (id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, course_id BIGINT REFERENCES course(id) ON DELETE SET NULL, lecture_number INTEGER, topic TEXT, room TEXT, recording_url TEXT, slides_url TEXT, activity_type academic_activity_type NOT NULL DEFAULT 'LECTURE');
@@ -361,7 +361,7 @@ CREATE INDEX IF NOT EXISTS idx_lecture_note_course ON lecture_note(course_id);
 CREATE INDEX IF NOT EXISTS idx_lecture_note_session ON lecture_note(lecture_session_id);
 
 CREATE TABLE contractor(id BIGSERIAL PRIMARY KEY, name TEXT UNIQUE);
-CREATE TABLE contract(id BIGSERIAL PRIMARY KEY, title TEXT, contractor_id BIGINT REFERENCES contractor(id), fee REAL, start_date DATE, initial_end_date DATE, auto_extension BOOL NOT NULL DEFAULT TRUE, auto_extension_months INT NOT NULL DEFAULT 1, is_canceled BOOL NOT NULL DEFAULT FALSE, cancellation_date DATE, termination_date DATE, active BOOL);
+CREATE TABLE contract(id BIGSERIAL PRIMARY KEY, title TEXT, contractor_id BIGINT REFERENCES contractor(id), fee REAL, start_date DATE, initial_end_date DATE, auto_extension BOOL NOT NULL DEFAULT TRUE, auto_extension_months INT NOT NULL DEFAULT 1, is_canceled BOOL NOT NULL DEFAULT FALSE, cancellation_date DATE, termination_date DATE, active BOOL, accounting_template_id UUID);
 
 CREATE TABLE speciality(id BIGSERIAL PRIMARY KEY, title TEXT UNIQUE);
 CREATE TABLE doctor(id BIGSERIAL PRIMARY KEY, firstname TEXT, lastname TEXT, speciality BIGINT NOT NULL REFERENCES speciality(id), place TEXT, city TEXT, plz TEXT, point_id BIGINT REFERENCES point(id), base_point_id BIGINT REFERENCES point(id), air_distance DOUBLE PRECISION);
@@ -625,11 +625,37 @@ CREATE TABLE car_expense (
     amount NUMERIC(10, 2) NOT NULL,
     title TEXT NOT NULL,
     note TEXT,
+    accounting_transaction_id UUID,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_car_expense_car_date ON car_expense(car_id, expense_date DESC);
 CREATE INDEX idx_car_expense_type ON car_expense(expense_type);
+
+CREATE TABLE car_expense_account_mapping (
+    expense_type car_expense_type PRIMARY KEY,
+    account_full_name TEXT NOT NULL,
+    default_payment_account_full_name TEXT
+);
+
+INSERT INTO car_expense_account_mapping (expense_type, account_full_name) VALUES
+    ('INSURANCE', 'Aufwendungen:Fahrtkosten:Auto:Versicherungen'),
+    ('INSPECTION', 'Aufwendungen:Fahrtkosten:Auto:TÜV'),
+    ('MAINTENANCE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('REPAIR', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('TIRE_CHANGE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('OIL_CHANGE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('SPARE_PARTS', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('PARKING_FEE', 'Aufwendungen:Fahrtkosten:Auto:Parkgebühren'),
+    ('TAX', 'Aufwendungen:Fahrtkosten:Auto:Abgaben'),
+    ('TOLL', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('FINE', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('CARE', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('ACCESSORIES', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('REGISTRATION', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('TUNING', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('OTHER', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges')
+ON CONFLICT (expense_type) DO NOTHING;
 
 -- Unmanned Aerial Vehicles (Drones / UAVs) & Flight Logs
 CREATE TABLE drone (
@@ -709,12 +735,24 @@ CREATE TABLE gift (
     purchase_date DATE,
     url TEXT,
     notes TEXT,
+    accounting_transaction_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_gift_human ON gift(human_id);
 CREATE INDEX idx_gift_occasion_year ON gift(occasion, occasion_year DESC);
 CREATE INDEX idx_gift_status ON gift(status);
+
+CREATE TABLE gift_account_mapping (
+    direction gift_direction PRIMARY KEY,
+    account_full_name TEXT NOT NULL,
+    default_payment_account_full_name TEXT
+);
+
+INSERT INTO gift_account_mapping (direction, account_full_name) VALUES
+    ('GIVEN', 'Aufwendungen:Geschenke'),
+    ('RECEIVED', 'Erträge:Geschenke')
+ON CONFLICT (direction) DO NOTHING;
 
 -- Romantic Dates Management (Native UUIDv7)
 CREATE TABLE romantic_date (
@@ -786,7 +824,8 @@ CREATE TABLE accounting_account (
     namespace TEXT NOT NULL DEFAULT 'CURRENCY',
     hidden BOOLEAN NOT NULL DEFAULT FALSE,
     tax_related BOOLEAN NOT NULL DEFAULT FALSE,
-    placeholder BOOLEAN NOT NULL DEFAULT FALSE
+    placeholder BOOLEAN NOT NULL DEFAULT FALSE,
+    exclude_from_purchases BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX idx_accounting_account_book ON accounting_account(book_id);
@@ -806,6 +845,16 @@ CREATE TABLE accounting_transaction (
 
 CREATE INDEX idx_accounting_transaction_book_date ON accounting_transaction(book_id, entry_date DESC, created_at DESC);
 
+ALTER TABLE car_expense
+    ADD CONSTRAINT fk_car_expense_accounting_tx
+    FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
+CREATE INDEX idx_car_expense_accounting_tx ON car_expense(accounting_transaction_id);
+
+ALTER TABLE gift
+    ADD CONSTRAINT fk_gift_accounting_tx
+    FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
+CREATE INDEX idx_gift_accounting_tx ON gift(accounting_transaction_id);
+
 CREATE TABLE accounting_split (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     transaction_id UUID NOT NULL REFERENCES accounting_transaction(id) ON DELETE CASCADE,
@@ -814,7 +863,8 @@ CREATE TABLE accounting_split (
     native_amount NUMERIC(14, 2),
     exchange_rate NUMERIC(12, 6) NOT NULL DEFAULT 1.000000,
     memo TEXT,
-    reconcile_state reconcile_state NOT NULL DEFAULT 'NEW'
+    reconcile_state reconcile_state NOT NULL DEFAULT 'NEW',
+    tax_relevant BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE INDEX idx_accounting_split_tx ON accounting_split(transaction_id);
@@ -831,6 +881,11 @@ CREATE TABLE accounting_template (
 );
 
 CREATE UNIQUE INDEX idx_accounting_template_book_name_lower ON accounting_template(book_id, LOWER(name));
+
+ALTER TABLE contract
+    ADD CONSTRAINT fk_contract_accounting_template
+    FOREIGN KEY (accounting_template_id) REFERENCES accounting_template(id) ON DELETE SET NULL;
+CREATE INDEX idx_contract_accounting_template ON contract(accounting_template_id);
 
 CREATE TABLE accounting_template_line (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -888,3 +943,178 @@ CREATE TABLE accounting_attachment (
 );
 
 CREATE INDEX idx_accounting_attachment_tx ON accounting_attachment(transaction_id);
+
+-- Tax & Payroll Enums, Year-Parameterized Rules, Working Contracts, Salary Periods, Special Payments & Working Sessions
+CREATE TYPE employment_type AS ENUM ('REGULAR', 'WERKSTUDENT', 'MINIJOB', 'MIDIJOB');
+CREATE TYPE pay_type AS ENUM ('HOURLY', 'MONTHLY_FIXED');
+CREATE TYPE special_payment_type AS ENUM ('WEIHNACHTSGELD', 'URLAUBSGELD', 'BONUS', 'OVERTIME_PAYOUT', 'OTHER');
+CREATE TYPE health_insurance_type AS ENUM ('GKV', 'PKV', 'NONE');
+CREATE TYPE care_insurance_type AS ENUM ('GPV', 'PPV', 'NONE');
+CREATE TYPE pension_insurance_type AS ENUM ('GRV', 'MINIJOB_OPT_OUT', 'NONE');
+
+CREATE TABLE tax_year_parameters (
+    tax_year INTEGER PRIMARY KEY,
+    grundfreibetrag NUMERIC(12, 2) NOT NULL,
+    zone2_limit NUMERIC(12, 2) NOT NULL,
+    zone3_limit NUMERIC(12, 2) NOT NULL,
+    zone4_limit NUMERIC(12, 2) NOT NULL,
+    werbungskostenpauschale NUMERIC(10, 2) NOT NULL DEFAULT 1230.00,
+    sonderausgabenpauschale NUMERIC(10, 2) NOT NULL DEFAULT 36.00,
+    soli_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 5.50,
+    soli_freigrenze_single NUMERIC(12, 2) NOT NULL,
+    kist_rate_low_pct NUMERIC(5, 2) NOT NULL DEFAULT 8.00,
+    kist_rate_high_pct NUMERIC(5, 2) NOT NULL DEFAULT 9.00,
+    minijob_limit_monthly NUMERIC(10, 2) NOT NULL,
+    midijob_limit_monthly NUMERIC(10, 2) NOT NULL DEFAULT 2000.00,
+    midijob_factor_f NUMERIC(6, 4) NOT NULL DEFAULT 0.6619,
+    bbg_kv_pv_monthly NUMERIC(10, 2) NOT NULL,
+    bbg_rv_av_monthly NUMERIC(10, 2) NOT NULL,
+    rv_total_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 18.60,
+    rv_minijob_employee_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 3.60,
+    av_total_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 2.60,
+    gkv_base_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 14.60,
+    gpv_base_rate_pct NUMERIC(5, 2) NOT NULL DEFAULT 3.60,
+    gpv_childless_surcharge_pct NUMERIC(5, 2) NOT NULL DEFAULT 0.60,
+    gpv_child_discount_pct NUMERIC(5, 2) NOT NULL DEFAULT 0.25
+);
+
+INSERT INTO tax_year_parameters (
+    tax_year, grundfreibetrag, zone2_limit, zone3_limit, zone4_limit,
+    werbungskostenpauschale, sonderausgabenpauschale, soli_rate_pct, soli_freigrenze_single,
+    kist_rate_low_pct, kist_rate_high_pct, minijob_limit_monthly, midijob_limit_monthly, midijob_factor_f,
+    bbg_kv_pv_monthly, bbg_rv_av_monthly, rv_total_rate_pct, rv_minijob_employee_rate_pct,
+    av_total_rate_pct, gkv_base_rate_pct, gpv_base_rate_pct, gpv_childless_surcharge_pct, gpv_child_discount_pct
+) VALUES
+    (2025, 12096.00, 17443.00, 68480.00, 277825.00, 1230.00, 36.00, 5.50, 19950.00, 8.00, 9.00, 556.00, 2000.00, 0.6619, 5512.50, 8050.00, 18.60, 3.60, 2.60, 14.60, 3.60, 0.60, 0.25),
+    (2026, 12348.00, 17799.00, 69878.00, 277825.00, 1230.00, 36.00, 5.50, 20350.00, 8.00, 9.00, 603.00, 2000.00, 0.6619, 5812.50, 8450.00, 18.60, 3.60, 2.60, 14.60, 3.60, 0.60, 0.25),
+    (2027, 12600.00, 18150.00, 71200.00, 277825.00, 1230.00, 36.00, 5.50, 20750.00, 8.00, 9.00, 603.00, 2000.00, 0.6619, 6000.00, 8750.00, 18.60, 3.60, 2.60, 14.60, 3.60, 0.60, 0.25)
+ON CONFLICT (tax_year) DO NOTHING;
+
+CREATE TABLE insurance_period (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    provider_name TEXT NOT NULL,
+    health_insurance_type health_insurance_type NOT NULL DEFAULT 'GKV',
+    gkv_zusatzbeitrag_pct NUMERIC(5, 2) DEFAULT 2.50,
+    pkv_monthly_employee NUMERIC(10, 2),
+    care_insurance_type care_insurance_type NOT NULL DEFAULT 'GPV',
+    ppv_monthly_employee NUMERIC(10, 2),
+    self_paid_student_kv_pv_monthly NUMERIC(10, 2),
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    notes TEXT
+);
+
+CREATE UNIQUE INDEX uq_insurance_period_active ON insurance_period ((1)) WHERE valid_to IS NULL;
+CREATE INDEX idx_insurance_period_valid_from ON insurance_period (valid_from DESC);
+
+CREATE TABLE working_contract (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    employer_id BIGINT NOT NULL REFERENCES employer(id) ON DELETE RESTRICT,
+    title TEXT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    employment_type employment_type NOT NULL DEFAULT 'REGULAR',
+    tax_class SMALLINT NOT NULL DEFAULT 1 CHECK (tax_class BETWEEN 1 AND 6),
+    minijob_pauschalsteuer BOOLEAN NOT NULL DEFAULT FALSE,
+    church_tax BOOLEAN NOT NULL DEFAULT FALSE,
+    federal_state TEXT NOT NULL DEFAULT 'BY',
+    children_count SMALLINT NOT NULL DEFAULT 0 CHECK (children_count >= 0),
+    childless_over_23 BOOLEAN NOT NULL DEFAULT FALSE,
+    pension_insurance_type pension_insurance_type NOT NULL DEFAULT 'GRV',
+    weekly_hours NUMERIC(5, 2),
+    notes TEXT
+);
+
+CREATE TABLE salary_period (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    working_contract_id UUID NOT NULL REFERENCES working_contract(id) ON DELETE CASCADE,
+    pay_type pay_type NOT NULL DEFAULT 'HOURLY',
+    hourly_rate NUMERIC(10, 2),
+    monthly_gross NUMERIC(12, 2),
+    valid_from DATE NOT NULL,
+    valid_to DATE,
+    notes TEXT
+);
+
+CREATE UNIQUE INDEX uq_salary_period_active_per_contract ON salary_period (working_contract_id) WHERE valid_to IS NULL;
+CREATE INDEX idx_salary_period_contract_valid ON salary_period (working_contract_id, valid_from DESC);
+
+CREATE TABLE special_payment (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    working_contract_id UUID NOT NULL REFERENCES working_contract(id) ON DELETE CASCADE,
+    payment_type special_payment_type NOT NULL,
+    payment_date DATE NOT NULL,
+    gross_amount NUMERIC(12, 2) NOT NULL CHECK (gross_amount >= 0),
+    overtime_hours NUMERIC(6, 2),
+    einmalbezug BOOLEAN NOT NULL DEFAULT TRUE,
+    description TEXT
+);
+
+CREATE INDEX idx_special_payment_contract_date ON special_payment (working_contract_id, payment_date DESC);
+
+CREATE TABLE working_session (
+    id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
+    working_contract_id UUID NOT NULL REFERENCES working_contract(id) ON DELETE RESTRICT,
+    salary_period_id UUID NOT NULL REFERENCES salary_period(id) ON DELETE RESTRICT,
+    project TEXT,
+    task_category TEXT
+);
+
+CREATE INDEX idx_working_session_contract ON working_session (working_contract_id);
+CREATE INDEX idx_working_session_salary_period ON working_session (salary_period_id);
+
+-- Annual Tax Items, Typed PDF Receipts & Annual Tax Declarations (ADR 045)
+CREATE TYPE tax_item_direction AS ENUM ('INCOME', 'EXPENSE');
+CREATE TYPE tax_filing_status AS ENUM ('SINGLE', 'MARRIED_JOINT');
+CREATE TYPE tax_document_type AS ENUM ('INVOICE', 'PAYSLIP_MONTHLY', 'LOHNSTEUERBESCHEINIGUNG', 'DONATION_RECEIPT', 'INSURANCE_CERTIFICATE', 'BANK_TAX_CERTIFICATE', 'RENTAL_STATEMENT', 'OTHER');
+
+CREATE TABLE tax_item (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tax_year INTEGER NOT NULL,
+    direction tax_item_direction NOT NULL,
+    accounting_split_id UUID UNIQUE REFERENCES accounting_split(id) ON DELETE SET NULL,
+    entry_date DATE NOT NULL,
+    amount NUMERIC(14, 2) NOT NULL CHECK (amount >= 0),
+    deductible_pct NUMERIC(5, 2) NOT NULL DEFAULT 100.00 CHECK (deductible_pct >= 0 AND deductible_pct <= 100),
+    anlage_code TEXT NOT NULL DEFAULT 'UNASSIGNED',
+    category_code TEXT NOT NULL DEFAULT 'UNCATEGORIZED',
+    subcategory_code TEXT NOT NULL DEFAULT 'OTHER',
+    description TEXT NOT NULL,
+    notes TEXT
+);
+
+CREATE INDEX idx_tax_item_year_dir ON tax_item (tax_year DESC, direction, entry_date DESC);
+
+CREATE TABLE tax_document (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    tax_item_id UUID NOT NULL UNIQUE REFERENCES tax_item(id) ON DELETE CASCADE,
+    document_type tax_document_type NOT NULL DEFAULT 'INVOICE',
+    accounting_attachment_id UUID REFERENCES accounting_attachment(id) ON DELETE SET NULL,
+    original_filename TEXT,
+    stored_filename TEXT UNIQUE,
+    content_type TEXT,
+    file_size BIGINT,
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE tax_declaration (
+    tax_year INTEGER PRIMARY KEY,
+    filing_status tax_filing_status NOT NULL DEFAULT 'SINGLE',
+    federal_state TEXT NOT NULL DEFAULT 'BY',
+    church_tax BOOLEAN NOT NULL DEFAULT FALSE,
+    children_count SMALLINT NOT NULL DEFAULT 0 CHECK (children_count >= 0),
+    kindergeld_received NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    lohnsteuer_withheld NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    soli_withheld NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    kist_withheld NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    kap_tax_withheld NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    commuting_days INTEGER NOT NULL DEFAULT 0 CHECK (commuting_days >= 0),
+    commuting_km_one_way INTEGER NOT NULL DEFAULT 0 CHECK (commuting_km_one_way >= 0),
+    homeoffice_days INTEGER NOT NULL DEFAULT 0 CHECK (homeoffice_days >= 0),
+    pension_taxable_pct NUMERIC(5, 2) NOT NULL DEFAULT 84.00,
+    private_pension_ertragsanteil_pct NUMERIC(5, 2) NOT NULL DEFAULT 18.00,
+    riester_zulage_received NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    unterhalt_recipient_own_income NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+    notes TEXT
+);

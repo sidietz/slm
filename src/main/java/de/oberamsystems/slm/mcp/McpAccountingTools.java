@@ -447,6 +447,7 @@ public class McpAccountingTools {
 		res.put("openingBalancesCarried", r.openingBalancesCarried());
 		res.put("templatesCopied", r.templatesCopied());
 		res.put("schedulesCopied", r.schedulesCopied());
+		res.put("contractsRelinked", r.contractsRelinked());
 		res.put("status", "SUCCESS");
 		return res;
 	}

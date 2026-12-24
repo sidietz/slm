@@ -1645,3 +1645,157 @@ Personal double-entry accounting in German / GnuCash workflows commonly isolates
   - Clean annual separation with immutable archived years, instant one-click rollover preserving exact opening balances (`Anfangsbestand`) and BAföG 50/50 templates/schedules, and historical multi-year browsing.
 - **Constraints**:
   - Existing databases must apply [`migration_2026-12-13_4.sql`](src/main/resources/migration_2026-12-13_4.sql) before using Phase 4 year-wise books.
+
+---
+
+## ADR 043: German Payroll Tax & Social Insurance Module (`/tax`), `WorkingContract` / `SalaryPeriod` / `SpecialPayment`, and `FreelanceSession` vs. `WorkingSession` Split
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+SLM previously modeled all paid work under a single `WorkingSession` entity with ad-hoc per-session `hourly_rate` and `billable` flags — suitable for freelance consulting, but insufficient for German employment contracts requiring wage history (`SalaryPeriod`), multi-contract support (e.g. main job + Minijob), special payments (`Weihnachtsgeld`, `Urlaubsgeld`, overtime payouts), and statutory German Brutto-Netto payroll & social insurance deductions (`Lohnsteuer`, `Solidaritätszuschlag`, `Kirchensteuer`, `RV`, `AV`, `KV`, `PV`, `Werkstudentenprivileg`, `Minijob`, and `Midijob` sliding scale).
+
+### Decision
+1. **Employment vs. Freelance Session Separation**:
+   - Renamed legacy `working_session` → `freelance_session` ([`FreelanceSession.java`](src/main/java/de/oberamsystems/slm/model/FreelanceSession.java), discriminator `FREELANCE`, `/freelance-sessions`) preserving all freelance billing logic.
+   - Introduced contract-backed [`WorkingSession.java`](src/main/java/de/oberamsystems/slm/model/WorkingSession.java) (`working_session`, discriminator `WORKING`, `/working-sessions`) referencing `working_contract_id` and a **frozen `salary_period_id`** automatically resolved for `session.start.toLocalDate()` so future wage raises never mutate historical sessions.
+   - Both `FreelanceSession` and `WorkingSession` remain in the **Productivity** pillar (ADR 011 / ADR 012); `/salary` reports Employment earnings exclusively.
+2. **Contract, Wage History & Special Payments Schema**:
+   - Added [`WorkingContract.java`](src/main/java/de/oberamsystems/slm/model/WorkingContract.java) (`employment_type` enum `REGULAR`/`WERKSTUDENT`/`MINIJOB`/`MIDIJOB` without a redundant boolean, `tax_class` 1–6, `federal_state`, `church_tax`, `children_count`, `childless_over_23`, `health_insurance_type` `GKV`/`PKV`/`NONE`, `care_insurance_type` `GPV`/`PPV`/`NONE`, `pension_insurance_type` `GRV`/`MINIJOB_OPT_OUT`/`NONE`, and optional `self_paid_student_kv_pv_monthly`).
+   - Added [`SalaryPeriod.java`](src/main/java/de/oberamsystems/slm/model/SalaryPeriod.java) (`HOURLY` / `MONTHLY_FIXED`) with partial unique index `uq_salary_period_active_per_contract (working_contract_id) WHERE valid_to IS NULL` enforcing at most one active period per contract.
+   - Added [`SpecialPayment.java`](src/main/java/de/oberamsystems/slm/model/SpecialPayment.java) (`WEIHNACHTSGELD`, `URLAUBSGELD`, `BONUS`, `OVERTIME_PAYOUT`, `OTHER`) with `einmalbezug` distinguishing `§ 39b Abs. 3 EStG` one-time payments from regular monthly overtime payouts.
+3. **Hybrid DB-Backed `tax_year_parameters` + Pure Java Payroll Engine**:
+   - Stored year-specific German statutory constants (2025, 2026, 2027 `Grundfreibetrag`, `§ 32a EStG` zone limits, `Minijob`/`Midijob` thresholds, `BBG` for KV/PV & RV/AV, SV rates) in PostgreSQL `tax_year_parameters` ([`TaxYearParameters.java`](src/main/java/de/oberamsystems/slm/model/TaxYearParameters.java)) so future years can be added or updated via `/tax` or MCP without redeploying, while keeping calculation formulas in [`PayrollTaxService.java`](src/main/java/de/oberamsystems/slm/service/PayrollTaxService.java).
+4. **MCP Tool Synchronization & Transactional Migration**:
+   - Added [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java) (`listWorkingContracts`, `createWorkingContract`, `addSalaryPeriod`, `logSpecialPayment`, `getPayrollTaxSummary`, `listTaxYearParameters`) registered in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java), and updated [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java) with `logFreelanceSession`/`getRecentFreelanceSessions` and contract-backed `logWorkingSession`/`getRecentWorkingSessions`.
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and authored transactional migration [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql).
+
+### Consequences & Trade-offs
+- **Benefits**: Accurate German Brutto-Netto payroll calculations across multiple concurrent contracts, immutable historical wage tracking, overtime/Weihnachtsgeld support, and zero-redeploy annual parameter updates.
+- **Constraints**: Existing databases must execute [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql) before deploying `v0.0.3-rc24`.
+
+---
+
+## ADR 044: Person-Level Time-Versioned Health & Care Insurance (`insurance_period`) Split from `working_contract`
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+In Germany, health and long-term care insurance (GKV/PKV & GPV/PPV) belong to the **person** rather than an individual employment contract. Storing `health_insurance_type`, `gkv_zusatzbeitrag_pct`, `pkv_monthly_employee`, `care_insurance_type`, `ppv_monthly_employee`, and `self_paid_student_kv_pv_monthly` directly on `working_contract` forced duplication across concurrent contracts, risked double-counting self-paid student KV/PV across a Werkstudent + Minijob setup, and prevented tracking annual `Zusatzbeitrag` updates or Krankenkasse switches (e.g. AOK → TK) without corrupting historical payroll calculations.
+
+### Decision
+1. **Extracted `insurance_period` Table & Service**:
+   - Added [`InsurancePeriod.java`](src/main/java/de/oberamsystems/slm/model/InsurancePeriod.java), [`InsurancePeriodRepository.java`](src/main/java/de/oberamsystems/slm/model/InsurancePeriodRepository.java), and [`InsurancePeriodService.java`](src/main/java/de/oberamsystems/slm/service/InsurancePeriodService.java) with `provider_name`, GKV/PKV & GPV/PPV configuration, `self_paid_student_kv_pv_monthly`, `valid_from`, `valid_to`, and partial unique index `uq_insurance_period_active ON insurance_period ((1)) WHERE valid_to IS NULL`.
+   - Removed the 6 duplicated KV/PV columns from `working_contract` (retaining workplace- and contract-specific fields such as `employment_type`, `tax_class`, `federal_state`, and `pension_insurance_type`).
+2. **Date-Resolved Payroll & Multi-Contract Deduplication**:
+   - Updated [`PayrollTaxService.java`](src/main/java/de/oberamsystems/slm/service/PayrollTaxService.java) to resolve the `InsurancePeriod` active for each `YearMonth` and deduplicate person-level `selfPaidStudentKvPv` across concurrent contracts by month.
+   - Added **Health & Care Insurance History (GKV / PKV)** UI in [`working-contracts.html`](src/main/resources/templates/working-contracts.html), `listInsurancePeriods`/`addInsurancePeriod` in [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java), and transactional migration [`migration_2026-12-22.sql`](src/main/resources/migration_2026-12-22.sql).
+
+### Consequences & Trade-offs
+- **Benefits**: Exact historical payroll accuracy across Krankenkasse switches (AOK ↔ TK ↔ PKV) and annual `Zusatzbeitrag` hikes with zero contract duplication.
+- **Constraints**: Existing databases that already applied `migration_2026-12-21.sql` must apply [`migration_2026-12-22.sql`](src/main/resources/migration_2026-12-22.sql).
+
+---
+
+## ADR 045: Tax-Relevant Accounting Splits (`/tax-items`), Typed PDF Receipts & Modular Annual Tax Declaration SPI (`/tax-declaration`)
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+Beyond monthly Brutto-Netto payroll calculations (ADR 043 & ADR 044), users needed to flag tax-relevant income and expenses directly in the double-entry Accounting module, organize them year-wise with 2-level German ELSTER categories/subcategories, attach typed PDF receipts (invoices, monthly payslips, annual *elektronische Lohnsteuerbescheinigung*, donation receipts), and run a modular annual German income tax calculation (*Einkommensteuererklärung*) where additional *Anlagen* can be plugged in without rewriting the core engine.
+
+### Decision
+1. **Split-Level Tax Marking & Year-Wise `/tax-items` Hub**:
+   - Added `tax_relevant BOOLEAN NOT NULL DEFAULT FALSE` to `accounting_split` (auto-marked when posting to accounts with `tax_related = true`, and toggleable via checkbox in [`accounting-register.html`](src/main/resources/templates/accounting-register.html)).
+   - Added [`TaxItem.java`](src/main/java/de/oberamsystems/slm/model/TaxItem.java) (UUIDv7, `tax_year`, `direction` `INCOME`/`EXPENSE`, optional `accounting_split_id`, `deductible_pct`, 2-level category/subcategory mapped via [`TaxCategoryCatalog.java`](src/main/java/de/oberamsystems/slm/util/TaxCategoryCatalog.java)) supporting both synced Accounting splits and standalone manual entries.
+   - Added [`TaxDocument.java`](src/main/java/de/oberamsystems/slm/model/TaxDocument.java) and [`TaxDocumentStorageService.java`](src/main/java/de/oberamsystems/slm/service/TaxDocumentStorageService.java) (1 typed PDF per `TaxItem` with ADR 007 canonical path boundary check, plus optional linking to an existing `AccountingAttachment`).
+2. **Modular `TaxAnlageCalculator` SPI (`/tax-declaration`)**:
+   - Defined [`TaxAnlageCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/TaxAnlageCalculator.java) as a Spring-discovered plug-in interface orchestrated by [`AnnualTaxDeclarationService.java`](src/main/java/de/oberamsystems/slm/service/AnnualTaxDeclarationService.java) (supporting both `SINGLE` *Einzelveranlagung* and `MARRIED_JOINT` *Splittingtarif*, plus 1-click import from `PayrollTaxService`).
+   - **Phase 1 Plug-ins**: [`AnlageNCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageNCalculator.java) (*Arbeitnehmer-Pauschbetrag*, *Pendlerpauschale*, *Homeoffice-Pauschale*), [`SonderausgabenCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/SonderausgabenCalculator.java) (*§ 10b* donations, *§ 34g* political party 50% direct tax credit, church tax), [`AnlageVorsorgeaufwandCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageVorsorgeaufwandCalculator.java) (RV, Basis-KV/PV, capped sonstige Vorsorge), and [`AnlageKapCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageKapCalculator.java) (*Sparer-Pauschbetrag* + *Günstigerprüfung*).
+   - **Phase 2 Plug-ins**: Added drop-in beans [`AnlageRCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageRCalculator.java) (distinguishing `GESETZLICHE_RENTE` & `BASISRENTE_RUERUP` *Besteuerungsanteil* vs. `PRIVATE_RENTE` *Ertragsanteil*), [`AnlageVCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageVCalculator.java) (rental profit & vertical loss offset), [`AnlageAvCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageAvCalculator.java) (*Riester* § 10a *Günstigerprüfung*), [`AnlageKindCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageKindCalculator.java) (*Kinderfreibetrag* vs. *Kindergeld* *Günstigerprüfung* + 80% childcare & 30% tuition), [`AnlageUnterhaltCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageUnterhaltCalculator.java) (§ 33a Abs. 1 EStG), and [`AnlageAgbCalculator.java`](src/main/java/de/oberamsystems/slm/service/tax/AnlageAgbCalculator.java) (3-tier staged *zumutbare Belastung* § 33 Abs. 3 EStG), with [`migration_2026-12-22_3.sql`](src/main/resources/migration_2026-12-22_3.sql).
+3. **Schema Sync & MCP Tools**:
+   - Synchronized `enums.sql`, `tables.sql`, `init.sql`, `schema-init.sql`, and created transactional migrations [`migration_2026-12-22_2.sql`](src/main/resources/migration_2026-12-22_2.sql) and [`migration_2026-12-22_3.sql`](src/main/resources/migration_2026-12-22_3.sql).
+   - Extended [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java) with `listTaxItems`, `markSplitTaxRelevant`, `categorizeTaxItem`, `createManualTaxItem`, and `calculateAnnualTaxDeclaration`.
+
+### Consequences & Trade-offs
+- **Benefits**: Seamless Accounting-to-Tax workflow with ADR 007 receipt archiving and an extensible plug-in architecture for German ELSTER *Anlagen*.
+- **Constraints**: Existing databases must apply [`migration_2026-12-22_2.sql`](src/main/resources/migration_2026-12-22_2.sql).
+
+---
+
+## ADR 046: Integrating `/contracts` with Accounting Split Templates & `/purchases` with Threshold-Filtered Accounting Expenses
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+Following the introduction of double-entry accounting (`/accounting`, ADRs 039–042), the legacy `/contracts` and `/purchases` modules remained isolated from the accounting ledger. Users had to double-enter recurring contract payments and notable purchases manually, and terminating a contract did not stop its recurring scheduled accounting transaction.
+
+### Decision
+1. **Contracts ↔ `AccountingTemplate` Linkage & Automation**:
+   - Added nullable FK `contract.accounting_template_id UUID REFERENCES accounting_template(id) ON DELETE SET NULL` (with index `idx_contract_accounting_template`), synchronized across [`tables.sql`](src/main/resources/tables.sql), [`init.sql`](init.sql), [`schema-init.sql`](src/test/resources/schema-init.sql), and transactional migration [`migration_2026-12-24.sql`](src/main/resources/migration_2026-12-24.sql).
+   - Kept `Contract.fee` editable (for monthly commitment KPIs and percentage-based templates) with an optional UI prefill helper from `AccountingTemplate.getFixedTotalAmount()`.
+   - Added 1-click booking (`POST /contracts/{id}/book`) invoking `AccountingTemplateService.applyTemplate(...)`, and updated `POST /contracts/{id}/terminate` to automatically deactivate any active `AccountingScheduledTx` referencing that contract's linked template.
+   - Updated [`AccountingBookService.closeAndOpenNextYear(...)`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java) to automatically re-link active `Contract`s from the closed fiscal year's template to the newly cloned `AccountingTemplate` in year `Y+1` (exposing `contractsRelinked` on `RolloverResult`).
+2. **Purchases ↔ Accounting `EXPENSE` Splits (Configurable Threshold)**:
+   - Updated [`PurchaseController.java`](src/main/java/de/oberamsystems/slm/controller/PurchaseController.java) and [`purchases.html`](src/main/resources/templates/purchases.html) to query positive `AccountType.EXPENSE` splits (`s.amount >= :minAmount`, excluding `CLOSE-%` closing entries) via [`AccountingSplitRepository.findExpenseSplitsAboveThreshold(...)`](src/main/java/de/oberamsystems/slm/model/AccountingSplitRepository.java), defaulting to `100.00 €` and the active fiscal year, with optional `"All Years"` and expense-account filters.
+   - Added persistent `accounting_account.exclude_from_purchases BOOLEAN NOT NULL DEFAULT FALSE` (synchronized across baseline schemas and [`migration_2026-12-24_2.sql`](src/main/resources/migration_2026-12-24_2.sql), pre-excluding `Aufwendungen:Sonstiges:Abschreibungen` and `Aufwendungen:Fahrtkosten:Auto:Wertverlust`, preserved on fiscal-year rollover in `AccountingBookService.cloneAccounts(...)`), managed via an **Excluded Accounts** modal (`POST /purchases/excluded-accounts` with cross-year sync) and an optional **Show excluded** toggle on `/purchases`.
+   - Preserved historical `purchase` records in a separate read-only **Legacy Purchases** tab so no legacy data is lost while routing new purchase bookings to `/accounting`.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpSpendTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSpendTools.java) with `accountingTemplateId`/`accountingTemplateName` on `listContracts` & `createContract`, plus new `bookContract`, `listLargeExpenses` (respecting `excludeFromPurchases`), and `setAccountExcludedFromPurchases` tools.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry between `/contracts`, `/purchases`, and `/accounting`; prevents forgotten recurring bookings after contract termination; filters out non-cash depreciation accounts from `/purchases`; preserves both contract-template links and excluded-account flags across annual fiscal rollovers.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24.sql`](src/main/resources/migration_2026-12-24.sql) and [`migration_2026-12-24_2.sql`](src/main/resources/migration_2026-12-24_2.sql) before deploying.
+
+---
+
+## ADR 047: Bidirectional `/car-expenses` ↔ `/accounting` Integration via Fiscal-Year-Agnostic Category Mappings
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+Vehicle expenses in `/car-expenses` track domain-specific metadata (vehicle assignment, 23 Spritmonitor categories, odometer readings for TCO & `€/100km` analytics) that does not live on `AccountingSplit`, while `/accounting` holds the authoritative double-entry ledger. Without integration, users had to manually double-enter car insurance, TÜV, repairs, and taxes in both modules.
+
+### Decision
+1. **Fiscal-Year-Agnostic Mapping Table (`car_expense_account_mapping`)**:
+   - Added [`CarExpenseAccountMapping.java`](src/main/java/de/oberamsystems/slm/model/CarExpenseAccountMapping.java) mapping `CarExpenseType` (`PK`) to hierarchical `account_full_name` (and optional `default_payment_account_full_name`), rather than a fiscal-year-specific `accounting_account.id`. This ensures mappings work automatically across all fiscal years (`AccountingBook`) and survive annual rollovers without migration.
+   - Pre-seeded German GCCA-aligned defaults including `INSURANCE` → `Aufwendungen:Fahrtkosten:Auto:Versicherungen`, `INSPECTION` → `Aufwendungen:Fahrtkosten:Auto:TÜV` (also added to [`GCCA.csv`](src/main/resources/accounting/GCCA.csv) for fresh installs), `MAINTENANCE`/`REPAIR`/`TIRE_CHANGE`/`OIL_CHANGE`/`SPARE_PARTS` → `Aufwendungen:Fahrtkosten:Auto:Reparaturen`, `PARKING_FEE` → `Aufwendungen:Fahrtkosten:Auto:Parkgebühren`, and `TAX` → `Aufwendungen:Fahrtkosten:Auto:Abgaben`, without inserting `accounting_account` rows during migration so [`migration_2026-12-24_3.sql`](src/main/resources/migration_2026-12-24_3.sql) runs cleanly regardless of whether an account book is loaded.
+2. **1:1 Ledger Linkage (`car_expense.accounting_transaction_id`) & Bidirectional Workflows**:
+   - Added nullable FK `car_expense.accounting_transaction_id UUID REFERENCES accounting_transaction(id) ON DELETE SET NULL` and [`CarExpenseAccountingService.java`](src/main/java/de/oberamsystems/slm/service/CarExpenseAccountingService.java).
+   - **Car Expenses → Accounting**: Optional *"Also book in Accounting"* toggle when creating a `CarExpense` and 1-click **Book** button on unlinked rows (`POST /car-expenses/{id}/book`), automatically reversing Debit/Credit signs for `isCredit()` categories (`REFUND`, `GHG_QUOTA`).
+   - **Accounting → Car Expenses**: **Import from Accounting** modal (`POST /car-expenses/import-from-accounting`) surfacing unlinked `AccountingSplit`s on mapped car accounts so they can be assigned to a vehicle (+ optional odometer) for TCO analytics without duplicate ledger entries.
+   - Deleting a `CarExpense` preserves the linked `AccountingTransaction` to protect accounting audit integrity.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java) with `listCarExpenseAccountMappings`, `setCarExpenseAccountMapping`, `accountingTransactionId` on `getCarExpenses`, and optional `bookInAccounting` / `paymentAccountFullName` on `logCarExpense`.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry for vehicle operating costs while keeping granular Spritmonitor TCO & `€/100km` analytics intact.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24_3.sql`](src/main/resources/migration_2026-12-24_3.sql) before deploying.
+
+---
+
+## ADR 048: Bidirectional Gift Management (`/gifts`) ↔ `/accounting` Integration
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+Gift tracking in `/gifts` captures contact associations, occasions, budgets, and status pipelines (`IDEA` → `BOUGHT` → `GIVEN`), while `/accounting` tracks actual gift expenses (`Aufwendungen:Geschenke`) and received cash gifts (`Erträge:Geschenke`). Without integration, bought gifts had to be booked manually in both modules.
+
+### Decision
+1. **Fiscal-Year-Agnostic Mapping Table (`gift_account_mapping`)**:
+   - Added [`GiftAccountMapping.java`](src/main/java/de/oberamsystems/slm/model/GiftAccountMapping.java) mapping `GiftDirection` (`GIVEN`, `RECEIVED`) to hierarchical `account_full_name` (pre-seeded with `GIVEN` → `Aufwendungen:Geschenke` and `RECEIVED` → `Erträge:Geschenke`) and optional `default_payment_account_full_name`, without inserting into `accounting_account` during migration.
+2. **1:1 Ledger Linkage (`gift.accounting_transaction_id`) & Bidirectional Workflows**:
+   - Added nullable FK `gift.accounting_transaction_id UUID REFERENCES accounting_transaction(id) ON DELETE SET NULL` across baseline schemas and transactional [`migration_2026-12-24_4.sql`](src/main/resources/migration_2026-12-24_4.sql).
+   - Built [`GiftAccountingService.java`](src/main/java/de/oberamsystems/slm/service/GiftAccountingService.java) and updated [`GiftController.java`](src/main/java/de/oberamsystems/slm/controller/GiftController.java) & [`gifts.html`](src/main/resources/templates/gifts.html) with an **Account Mapping** modal, *"Also book in Accounting"* toggle + 1-click **Book** button, **Import from Accounting** modal for unlinked gift splits, and safe deletion preserving linked `AccountingTransaction`s.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpGiftTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpGiftTools.java) with `bookGiftInAccounting`, `listGiftAccountMappings`, `setGiftAccountMapping`, and `accountingTransactionId` on gift DTOs.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry for gifts while keeping contact/occasion/budget tracking intact across all fiscal years.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24_4.sql`](src/main/resources/migration_2026-12-24_4.sql) before deploying.

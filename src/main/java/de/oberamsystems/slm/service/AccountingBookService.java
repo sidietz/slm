@@ -32,6 +32,8 @@ import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTemplateRepository;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
+import de.oberamsystems.slm.model.Contract;
+import de.oberamsystems.slm.model.ContractRepository;
 
 @Service
 public class AccountingBookService {
@@ -65,7 +67,8 @@ public class AccountingBookService {
 			int accountsCopied,
 			int openingBalancesCarried,
 			int templatesCopied,
-			int schedulesCopied) {
+			int schedulesCopied,
+			int contractsRelinked) {
 	}
 
 	private final AccountingBookRepository bookRepo;
@@ -74,6 +77,7 @@ public class AccountingBookService {
 	private final AccountingSplitRepository splitRepo;
 	private final AccountingTemplateRepository templateRepo;
 	private final AccountingScheduledTxRepository scheduledRepo;
+	private final ContractRepository contractRepo;
 
 	public AccountingBookService(
 			AccountingBookRepository bookRepo,
@@ -81,13 +85,15 @@ public class AccountingBookService {
 			AccountingTransactionRepository transactionRepo,
 			AccountingSplitRepository splitRepo,
 			AccountingTemplateRepository templateRepo,
-			AccountingScheduledTxRepository scheduledRepo) {
+			AccountingScheduledTxRepository scheduledRepo,
+			ContractRepository contractRepo) {
 		this.bookRepo = bookRepo;
 		this.accountRepo = accountRepo;
 		this.transactionRepo = transactionRepo;
 		this.splitRepo = splitRepo;
 		this.templateRepo = templateRepo;
 		this.scheduledRepo = scheduledRepo;
+		this.contractRepo = contractRepo;
 	}
 
 	public List<AccountingBook> listBooks() {
@@ -360,13 +366,31 @@ public class AccountingBookService {
 			schedulesCopied++;
 		}
 
+		int contractsRelinked = 0;
+		if (!oldToNewTemplate.isEmpty()) {
+			List<Contract> linkedContracts = contractRepo
+					.findByIsActiveTrueAndAccountingTemplateIdIn(oldToNewTemplate.keySet());
+			for (Contract contract : linkedContracts) {
+				AccountingTemplate oldTpl = contract.getAccountingTemplate();
+				if (oldTpl != null && oldTpl.getId() != null) {
+					AccountingTemplate mappedTpl = oldToNewTemplate.get(oldTpl.getId());
+					if (mappedTpl != null) {
+						contract.setAccountingTemplate(mappedTpl);
+						contractRepo.save(contract);
+						contractsRelinked++;
+					}
+				}
+			}
+		}
+
 		return new RolloverResult(
 				sourceYear,
 				targetYear,
 				oldToNew.size(),
 				carriedCount,
 				oldToNewTemplate.size(),
-				schedulesCopied);
+				schedulesCopied,
+				contractsRelinked);
 	}
 
 	private void postClosingEntryIfNeeded(
@@ -447,6 +471,7 @@ public class AccountingBookService {
 				copy.setHidden(oldAcc.isHidden());
 				copy.setTaxRelated(oldAcc.isTaxRelated());
 				copy.setPlaceholder(oldAcc.isPlaceholder());
+				copy.setExcludeFromPurchases(oldAcc.isExcludeFromPurchases());
 				oldToNew.put(Objects.requireNonNull(oldAcc.getId()), accountRepo.save(copy));
 			}
 			remaining = nextRemaining;

@@ -124,12 +124,12 @@ public class FinanceManagementIT extends AbstractIntegrationTest {
         vendor.setName("Cyberport Munich");
         vendor = vendorRepository.saveAndFlush(vendor);
 
-        // 1. GET /purchases
+        // 1. GET /purchases (now backed by Accounting EXPENSE splits >= threshold + read-only legacy archive)
         mockMvc.perform(get("/purchases"))
                 .andExpect(status().isOk())
                 .andExpect(view().name("purchases"))
-                .andExpect(model().attributeExists("purchases", "totalPrice", "purchase", "vendors"))
-                .andExpect(content().string(containsString("Cyberport Munich")));
+                .andExpect(model().attributeExists("expenseSplits", "totalExpenses", "minAmount", "purchases", "totalPrice", "purchase", "vendors"))
+                .andExpect(content().string(containsString("Accounting Expenses")));
 
         // 2. POST /purchases
         mockMvc.perform(post("/purchases")

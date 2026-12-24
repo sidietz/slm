@@ -56,6 +56,7 @@ EXPENSE,Aufwendungen:Fahrtkosten:Auto:Benzin,Benzin,,Benzin/Diesel,,,EUR,CURRENC
 EXPENSE,Aufwendungen:Fahrtkosten:Auto:Kreditzinsen,Kreditzinsen,,Kreditzinsen für Autokauf,,,EUR,CURRENCY,F,F,F
 EXPENSE,Aufwendungen:Fahrtkosten:Auto:Parkgebühren,Parkgebühren,,Parkplatzgebühren,,,EUR,CURRENCY,F,F,F
 EXPENSE,Aufwendungen:Fahrtkosten:Auto:Reparaturen,Reparaturen,,Reparaturen und Inspektion,,,EUR,CURRENCY,F,F,F
+EXPENSE,Aufwendungen:Fahrtkosten:Auto:TÜV,TÜV,,HU/AU (TÜV),,,EUR,CURRENCY,F,F,F
 EXPENSE,Aufwendungen:Fahrtkosten:Auto:Versicherungen,Versicherungen,,KFZ Versicherungen,,,EUR,CURRENCY,F,F,F
 EXPENSE,Aufwendungen:Fahrtkosten:Fahrkarten,Fahrkarten,,"Fahrkarten Bus, Bahn, Flugzeug",,,EUR,CURRENCY,F,F,F
 EXPENSE,Aufwendungen:Geschenke,Geschenke,,Geschenke,,,EUR,CURRENCY,F,F,F

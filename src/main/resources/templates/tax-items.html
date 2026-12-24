@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/layout :: standard-head('Tax Income & Expenses')}"></head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('Tax Income & Expenses', 'Year-wise tax-relevant accounting entries, 2-level ELSTER categorization & PDF receipts', 'bi bi-receipt-cutoff', 'theme-finance', '/finance-management', 'Finance Management')}"></header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
+            <span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show" role="alert">
+            <span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Year Tabs + Actions -->
+        <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <ul class="nav nav-pills bg-white p-1 rounded-pill shadow-sm">
+                <li class="nav-item" th:each="y : ${years}">
+                    <a class="nav-link py-1 px-3 small fw-semibold rounded-pill"
+                       th:classappend="${activeYear == y} ? 'active' : ''"
+                       th:href="@{/tax-items(year=${y}, direction=${activeDirection})}"
+                       th:text="${y}">2026</a>
+                </li>
+            </ul>
+            <div class="d-flex gap-2 flex-wrap">
+                <a th:href="@{/tax-declaration(year=${activeYear})}" class="btn btn-sm btn-danger rounded-pill fw-semibold">
+                    <i class="bi bi-file-earmark-check me-1"></i> Open Annual Tax Declaration (<span th:text="${activeYear}">2026</span>)
+                </a>
+                <a th:href="@{/accounting}" class="btn btn-sm btn-outline-info rounded-pill fw-semibold">
+                    <i class="bi bi-journal-bookmark me-1"></i> Mark Splits in Accounting
+                </a>
+                <button type="button" class="btn btn-sm btn-primary rounded-pill fw-semibold"
+                        data-bs-toggle="modal" data-bs-target="#newManualTaxItemModal">
+                    <i class="bi bi-plus-circle me-1"></i> Add Manual Tax Item
+                </button>
+            </div>
+        </section>
+
+        <!-- Direction Filter Pills -->
+        <section class="mb-3">
+            <ul class="nav nav-tabs">
+                <li class="nav-item">
+                    <a class="nav-link fw-semibold" th:classappend="${activeDirection == 'ALL'} ? 'active' : ''"
+                       th:href="@{/tax-items(year=${activeYear}, direction='ALL')}">All Items</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link fw-semibold text-danger" th:classappend="${activeDirection == 'EXPENSE'} ? 'active' : ''"
+                       th:href="@{/tax-items(year=${activeYear}, direction='EXPENSE')}">Tax Expenses</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link fw-semibold text-success" th:classappend="${activeDirection == 'INCOME'} ? 'active' : ''"
+                       th:href="@{/tax-items(year=${activeYear}, direction='INCOME')}">Tax Income</a>
+                </li>
+            </ul>
+        </section>
+
+        <!-- KPI Summary Cards -->
+        <section class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-success">
+                    <span class="text-muted small fw-semibold text-uppercase">Tax Income (<span th:text="${activeYear}"></span>)</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-success"
+                        th:text="${#numbers.formatDecimal(totalIncome, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-danger">
+                    <span class="text-muted small fw-semibold text-uppercase">Tax Expenses (Deductible)</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-danger"
+                        th:text="${#numbers.formatDecimal(totalExpenses, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</h3>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-warning">
+                    <span class="text-muted small fw-semibold text-uppercase">Uncategorized</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-warning" th:text="${uncategorizedCount}">0</h3>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card slm-card p-3 border-top border-4 border-info">
+                    <span class="text-muted small fw-semibold text-uppercase">PDF Receipts Attached</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-info" th:text="${receiptsCount}">0</h3>
+                </div>
+            </div>
+        </section>
+
+        <!-- Tax Items Table -->
+        <section class="card slm-card p-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Description</th>
+                            <th>ELSTER Anlage &amp; Category / Subcategory</th>
+                            <th class="text-end">Amount (€)</th>
+                            <th>PDF Receipt</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:if="${items.empty}">
+                            <td colspan="7" class="text-center py-4 text-muted">
+                                No tax-relevant items for <span th:text="${activeYear}">2026</span> yet. Mark splits in Accounting or add a manual tax item above.
+                            </td>
+                        </tr>
+                        <tr th:each="item : ${items}">
+                            <td class="text-nowrap font-monospace" th:text="${#temporals.format(item.entryDate, 'dd.MM.yyyy')}"></td>
+                            <td>
+                                <span th:if="${item.direction.name() == 'INCOME'}" class="badge bg-success-subtle text-success">Income</span>
+                                <span th:if="${item.direction.name() == 'EXPENSE'}" class="badge bg-danger-subtle text-danger">Expense</span>
+                                <div class="text-muted" style="font-size: 0.7rem;" th:text="${item.accountingSplit != null ? 'Accounting' : 'Manual'}"></div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark" th:text="${item.description}"></div>
+                                <div class="text-muted" th:if="${item.notes != null and !item.notes.isBlank()}" th:text="${item.notes}"></div>
+                            </td>
+                            <td>
+                                <form th:action="@{/tax-items/{id}/categorize(id=${item.id})}" method="post" class="d-flex gap-1 align-items-center flex-wrap">
+                                    <input type="hidden" name="year" th:value="${activeYear}" />
+                                    <span class="badge bg-primary-subtle text-primary" th:text="${item.anlageCode}">N</span>
+                                    <select name="subcategoryCode" class="form-select form-select-sm" style="max-width: 260px;" onchange="this.form.submit()">
+                                        <option value="OTHER" th:selected="${item.subcategoryCode == 'OTHER'}">-- Uncategorized --</option>
+                                        <optgroup th:each="grp : ${item.direction.name() == 'INCOME' ? incomeGroups : expenseGroups}"
+                                                  th:label="${grp.label() + ' (' + grp.anlage().name() + ')'}">
+                                            <option th:each="sub : ${grp.subcategories()}"
+                                                    th:value="${sub.code()}"
+                                                    th:text="${sub.label()}"
+                                                    th:selected="${item.subcategoryCode == sub.code()}"></option>
+                                        </optgroup>
+                                    </select>
+                                    <input type="number" step="1" min="0" max="100" name="deductiblePct"
+                                           th:value="${item.deductiblePct.intValue()}"
+                                           class="form-control form-control-sm text-end" style="width: 64px;"
+                                           title="Deductible %" onchange="this.form.submit()" />
+                                    <span class="text-muted">%</span>
+                                </form>
+                            </td>
+                            <td class="text-end text-nowrap font-monospace fw-bold"
+                                th:classappend="${item.direction.name() == 'INCOME'} ? 'text-success' : 'text-danger'">
+                                <div th:text="${#numbers.formatDecimal(item.effectiveAmount, 1, 'POINT', 2, 'COMMA') + ' €'}"></div>
+                                <div class="text-muted fw-normal" style="font-size: 0.7rem;"
+                                     th:if="${item.deductiblePct.doubleValue() < 100}"
+                                     th:text="${'of ' + #numbers.formatDecimal(item.amount, 1, 'POINT', 2, 'COMMA') + ' €'}"></div>
+                            </td>
+                            <td>
+                                <div th:if="${docsByItem[item.id] != null}" class="d-flex align-items-center gap-1 flex-wrap">
+                                    <a th:href="@{/tax-items/documents/{docId}/download(docId=${docsByItem[item.id].id})}"
+                                       target="_blank" class="btn btn-sm btn-outline-info py-0 px-2">
+                                        <i class="bi bi-file-earmark-pdf me-1"></i>
+                                        <span th:text="${docsByItem[item.id].documentType.displayName}">PDF</span>
+                                    </a>
+                                    <form th:action="@{/tax-items/documents/{docId}/delete(docId=${docsByItem[item.id].id})}" method="post" class="d-inline">
+                                        <input type="hidden" name="year" th:value="${activeYear}" />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-1" title="Remove PDF"><i class="bi bi-x"></i></button>
+                                    </form>
+                                </div>
+                                <div th:if="${docsByItem[item.id] == null}">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                            data-bs-toggle="modal" data-bs-target="#uploadPdfModal"
+                                            th:data-item-id="${item.id}" th:data-item-desc="${item.description}"
+                                            onclick="openUploadModal(this)">
+                                        <i class="bi bi-upload me-1"></i> Upload PDF
+                                    </button>
+                                    <form th:if="${attachmentsByItem[item.id] != null}"
+                                          th:action="@{/tax-items/{id}/link-attachment(id=${item.id})}" method="post" class="mt-1 d-flex gap-1">
+                                        <input type="hidden" name="year" th:value="${activeYear}" />
+                                        <input type="hidden" name="documentType" value="INVOICE" />
+                                        <input type="hidden" name="accountingAttachmentId" th:value="${attachmentsByItem[item.id][0].id}" />
+                                        <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none" style="font-size: 0.72rem;">
+                                            <i class="bi bi-link-45deg"></i> Link Accounting Receipt
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <form th:action="@{/tax-items/{id}/delete(id=${item.id})}" method="post" class="d-inline">
+                                    <input type="hidden" name="year" th:value="${activeYear}" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                            th:title="${item.accountingSplit != null ? 'Unmark from tax items' : 'Delete manual item'}">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal: Add Manual Tax Item -->
+    <div class="modal fade" id="newManualTaxItemModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form th:action="@{/tax-items}" method="post" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Add Manual Tax Item</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Direction</label>
+                        <select name="direction" id="manualDirSelect" class="form-select" onchange="filterManualSubcategories()">
+                            <option value="EXPENSE">Expense (Deduction)</option>
+                            <option value="INCOME">Income</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Date <span class="text-danger">*</span></label>
+                        <input type="date" name="entryDate" class="form-control" th:value="${today}" required />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Amount (€) <span class="text-danger">*</span></label>
+                        <input type="number" step="0.01" min="0" name="amount" class="form-control" required />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label fw-semibold">Category / Subcategory <span class="text-danger">*</span></label>
+                        <select name="subcategoryCode" id="manualSubcatSelect" class="form-select" required>
+                            <optgroup th:each="grp : ${expenseGroups}" th:label="${grp.label() + ' (' + grp.anlage().name() + ')'}" data-dir="EXPENSE">
+                                <option th:each="sub : ${grp.subcategories()}" th:value="${sub.code()}" th:text="${sub.label()}"></option>
+                            </optgroup>
+                            <optgroup th:each="grp : ${incomeGroups}" th:label="${grp.label() + ' (' + grp.anlage().name() + ')'}" data-dir="INCOME">
+                                <option th:each="sub : ${grp.subcategories()}" th:value="${sub.code()}" th:text="${sub.label()}"></option>
+                            </optgroup>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold">Deductible %</label>
+                        <input type="number" step="1" min="0" max="100" name="deductiblePct" class="form-control" value="100" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Description <span class="text-danger">*</span></label>
+                        <input type="text" name="description" class="form-control" placeholder="e.g. ThinkPad Laptop, Partei-Spende, Jahres-Lohnsteuerbescheinigung" required />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label fw-semibold">Notes</label>
+                        <input type="text" name="notes" class="form-control" placeholder="Optional notes" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Save Tax Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Upload PDF Receipt -->
+    <div class="modal fade" id="uploadPdfModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form id="uploadPdfForm" method="post" enctype="multipart/form-data" class="modal-content">
+                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
+                <input type="hidden" name="year" th:value="${activeYear}" />
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Upload Tax Receipt PDF</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body vstack gap-3">
+                    <div class="small text-muted">Item: <strong id="uploadItemDesc"></strong></div>
+                    <div>
+                        <label class="form-label fw-semibold">Document Category</label>
+                        <select name="documentType" class="form-select">
+                            <option th:each="dt : ${documentTypes}" th:value="${dt.name()}" th:text="${dt.displayName}"></option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label fw-semibold">PDF File (.pdf) <span class="text-danger">*</span></label>
+                        <input type="file" name="file" accept="application/pdf,.pdf" class="form-control" required />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-info text-white fw-semibold">Upload PDF</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        function openUploadModal(btn) {
+            document.getElementById('uploadItemDesc').textContent = btn.getAttribute('data-item-desc');
+            document.getElementById('uploadPdfForm').action = '/tax-items/' + btn.getAttribute('data-item-id') + '/document';
+        }
+        function filterManualSubcategories() {
+            const dir = document.getElementById('manualDirSelect').value;
+            const sel = document.getElementById('manualSubcatSelect');
+            let firstVisible = null;
+            Array.from(sel.querySelectorAll('optgroup')).forEach(og => {
+                const match = og.getAttribute('data-dir') === dir;
+                og.hidden = !match;
+                og.disabled = !match;
+                if (match && !firstVisible && og.options && og.options.length > 0) {
+                    firstVisible = og.options[0].value;
+                }
+            });
+            if (firstVisible) sel.value = firstVisible;
+        }
+        document.addEventListener('DOMContentLoaded', filterManualSubcategories);
+    </script>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

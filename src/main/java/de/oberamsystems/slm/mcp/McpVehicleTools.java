@@ -24,8 +24,10 @@ import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.model.Car;
 import de.oberamsystems.slm.model.CarExpense;
+import de.oberamsystems.slm.model.CarExpenseAccountMapping;
 import de.oberamsystems.slm.model.CarExpenseRepository;
 import de.oberamsystems.slm.model.CarExpenseType;
+import de.oberamsystems.slm.service.CarExpenseAccountingService;
 import de.oberamsystems.slm.model.CarRepository;
 import de.oberamsystems.slm.model.CarTrip;
 import de.oberamsystems.slm.model.CarTripRepository;
@@ -58,6 +60,9 @@ public class McpVehicleTools {
 
 	@Autowired
 	private CarExpenseRepository carExpenseRepository;
+
+	@Autowired
+	private CarExpenseAccountingService carExpenseAccountingService;
 
 	@Autowired
 	private StationRepository stationRepository;
@@ -305,6 +310,7 @@ public class McpVehicleTools {
 			m.put("odometer", exp.getOdometer());
 			m.put("title", exp.getTitle());
 			m.put("note", exp.getNote());
+			m.put("accountingTransactionId", exp.getAccountingTransaction() != null ? String.valueOf(exp.getAccountingTransaction().getId()) : null);
 			result.add(m);
 			if (result.size() >= max) {
 				break;
@@ -313,15 +319,17 @@ public class McpVehicleTools {
 		return result;
 	}
 
-	@Tool(description = "Log a car-related expense using the 23 Spritmonitor categories (e.g. MAINTENANCE, REPAIR, INSURANCE, TAX, REFUND, GHG_QUOTA)")
+	@Tool(description = "Log a car-related expense using the 23 Spritmonitor categories (e.g. MAINTENANCE, REPAIR, INSURANCE, TAX, INSPECTION, REFUND, GHG_QUOTA), optionally booking it directly into /accounting")
 	public Map<String, Object> logCarExpense(
 			@ToolParam(description = "ID of the vehicle") Long carId,
 			@ToolParam(description = "Expense type from Spritmonitor taxonomy (e.g. MAINTENANCE, REPAIR, TIRE_CHANGE, OIL_CHANGE, INSURANCE, TAX, INSPECTION, CARE, REFUND, FINE, PARKING_FEE, TOLL, SPARE_PARTS, CHARGING_BASE_FEE, DIGITAL_SERVICES, GHG_QUOTA)") String expenseType,
 			@ToolParam(description = "Expense amount in EUR (positive number)") Double amount,
-			@ToolParam(description = "Expense date in YYYY-MM-DD format (defaults to today if omitted)") String expenseDate,
-			@ToolParam(description = "Optional vehicle mileage (odometer in km)") Double odometer,
-			@ToolParam(description = "Optional title / short description") String title,
-			@ToolParam(description = "Optional detailed note or invoice reference") String note) {
+			@ToolParam(description = "Expense date in YYYY-MM-DD format (defaults to today if omitted)", required = false) @Nullable String expenseDate,
+			@ToolParam(description = "Optional vehicle mileage (odometer in km)", required = false) @Nullable Double odometer,
+			@ToolParam(description = "Optional title / short description", required = false) @Nullable String title,
+			@ToolParam(description = "Optional detailed note or invoice reference", required = false) @Nullable String note,
+			@ToolParam(description = "If true, also book this expense in /accounting using the category's mapped account (default false)", required = false) @Nullable Boolean bookInAccounting,
+			@ToolParam(description = "Optional counter/payment account full name in /accounting (e.g. 'Aktiva:Barvermögen:Girokonto')", required = false) @Nullable String paymentAccountFullName) {
 
 		Map<String, Object> resp = new HashMap<>();
 		Optional<Car> carOpt = carRepository.findById(carId);
@@ -333,7 +341,7 @@ public class McpVehicleTools {
 
 		CarExpenseType type;
 		try {
-			type = CarExpenseType.valueOf(expenseType.trim().toUpperCase());
+			type = CarExpenseType.valueOf(expenseType.trim().toUpperCase(Locale.ROOT));
 		} catch (IllegalArgumentException e) {
 			resp.put("status", "ERROR");
 			resp.put("message", "Unknown expenseType: " + expenseType + ". Valid types: " + java.util.Arrays.toString(CarExpenseType.values()));
@@ -342,7 +350,7 @@ public class McpVehicleTools {
 
 		LocalDate date = (expenseDate != null && !expenseDate.isBlank())
 				? LocalDate.parse(expenseDate.trim())
-				: LocalDate.now();
+				: LocalDate.now(TimeZoneConfig.getZoneId());
 
 		BigDecimal amountBd = BigDecimal.valueOf(amount != null ? amount : 0.0);
 		BigDecimal odoBd = odometer != null ? BigDecimal.valueOf(odometer) : null;
@@ -351,11 +359,50 @@ public class McpVehicleTools {
 		CarExpense exp = new CarExpense(carOpt.get(), type, date, odoBd, amountBd, t, note);
 		CarExpense saved = carExpenseRepository.save(exp);
 
+		if (Boolean.TRUE.equals(bookInAccounting)) {
+			var tx = carExpenseAccountingService.bookExpenseInAccounting(saved, null, paymentAccountFullName);
+			resp.put("accountingTransactionId", String.valueOf(tx.getId()));
+		}
+
 		resp.put("id", String.valueOf(saved.getId()));
 		resp.put("carId", carId);
 		resp.put("expenseType", saved.getExpenseType().name());
 		resp.put("amount", saved.getAmount());
 		resp.put("isCredit", saved.isCredit());
+		resp.put("status", "SUCCESS");
+		return resp;
+	}
+
+	@Tool(description = "List all configured mappings from CarExpenseType categories to Accounting account full names")
+	public List<Map<String, Object>> listCarExpenseAccountMappings() {
+		Map<CarExpenseType, CarExpenseAccountMapping> mappings = carExpenseAccountingService.getMappingsMap();
+		List<Map<String, Object>> list = new ArrayList<>();
+		for (CarExpenseType type : CarExpenseType.values()) {
+			CarExpenseAccountMapping m = mappings.get(type);
+			if (m != null) {
+				Map<String, Object> entry = new LinkedHashMap<>();
+				entry.put("expenseType", type.name());
+				entry.put("displayName", type.getDisplayName());
+				entry.put("accountFullName", m.getAccountFullName());
+				entry.put("defaultPaymentAccountFullName", m.getDefaultPaymentAccountFullName());
+				list.add(entry);
+			}
+		}
+		return list;
+	}
+
+	@Tool(description = "Configure or clear the Accounting account mapping for a CarExpenseType (e.g. INSPECTION -> Aufwendungen:Fahrtkosten:Auto:TÜV)")
+	public Map<String, Object> setCarExpenseAccountMapping(
+			@ToolParam(description = "CarExpenseType enum name (e.g. INSURANCE, MAINTENANCE, REPAIR, INSPECTION, TAX)") String expenseType,
+			@ToolParam(description = "Target Accounting account fullName (blank to remove mapping)", required = false) @Nullable String accountFullName,
+			@ToolParam(description = "Optional default payment account fullName (e.g. 'Aktiva:Barvermögen:Girokonto')", required = false) @Nullable String defaultPaymentAccountFullName) {
+
+		CarExpenseType type = CarExpenseType.valueOf(expenseType.trim().toUpperCase(Locale.ROOT));
+		CarExpenseAccountMapping saved = carExpenseAccountingService.saveMapping(type, accountFullName, defaultPaymentAccountFullName);
+		Map<String, Object> resp = new LinkedHashMap<>();
+		resp.put("expenseType", type.name());
+		resp.put("accountFullName", saved != null ? saved.getAccountFullName() : null);
+		resp.put("defaultPaymentAccountFullName", saved != null ? saved.getDefaultPaymentAccountFullName() : null);
 		resp.put("status", "SUCCESS");
 		return resp;
 	}

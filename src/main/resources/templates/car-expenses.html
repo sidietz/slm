@@ -48,7 +48,14 @@
                    th:text="${c.name}">
                 </a>
             </div>
-            <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#accountMappingModal">
+                    <i class="bi bi-diagram-3 me-1"></i> Account Mapping
+                </button>
+                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#importAccountingModal">
+                    <i class="bi bi-cloud-download me-1"></i> Import from Accounting
+                    <span class="badge bg-success-subtle text-success ms-1" th:text="${#lists.size(unlinkedCarSplits)}">0</span>
+                </button>
                 <button type="button" class="btn btn-primary btn-sm fw-semibold" data-bs-toggle="modal" data-bs-target="#addExpenseModal">
                     <i class="bi bi-plus-circle me-1"></i> Add Expense
                 </button>
@@ -102,8 +109,9 @@
                                     <th>Category</th>
                                     <th>Title & Description</th>
                                     <th>Odometer</th>
+                                    <th>Accounting</th>
                                     <th class="text-end">Amount</th>
-                                    <th class="text-end pe-3" style="width: 80px;">Actions</th>
+                                    <th class="text-end pe-3" style="width: 110px;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -125,23 +133,44 @@
                                         <div class="text-muted small text-truncate" style="max-width: 320px;" th:if="${exp.note != null and !exp.note.isEmpty()}" th:text="${exp.note}"></div>
                                     </td>
                                     <td class="font-monospace text-muted small" th:text="${exp.odometer != null ? exp.odometer + ' km' : '—'}"></td>
+                                    <td>
+                                        <a th:if="${exp.accountingTransaction != null}"
+                                           th:href="@{/accounting(year=${exp.expenseDate.year})}"
+                                           class="badge bg-success-subtle text-success text-decoration-none rounded-pill px-2 py-1"
+                                           title="Linked to Accounting ledger transaction">
+                                            <i class="bi bi-check2-circle me-1"></i>Booked
+                                        </a>
+                                        <span th:if="${exp.accountingTransaction == null}" class="text-muted small">—</span>
+                                    </td>
                                     <td class="text-end fw-bold font-monospace"
                                         th:classappend="${exp.credit} ? 'text-success' : 'text-danger'">
                                         <span th:text="${exp.credit ? '+' : '-'}"></span>
                                         <span th:text="${exp.amount}"></span> €
                                     </td>
                                     <td class="text-end pe-3">
-                                        <form th:action="@{/car-expenses/{id}/delete(id=${exp.id})}" method="post" class="d-inline"
-                                              onsubmit="return confirm('Delete this expense entry?');">
-                                            <input type="hidden" name="carId" th:value="${selectedCar != null ? selectedCar.id : ''}">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </form>
+                                        <div class="btn-group btn-group-sm" role="group">
+                                            <form th:if="${exp.accountingTransaction == null and categoryMappings[exp.expenseType.name()] != null}"
+                                                  th:action="@{/car-expenses/{id}/book(id=${exp.id})}" method="post" class="d-inline"
+                                                  th:data-title="${exp.title}"
+                                                  th:data-acc="${categoryMappings[exp.expenseType.name()].accountFullName}"
+                                                  onsubmit="return confirm('Book ' + this.dataset.title + ' in Accounting under ' + this.dataset.acc + '?');">
+                                                <input type="hidden" name="carId" th:value="${selectedCar != null ? selectedCar.id : ''}">
+                                                <button type="submit" class="btn btn-outline-success" title="Book in Accounting">
+                                                    <i class="bi bi-journal-plus"></i>
+                                                </button>
+                                            </form>
+                                            <form th:action="@{/car-expenses/{id}/delete(id=${exp.id})}" method="post" class="d-inline"
+                                                  onsubmit="return confirm('Delete this expense entry? (Any linked Accounting transaction will remain untouched.)');">
+                                                <input type="hidden" name="carId" th:value="${selectedCar != null ? selectedCar.id : ''}">
+                                                <button type="submit" class="btn btn-outline-danger" title="Delete">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
                                     </td>
                                 </tr>
                                 <tr th:if="${#lists.isEmpty(expenses)}">
-                                    <td colspan="7" class="text-center py-5 text-muted">
+                                    <td colspan="8" class="text-center py-5 text-muted">
                                         <i class="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
                                         No expenses logged yet. Click "Add Expense" to track your first car expense.
                                     </td>
@@ -538,9 +567,10 @@
                             </div>
                             <div class="col-md-6">
                                 <label for="modalExpenseType" class="form-label fw-semibold">Category (Spritmonitor Taxonomy) <span class="text-danger">*</span></label>
-                                <select id="modalExpenseType" name="expenseType" class="form-select" required>
+                                <select id="modalExpenseType" name="expenseType" class="form-select" required onchange="updateMappedAccountHint()">
                                     <option th:each="t : ${expenseTypes}"
                                             th:value="${t}"
+                                            th:data-mapped-account="${categoryMappings[t.name()] != null ? categoryMappings[t.name()].accountFullName : ''}"
                                             th:text="${t.displayName + ' (' + t.germanName + ')' + (t.credit ? ' [CREDIT / INFLOW]' : '')}">
                                     </option>
                                 </select>
@@ -568,6 +598,30 @@
                                 <label for="modalNote" class="form-label fw-semibold">Note / Details</label>
                                 <textarea id="modalNote" name="note" class="form-control" rows="2" placeholder="Invoice reference, workshop name, parts, comments..."></textarea>
                             </div>
+
+                            <!-- Accounting Integration Box -->
+                            <div class="col-md-12">
+                                <div class="p-3 bg-light rounded border">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                        <div class="form-check form-switch mb-0">
+                                            <input class="form-check-input" type="checkbox" id="modalBookInAccounting" name="bookInAccounting" value="true">
+                                            <label class="form-check-label fw-semibold" for="modalBookInAccounting">
+                                                <i class="bi bi-journal-check me-1 text-success"></i>Also book in Accounting
+                                            </label>
+                                        </div>
+                                        <span id="mappedAccountBadge" class="badge bg-primary-subtle text-primary small"></span>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label for="modalPaymentAccount" class="form-label small fw-semibold text-muted mb-1">Payment / Counter Account (optional — defaults to Girokonto)</label>
+                                        <select id="modalPaymentAccount" name="paymentAccountId" class="form-select form-select-sm">
+                                            <option value="">— Default (Mapping / Girokonto) —</option>
+                                            <option th:each="pa : ${accountingPaymentAccounts}"
+                                                    th:value="${pa.id}"
+                                                    th:text="${pa.fullName}"></option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-top py-3">
@@ -577,6 +631,147 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Account Mapping (CarExpenseType -> Accounting Account) -->
+    <div class="modal fade" id="accountMappingModal" tabindex="-1" aria-labelledby="accountMappingModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="accountMappingModalLabel">
+                        <i class="bi bi-diagram-3 me-2 text-primary"></i>Car Expense Category → Accounting Account Mapping
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/car-expenses/mappings}" method="post">
+                    <input type="hidden" name="carId" th:value="${selectedCar != null ? selectedCar.id : ''}">
+                    <datalist id="accountingExpenseAccountList">
+                        <option th:each="ea : ${accountingExpenseAccounts}" th:value="${ea.fullName}"></option>
+                    </datalist>
+                    <datalist id="accountingPaymentAccountList">
+                        <option th:each="pa : ${accountingPaymentAccounts}" th:value="${pa.fullName}"></option>
+                    </datalist>
+                    <div class="modal-body p-4">
+                        <p class="text-muted small mb-3">
+                            Mappings use hierarchical account full names (e.g. <code>Aufwendungen:Fahrtkosten:Auto:Versicherungen</code>) so they work automatically across every fiscal year. Leave blank to leave a category unmapped.
+                        </p>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 24%;">Category</th>
+                                        <th style="width: 44%;">Accounting Expense Account</th>
+                                        <th style="width: 32%;">Default Payment Account (optional)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr th:each="t : ${expenseTypes}">
+                                        <td>
+                                            <span class="badge rounded-pill px-2 py-1" th:classappend="${t.badgeClass}">
+                                                <i class="bi me-1" th:classappend="${t.icon}"></i>
+                                                <span th:text="${t.displayName}"></span>
+                                            </span>
+                                            <div class="text-muted small" th:text="${t.germanName}"></div>
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm"
+                                                   list="accountingExpenseAccountList"
+                                                   th:name="'acc_' + ${t.name()}"
+                                                   th:value="${categoryMappings[t.name()] != null ? categoryMappings[t.name()].accountFullName : ''}"
+                                                   placeholder="e.g. Aufwendungen:Fahrtkosten:Auto:Reparaturen">
+                                        </td>
+                                        <td>
+                                            <input type="text" class="form-control form-control-sm"
+                                                   list="accountingPaymentAccountList"
+                                                   th:name="'pay_' + ${t.name()}"
+                                                   th:value="${categoryMappings[t.name()] != null and categoryMappings[t.name()].defaultPaymentAccountFullName != null ? categoryMappings[t.name()].defaultPaymentAccountFullName : ''}"
+                                                   placeholder="Default: Girokonto">
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top py-3">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-check2-circle me-1"></i> Save Mappings
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Import Unlinked Accounting Splits into Car Expenses -->
+    <div class="modal fade" id="importAccountingModal" tabindex="-1" aria-labelledby="importAccountingModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white py-3 border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="importAccountingModalLabel">
+                        <i class="bi bi-cloud-download me-2 text-success"></i>Import Unlinked Car Expenses from Accounting
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted small mb-3">
+                        Accounting splits posted to any mapped car expense account that are not yet linked to a Car Expense appear below. Importing links them 1:1 without creating duplicate ledger entries.
+                    </p>
+                    <div th:if="${#lists.isEmpty(unlinkedCarSplits)}" class="text-center py-4 text-muted">
+                        <i class="bi bi-check-circle fs-2 d-block mb-2 text-success"></i>
+                        All mapped Accounting car expenses are already linked!
+                    </div>
+                    <div th:if="${!#lists.isEmpty(unlinkedCarSplits)}" class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description & Account</th>
+                                    <th class="text-end">Amount</th>
+                                    <th>Assign Vehicle, Category & Odometer</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="u : ${unlinkedCarSplits}">
+                                    <td class="font-monospace small text-muted text-nowrap"
+                                        th:text="${#temporals.format(u.entryDate(), 'dd.MM.yyyy')}"></td>
+                                    <td>
+                                        <div class="fw-semibold text-dark" th:text="${u.description()}"></div>
+                                        <span class="badge bg-light text-dark border small" th:text="${u.accountFullName()}"></span>
+                                    </td>
+                                    <td class="text-end fw-bold font-monospace text-nowrap"
+                                        th:classappend="${u.amount().doubleValue() < 0 ? 'text-success' : 'text-danger'}"
+                                        th:text="${#numbers.formatDecimal(u.amount(), 1, 2)} + ' €'"></td>
+                                    <td>
+                                        <form th:action="@{/car-expenses/import-from-accounting}" method="post"
+                                              class="d-flex align-items-center gap-1 flex-wrap">
+                                            <input type="hidden" name="splitId" th:value="${u.splitId()}">
+                                            <select name="carId" class="form-select form-select-sm" style="width: 140px;" required>
+                                                <option th:each="c : ${cars}" th:value="${c.id}" th:text="${c.name}"
+                                                        th:selected="${selectedCar != null and selectedCar.id == c.id}"></option>
+                                            </select>
+                                            <select name="expenseType" class="form-select form-select-sm" style="width: 160px;" required>
+                                                <option th:each="t : ${expenseTypes}" th:value="${t}"
+                                                        th:selected="${t == u.suggestedExpenseType()}"
+                                                        th:text="${t.displayName}"></option>
+                                            </select>
+                                            <input type="number" step="0.01" name="odometer" class="form-control form-control-sm"
+                                                   style="width: 95px;" placeholder="km (opt)">
+                                            <button type="submit" class="btn btn-sm btn-success">
+                                                <i class="bi bi-download"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light border-top py-3">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
             </div>
         </div>
     </div>
@@ -592,6 +787,22 @@
         if (dateInput && !dateInput.value) {
             dateInput.value = new Date().toISOString().split('T')[0];
         }
+
+        window.updateMappedAccountHint = function () {
+            const select = document.getElementById('modalExpenseType');
+            const badge = document.getElementById('mappedAccountBadge');
+            if (!select || !badge) return;
+            const opt = select.options[select.selectedIndex];
+            const mapped = opt ? opt.dataset.mappedAccount : '';
+            if (mapped) {
+                badge.textContent = '→ ' + mapped;
+                badge.className = 'badge bg-primary-subtle text-primary small';
+            } else {
+                badge.textContent = 'Unmapped (configure in Account Mapping)';
+                badge.className = 'badge bg-warning-subtle text-warning-emphasis small';
+            }
+        };
+        updateMappedAccountHint();
 
         // TAB 2: TCO Donut Chart
         const totalFuelCost = /*[[${totalFuelCost != null ? totalFuelCost : 0}]]*/ 0;

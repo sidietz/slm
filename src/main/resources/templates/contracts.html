@@ -5,9 +5,18 @@
 </head>
 <body class="bg-light">
 
-    <header th:replace="~{fragments/layout :: header('Contracts', 'Track service contracts, subscriptions, and contractor agreements', 'bi bi-file-earmark-text', 'theme-finance', '/spend-management', 'Spend Dashboard')}"></header>
+    <header th:replace="~{fragments/layout :: header('Contracts', 'Track service contracts, subscriptions, and contractor agreements', 'bi bi-file-earmark-text', 'theme-finance', '/finance-management', 'Finance Dashboard')}"></header>
 
     <main class="container my-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
         <div class="row g-4 mb-5">
             <div class="col-12">
                 <div class="card slm-table-card shadow-sm h-100">
@@ -30,12 +39,13 @@
                                     <th class="ps-3" style="width: 60px;">ID</th>
                                     <th>Title</th>
                                     <th>Contractor</th>
+                                    <th>Split Template</th>
                                     <th>Fee</th>
                                     <th>Start Date</th>
                                     <th>Initial End Date</th>
                                     <th>Remaining</th>
                                     <th>Status</th>
-                                    <th class="text-end pe-3" style="width: 150px;">Actions</th>
+                                    <th class="text-end pe-3" style="width: 210px;">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -44,6 +54,21 @@
                                     <td class="fw-semibold text-dark" th:text="${e.title}"></td>
                                     <td>
                                         <span class="badge bg-light text-dark border px-2 py-1" th:text="${e.contractor != null ? e.contractor.name : '—'}"></span>
+                                    </td>
+                                    <td>
+                                        <div th:if="${e.accountingTemplate != null}" class="d-flex align-items-center flex-wrap gap-1">
+                                            <a th:href="@{/accounting(year=${activeFiscalYear})}"
+                                               class="badge bg-indigo-subtle bg-primary-subtle text-primary text-decoration-none px-2 py-1"
+                                               th:title="'Linked to accounting split template: ' + ${e.accountingTemplate.name}">
+                                                <i class="bi bi-diagram-3 me-1"></i><span th:text="${e.accountingTemplate.name}">Template</span>
+                                            </a>
+                                            <span th:if="${activeScheduleCounts != null and activeScheduleCounts[e.accountingTemplate.id] != null}"
+                                                  class="badge bg-success-subtle text-success rounded-pill px-2 py-1"
+                                                  th:title="${activeScheduleCounts[e.accountingTemplate.id]} + ' active scheduled transaction(s)'">
+                                                <i class="bi bi-clock-history"></i>
+                                            </span>
+                                        </div>
+                                        <span th:if="${e.accountingTemplate == null}" class="text-muted small">—</span>
                                     </td>
                                     <td class="fw-semibold text-success" th:text="${#numbers.formatDecimal(e.fee, 1, 2)} + ' €'"></td>
                                     <td class="text-muted small" th:text="${#temporals.format(e.startDate, 'dd.MM.yyyy')}"></td>
@@ -90,6 +115,21 @@
                                     </td>
                                     <td class="text-end pe-3">
                                         <div class="btn-group btn-group-sm" role="group">
+                                            <!-- 1-Click Book Now Button (Only active contracts with a linked template) -->
+                                            <form th:if="${e.active and e.accountingTemplate != null}"
+                                                  th:action="@{'/contracts/' + ${e.id} + '/book'}"
+                                                  method="post"
+                                                  class="d-inline"
+                                                  th:data-title="${e.title}"
+                                                  th:data-template="${e.accountingTemplate.name}"
+                                                  onsubmit="return confirm('Book ' + this.dataset.title + ' in Accounting using template ' + this.dataset.template + '?');">
+                                                <button type="submit"
+                                                        class="btn btn-outline-success"
+                                                        title="Book Now in Accounting">
+                                                    <i class="bi bi-journal-plus"></i>
+                                                </button>
+                                            </form>
+
                                             <!-- Edit Button -->
                                             <button type="button" 
                                                     class="btn btn-outline-primary" 
@@ -97,6 +137,8 @@
                                                     th:data-id="${e.id}"
                                                     th:data-title="${e.title}"
                                                     th:data-contractor-id="${e.contractor != null ? e.contractor.id : ''}"
+                                                    th:data-accounting-template-id="${e.accountingTemplate != null ? e.accountingTemplate.id : ''}"
+                                                    th:data-accounting-template-name="${e.accountingTemplate != null ? e.accountingTemplate.name : ''}"
                                                     th:data-fee="${e.fee}"
                                                     th:data-start-date="${e.startDate}"
                                                     th:data-initial-end-date="${e.initialEndDate}"
@@ -114,7 +156,7 @@
                                                   th:action="@{'/contracts/' + ${e.id} + '/terminate'}" 
                                                   method="post" 
                                                   class="d-inline"
-                                                  onsubmit="return confirm('Terminate this contract effective today?');">
+                                                  onsubmit="return confirm('Terminate this contract effective today? Any active scheduled transactions using its linked split template will also be deactivated.');">
                                                 <button type="submit" 
                                                         class="btn btn-outline-danger" 
                                                         title="Terminate Contract">
@@ -125,7 +167,7 @@
                                     </td>
                                 </tr>
                                 <tr th:if="${#lists.isEmpty(contracts)}">
-                                    <td colspan="9" class="text-center py-4 text-muted">No contracts logged yet.</td>
+                                    <td colspan="10" class="text-center py-4 text-muted">No contracts logged yet.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -158,6 +200,27 @@
                             <div class="col-md-6">
                                 <label for="modalTitle" class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
                                 <input type="text" id="modalTitle" name="title" class="form-control" placeholder="e.g. Fiber Internet 1Gbps" required>
+                            </div>
+                            <div class="col-md-12">
+                                <label for="modalAccountingTemplate" class="form-label fw-semibold">
+                                    <i class="bi bi-diagram-3 me-1 text-primary"></i>Accounting Split Template
+                                    <span class="text-muted fw-normal small" th:text="'(FY ' + ${activeFiscalYear} + ')'"></span>
+                                </label>
+                                <select id="modalAccountingTemplate" name="accountingTemplateId" class="form-select" onchange="onTemplateSelectionChanged()">
+                                    <option value="">— None (Not linked to Accounting) —</option>
+                                    <option th:each="tpl : ${accountingTemplates}"
+                                            th:value="${tpl.id}"
+                                            th:data-fixed-amount="${tpl.fixedTotalAmount != null ? tpl.fixedTotalAmount : ''}"
+                                            th:data-percentage="${tpl.percentageBased}"
+                                            th:text="${tpl.name} + (${tpl.fixedTotalAmount != null} ? ' (€' + ${#numbers.formatDecimal(tpl.fixedTotalAmount, 1, 2)} + ' fixed)' : ' (variable / %)')"
+                                    ></option>
+                                </select>
+                                <div class="d-flex justify-content-between align-items-center mt-1">
+                                    <div class="form-text mb-0">Enables 1-click booking, automatic schedule deactivation on termination, and fiscal-year rollover re-linking.</div>
+                                    <button type="button" id="applyTemplateAmountBtn" class="btn btn-link btn-sm p-0 text-decoration-none d-none" onclick="applySelectedTemplateAmount()">
+                                        <i class="bi bi-magic me-1"></i>Use template amount
+                                    </button>
+                                </div>
                             </div>
                             <div class="col-md-4">
                                 <label for="modalFee" class="form-label fw-semibold">Fee (€/period) <span class="text-danger">*</span></label>
@@ -214,9 +277,49 @@
     <footer th:replace="~{fragments/layout :: footer}"></footer>
 
     <script>
+        function clearStaleTemplateOption() {
+            const select = document.getElementById('modalAccountingTemplate');
+            const stale = select.querySelector('option[data-stale="true"]');
+            if (stale) stale.remove();
+        }
+
+        function onTemplateSelectionChanged() {
+            const select = document.getElementById('modalAccountingTemplate');
+            const opt = select.options[select.selectedIndex];
+            const fixedAmount = opt ? opt.dataset.fixedAmount : '';
+            const feeInput = document.getElementById('modalFee');
+            const applyBtn = document.getElementById('applyTemplateAmountBtn');
+
+            if (fixedAmount) {
+                if (!feeInput.value || parseFloat(feeInput.value) === 0) {
+                    feeInput.value = fixedAmount;
+                    applyBtn.classList.add('d-none');
+                } else if (parseFloat(feeInput.value) !== parseFloat(fixedAmount)) {
+                    applyBtn.innerHTML = `<i class="bi bi-magic me-1"></i>Use €${fixedAmount}`;
+                    applyBtn.classList.remove('d-none');
+                } else {
+                    applyBtn.classList.add('d-none');
+                }
+            } else {
+                applyBtn.classList.add('d-none');
+            }
+        }
+
+        function applySelectedTemplateAmount() {
+            const select = document.getElementById('modalAccountingTemplate');
+            const opt = select.options[select.selectedIndex];
+            if (opt && opt.dataset.fixedAmount) {
+                document.getElementById('modalFee').value = opt.dataset.fixedAmount;
+                document.getElementById('applyTemplateAmountBtn').classList.add('d-none');
+            }
+        }
+
         function openCreateContractModal() {
+            clearStaleTemplateOption();
             document.getElementById('contractForm').reset();
             document.getElementById('modalContractId').value = '';
+            document.getElementById('modalAccountingTemplate').value = '';
+            document.getElementById('applyTemplateAmountBtn').classList.add('d-none');
             document.getElementById('contractModalLabel').innerHTML = '<i class="bi bi-file-earmark-plus me-2 text-primary"></i>Add Contract';
             document.getElementById('modalSubmitBtn').innerHTML = '<i class="bi bi-plus-circle me-1"></i> Save Contract';
             document.getElementById('modalSubmitBtn').className = 'btn btn-primary fw-semibold px-4';
@@ -237,13 +340,29 @@
         }
 
         function populateEditContractModal(btn) {
+            clearStaleTemplateOption();
             const ds = btn.dataset;
             document.getElementById('modalContractId').value = ds.id || '';
             document.getElementById('modalTitle').value = ds.title || '';
             if (ds.contractorId) {
                 document.getElementById('modalContractor').value = ds.contractorId;
             }
+            const tplSelect = document.getElementById('modalAccountingTemplate');
+            if (ds.accountingTemplateId) {
+                let exists = Array.from(tplSelect.options).some(o => o.value === ds.accountingTemplateId);
+                if (!exists) {
+                    const extra = document.createElement('option');
+                    extra.value = ds.accountingTemplateId;
+                    extra.text = (ds.accountingTemplateName || 'Linked Template') + ' (other fiscal year)';
+                    extra.dataset.stale = 'true';
+                    tplSelect.add(extra);
+                }
+                tplSelect.value = ds.accountingTemplateId;
+            } else {
+                tplSelect.value = '';
+            }
             document.getElementById('modalFee').value = ds.fee || '';
+            onTemplateSelectionChanged();
             document.getElementById('modalStartDate').value = ds.startDate || '';
             document.getElementById('modalInitialEndDate').value = ds.initialEndDate || '';
             document.getElementById('modalAutoExtension').checked = ds.autoExtension === 'true';

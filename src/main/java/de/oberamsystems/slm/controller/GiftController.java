@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -21,6 +23,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Gift;
+import de.oberamsystems.slm.model.GiftAccountMapping;
 import de.oberamsystems.slm.model.GiftDirection;
 import de.oberamsystems.slm.model.GiftOccasion;
 import de.oberamsystems.slm.model.GiftRepository;
@@ -30,6 +33,7 @@ import de.oberamsystems.slm.model.HumanEvent;
 import de.oberamsystems.slm.model.HumanEventRepository;
 import de.oberamsystems.slm.model.HumanRepository;
 import de.oberamsystems.slm.model.VendorRepository;
+import de.oberamsystems.slm.service.GiftAccountingService;
 
 @Controller
 public class GiftController {
@@ -45,6 +49,9 @@ public class GiftController {
 
 	@Autowired
 	private VendorRepository vendorRepo;
+
+	@Autowired
+	private GiftAccountingService giftAccountingService;
 
 	@GetMapping("/gifts")
 	public String listGifts(
@@ -132,6 +139,16 @@ public class GiftController {
 		model.addAttribute("totalSpend", totalSpend);
 		model.addAttribute("totalBudget", totalBudget);
 
+		// Accounting integration context
+		Map<String, GiftAccountMapping> giftMappings = new LinkedHashMap<>();
+		for (var entry : giftAccountingService.getMappingsMap().entrySet()) {
+			giftMappings.put(entry.getKey().name(), entry.getValue());
+		}
+		model.addAttribute("giftMappings", giftMappings);
+		model.addAttribute("accountingGiftAccounts", giftAccountingService.listPostableGiftAccountsInActiveBook());
+		model.addAttribute("accountingPaymentAccounts", giftAccountingService.listPostablePaymentAccountsInActiveBook());
+		model.addAttribute("unlinkedGiftSplits", giftAccountingService.findUnlinkedAccountingSplits(null));
+
 		return "gifts";
 	}
 
@@ -153,6 +170,8 @@ public class GiftController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate purchaseDate,
 			@RequestParam(required = false) @Nullable String url,
 			@RequestParam(required = false) @Nullable String notes,
+			@RequestParam(defaultValue = "false") boolean bookInAccounting,
+			@RequestParam(required = false) @Nullable UUID paymentAccountId,
 			RedirectAttributes redirectAttributes) {
 
 		String trimmedTitle = title != null ? title.trim() : "";
@@ -210,8 +229,69 @@ public class GiftController {
 		gift.setUrl(trimToNull(url));
 		gift.setNotes(trimToNull(notes));
 
-		giftRepo.save(gift);
-		redirectAttributes.addFlashAttribute("successMessage", "Gift saved successfully.");
+		Gift saved = giftRepo.save(gift);
+		if (bookInAccounting && saved.getAccountingTransaction() == null) {
+			try {
+				giftAccountingService.bookGiftInAccounting(saved, paymentAccountId, null);
+				redirectAttributes.addFlashAttribute("successMessage",
+						"Gift saved and booked in Accounting.");
+			} catch (IllegalArgumentException | IllegalStateException ex) {
+				redirectAttributes.addFlashAttribute("errorMessage",
+						"Gift saved, but Accounting booking failed: " + ex.getMessage());
+			}
+		} else {
+			redirectAttributes.addFlashAttribute("successMessage", "Gift saved successfully.");
+		}
+		return "redirect:/gifts";
+	}
+
+	@PostMapping("/gifts/{id}/book")
+	public String bookExistingGift(
+			@PathVariable UUID id,
+			@RequestParam(required = false) @Nullable UUID paymentAccountId,
+			RedirectAttributes redirectAttributes) {
+		Gift gift = giftRepo.findById(id).orElse(null);
+		if (gift == null) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Gift not found.");
+			return "redirect:/gifts";
+		}
+		try {
+			giftAccountingService.bookGiftInAccounting(gift, paymentAccountId, null);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Booked \"" + gift.getTitle() + "\" in Accounting.");
+		} catch (IllegalArgumentException | IllegalStateException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/gifts";
+	}
+
+	@PostMapping("/gifts/mappings")
+	public String saveGiftMappings(
+			@RequestParam Map<String, String> params,
+			RedirectAttributes redirectAttributes) {
+		for (GiftDirection dir : GiftDirection.values()) {
+			String accName = params.get("acc_" + dir.name());
+			String payName = params.get("pay_" + dir.name());
+			giftAccountingService.saveMapping(dir, accName, payName);
+		}
+		redirectAttributes.addFlashAttribute("successMessage", "Gift accounting mappings saved.");
+		return "redirect:/gifts";
+	}
+
+	@PostMapping("/gifts/import-from-accounting")
+	public String importGiftFromAccounting(
+			@RequestParam UUID splitId,
+			@RequestParam Long humanId,
+			@RequestParam GiftDirection direction,
+			@RequestParam(defaultValue = "OTHER") GiftOccasion occasion,
+			RedirectAttributes redirectAttributes) {
+		try {
+			Gift imported = giftAccountingService.importAccountingSplitAsGift(splitId, humanId, direction, occasion);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Imported \"" + imported.getTitle() + "\" from Accounting into Gifts.");
+		} catch (IllegalArgumentException | IllegalStateException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
 		return "redirect:/gifts";
 	}
 

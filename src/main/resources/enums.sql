@@ -214,3 +214,62 @@ CREATE TYPE schedule_frequency AS ENUM (
     'QUARTERLY',
     'YEARLY'
 );
+
+CREATE TYPE employment_type AS ENUM (
+    'REGULAR',
+    'WERKSTUDENT',
+    'MINIJOB',
+    'MIDIJOB'
+);
+
+CREATE TYPE pay_type AS ENUM (
+    'HOURLY',
+    'MONTHLY_FIXED'
+);
+
+CREATE TYPE special_payment_type AS ENUM (
+    'WEIHNACHTSGELD',
+    'URLAUBSGELD',
+    'BONUS',
+    'OVERTIME_PAYOUT',
+    'OTHER'
+);
+
+CREATE TYPE health_insurance_type AS ENUM (
+    'GKV',
+    'PKV',
+    'NONE'
+);
+
+CREATE TYPE care_insurance_type AS ENUM (
+    'GPV',
+    'PPV',
+    'NONE'
+);
+
+CREATE TYPE pension_insurance_type AS ENUM (
+    'GRV',
+    'MINIJOB_OPT_OUT',
+    'NONE'
+);
+
+CREATE TYPE tax_item_direction AS ENUM (
+    'INCOME',
+    'EXPENSE'
+);
+
+CREATE TYPE tax_filing_status AS ENUM (
+    'SINGLE',
+    'MARRIED_JOINT'
+);
+
+CREATE TYPE tax_document_type AS ENUM (
+    'INVOICE',
+    'PAYSLIP_MONTHLY',
+    'LOHNSTEUERBESCHEINIGUNG',
+    'DONATION_RECEIPT',
+    'INSURANCE_CERTIFICATE',
+    'BANK_TAX_CERTIFICATE',
+    'RENTAL_STATEMENT',
+    'OTHER'
+);

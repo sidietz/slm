@@ -30,12 +30,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import de.oberamsystems.slm.model.Car;
 import de.oberamsystems.slm.model.CarExpense;
+import de.oberamsystems.slm.model.CarExpenseAccountMapping;
 import de.oberamsystems.slm.model.CarExpenseRepository;
 import de.oberamsystems.slm.model.CarExpenseType;
 import de.oberamsystems.slm.model.CarRepository;
 import de.oberamsystems.slm.model.FuelType;
 import de.oberamsystems.slm.model.Refueling;
 import de.oberamsystems.slm.model.RefuelingRepository;
+import de.oberamsystems.slm.service.CarExpenseAccountingService;
 
 @Controller
 public class CarExpenseController {
@@ -45,13 +47,16 @@ public class CarExpenseController {
 	private final CarExpenseRepository expenseRepository;
 	private final CarRepository carRepository;
 	private final RefuelingRepository refuelingRepository;
+	private final CarExpenseAccountingService carExpenseAccountingService;
 
 	public CarExpenseController(CarExpenseRepository expenseRepository,
 								CarRepository carRepository,
-								RefuelingRepository refuelingRepository) {
+								RefuelingRepository refuelingRepository,
+								CarExpenseAccountingService carExpenseAccountingService) {
 		this.expenseRepository = expenseRepository;
 		this.carRepository = carRepository;
 		this.refuelingRepository = refuelingRepository;
+		this.carExpenseAccountingService = carExpenseAccountingService;
 	}
 
 	@GetMapping("/car-expenses")
@@ -85,6 +90,18 @@ public class CarExpenseController {
 		model.addAttribute("expenses", expenses);
 		model.addAttribute("newExpense", new CarExpense());
 
+		// Accounting integration context
+		Map<CarExpenseType, CarExpenseAccountMapping> rawMappings = carExpenseAccountingService.getMappingsMap();
+		Map<String, CarExpenseAccountMapping> categoryMappings = new LinkedHashMap<>();
+		for (var entry : rawMappings.entrySet()) {
+			categoryMappings.put(entry.getKey().name(), entry.getValue());
+		}
+		var unlinkedCarSplits = carExpenseAccountingService.findUnlinkedAccountingSplits(null);
+		model.addAttribute("categoryMappings", categoryMappings);
+		model.addAttribute("accountingExpenseAccounts", carExpenseAccountingService.listPostableExpenseAccountsInActiveBook());
+		model.addAttribute("accountingPaymentAccounts", carExpenseAccountingService.listPostablePaymentAccountsInActiveBook());
+		model.addAttribute("unlinkedCarSplits", unlinkedCarSplits);
+
 		// Tab 2: Analytics & TCO
 		if (selectedCar != null) {
 			populateAnalytics(selectedCar, model);
@@ -99,6 +116,8 @@ public class CarExpenseController {
 	@PostMapping("/car-expenses")
 	public String saveCarExpense(@ModelAttribute CarExpense expense,
 								 @RequestParam("carId") Long carId,
+								 @RequestParam(defaultValue = "false") boolean bookInAccounting,
+								 @RequestParam(required = false) @Nullable UUID paymentAccountId,
 								 RedirectAttributes redirectAttributes) {
 		Car car = carRepository.findById(carId).orElse(null);
 		if (car == null) {
@@ -122,8 +141,69 @@ public class CarExpenseController {
 		}
 
 		expense.setCar(car);
-		expenseRepository.save(expense);
-		redirectAttributes.addFlashAttribute("successMessage", "Expense recorded successfully.");
+		CarExpense saved = expenseRepository.save(expense);
+		if (bookInAccounting) {
+			try {
+				carExpenseAccountingService.bookExpenseInAccounting(saved, paymentAccountId, null);
+				redirectAttributes.addFlashAttribute("successMessage",
+						"Expense recorded and booked in Accounting.");
+			} catch (IllegalArgumentException | IllegalStateException ex) {
+				redirectAttributes.addFlashAttribute("errorMessage",
+						"Expense saved, but Accounting booking failed: " + ex.getMessage());
+			}
+		} else {
+			redirectAttributes.addFlashAttribute("successMessage", "Expense recorded successfully.");
+		}
+		return "redirect:/car-expenses?carId=" + carId;
+	}
+
+	@PostMapping("/car-expenses/{id}/book")
+	public String bookExistingCarExpense(@PathVariable UUID id,
+										 @RequestParam(required = false) @Nullable Long carId,
+										 @RequestParam(required = false) @Nullable UUID paymentAccountId,
+										 RedirectAttributes redirectAttributes) {
+		CarExpense expense = expenseRepository.findById(id).orElse(null);
+		if (expense == null) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Expense not found.");
+			return "redirect:/car-expenses" + (carId != null ? "?carId=" + carId : "");
+		}
+		try {
+			carExpenseAccountingService.bookExpenseInAccounting(expense, paymentAccountId, null);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Booked '" + expense.getTitle() + "' in Accounting.");
+		} catch (IllegalArgumentException | IllegalStateException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/car-expenses" + (carId != null ? "?carId=" + carId : "");
+	}
+
+	@PostMapping("/car-expenses/mappings")
+	public String saveCategoryMappings(@RequestParam Map<String, String> params,
+									   @RequestParam(required = false) @Nullable Long carId,
+									   RedirectAttributes redirectAttributes) {
+		for (CarExpenseType type : CarExpenseType.values()) {
+			String accName = params.get("acc_" + type.name());
+			String payName = params.get("pay_" + type.name());
+			carExpenseAccountingService.saveMapping(type, accName, payName);
+		}
+		redirectAttributes.addFlashAttribute("successMessage", "Car expense account mappings saved.");
+		return "redirect:/car-expenses" + (carId != null ? "?carId=" + carId : "");
+	}
+
+	@PostMapping("/car-expenses/import-from-accounting")
+	public String importFromAccounting(@RequestParam UUID splitId,
+									   @RequestParam Long carId,
+									   @RequestParam CarExpenseType expenseType,
+									   @RequestParam(required = false) @Nullable BigDecimal odometer,
+									   RedirectAttributes redirectAttributes) {
+		try {
+			CarExpense imported = carExpenseAccountingService
+					.importAccountingSplitAsCarExpense(splitId, carId, expenseType, odometer);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Imported '" + imported.getTitle() + "' from Accounting into Car Expenses.");
+		} catch (IllegalArgumentException | IllegalStateException ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
 		return "redirect:/car-expenses?carId=" + carId;
 	}
 

@@ -101,7 +101,7 @@ public class McpPhase2ToolsIT extends AbstractIntegrationTest {
 		assertFalse(spendTools.listContractors().isEmpty());
 
 		Map<String, Object> contract = spendTools.createContract(
-				"Fiber 500", 49.95, "2026-01-01", "2027-12-31", null, "Test Fiber GmbH", true, 1);
+				"Fiber 500", 49.95, "2026-01-01", "2027-12-31", null, "Test Fiber GmbH", true, 1, null);
 		assertEquals("SUCCESS", contract.get("status"));
 		assertFalse(spendTools.listContracts(true).isEmpty());
 	}

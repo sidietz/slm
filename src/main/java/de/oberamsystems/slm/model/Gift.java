@@ -89,6 +89,10 @@ public class Gift {
 	@Column(name = "notes", columnDefinition = "TEXT")
 	private @Nullable String notes;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "accounting_transaction_id")
+	private @Nullable AccountingTransaction accountingTransaction;
+
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ", insertable = false, updatable = false)
 	private @Nullable OffsetDateTime createdAt;
 
@@ -228,6 +232,14 @@ public class Gift {
 
 	public void setNotes(@Nullable String notes) {
 		this.notes = notes;
+	}
+
+	public @Nullable AccountingTransaction getAccountingTransaction() {
+		return accountingTransaction;
+	}
+
+	public void setAccountingTransaction(@Nullable AccountingTransaction accountingTransaction) {
+		this.accountingTransaction = accountingTransaction;
 	}
 
 	public @Nullable OffsetDateTime getCreatedAt() {

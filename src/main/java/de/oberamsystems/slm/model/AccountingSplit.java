@@ -51,6 +51,9 @@ public class AccountingSplit {
 	@Column(name = "reconcile_state", nullable = false, columnDefinition = "reconcile_state")
 	private ReconcileState reconcileState = ReconcileState.NEW;
 
+	@Column(name = "tax_relevant", nullable = false)
+	private boolean taxRelevant = false;
+
 	public AccountingSplit() {
 	}
 
@@ -122,5 +125,13 @@ public class AccountingSplit {
 
 	public void setReconcileState(ReconcileState reconcileState) {
 		this.reconcileState = reconcileState;
+	}
+
+	public boolean isTaxRelevant() {
+		return taxRelevant;
+	}
+
+	public void setTaxRelevant(boolean taxRelevant) {
+		this.taxRelevant = taxRelevant;
 	}
 }
