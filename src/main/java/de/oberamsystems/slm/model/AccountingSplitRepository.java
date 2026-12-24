@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -102,4 +103,14 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 		}
 		return findSplitsByAccountTypeAboveThreshold(AccountType.EXPENSE, minAmount, includeExcluded);
 	}
+
+	@Query("SELECT s FROM AccountingSplit s "
+			+ "JOIN FETCH s.transaction t "
+			+ "JOIN FETCH t.book b "
+			+ "JOIN FETCH s.account a "
+			+ "WHERE LOWER(a.fullName) IN :fullNamesLower "
+			+ "AND (t.num IS NULL OR t.num NOT LIKE 'CLOSE-%') "
+			+ "ORDER BY t.entryDate DESC, s.id DESC")
+	List<AccountingSplit> findSplitsByAccountFullNamesLower(
+			@Param("fullNamesLower") Collection<String> fullNamesLower);
 }

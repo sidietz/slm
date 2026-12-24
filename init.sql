@@ -627,11 +627,37 @@ CREATE TABLE car_expense (
     amount NUMERIC(10, 2) NOT NULL,
     title TEXT NOT NULL,
     note TEXT,
+    accounting_transaction_id UUID,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_car_expense_car_date ON car_expense(car_id, expense_date DESC);
 CREATE INDEX idx_car_expense_type ON car_expense(expense_type);
+
+CREATE TABLE car_expense_account_mapping (
+    expense_type car_expense_type PRIMARY KEY,
+    account_full_name TEXT NOT NULL,
+    default_payment_account_full_name TEXT
+);
+
+INSERT INTO car_expense_account_mapping (expense_type, account_full_name) VALUES
+    ('INSURANCE', 'Aufwendungen:Fahrtkosten:Auto:Versicherungen'),
+    ('INSPECTION', 'Aufwendungen:Fahrtkosten:Auto:TÜV'),
+    ('MAINTENANCE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('REPAIR', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('TIRE_CHANGE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('OIL_CHANGE', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('SPARE_PARTS', 'Aufwendungen:Fahrtkosten:Auto:Reparaturen'),
+    ('PARKING_FEE', 'Aufwendungen:Fahrtkosten:Auto:Parkgebühren'),
+    ('TAX', 'Aufwendungen:Fahrtkosten:Auto:Abgaben'),
+    ('TOLL', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('FINE', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('CARE', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('ACCESSORIES', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('REGISTRATION', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('TUNING', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges'),
+    ('OTHER', 'Aufwendungen:Fahrtkosten:Auto:Sonstiges')
+ON CONFLICT (expense_type) DO NOTHING;
 
 -- Unmanned Aerial Vehicles (Drones / UAVs) & Flight Logs
 CREATE TABLE drone (
@@ -808,6 +834,11 @@ CREATE TABLE accounting_transaction (
 );
 
 CREATE INDEX idx_accounting_transaction_book_date ON accounting_transaction(book_id, entry_date DESC, created_at DESC);
+
+ALTER TABLE car_expense
+    ADD CONSTRAINT fk_car_expense_accounting_tx
+    FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
+CREATE INDEX idx_car_expense_accounting_tx ON car_expense(accounting_transaction_id);
 
 CREATE TABLE accounting_split (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

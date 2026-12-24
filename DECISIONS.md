@@ -1750,3 +1750,29 @@ Following the introduction of double-entry accounting (`/accounting`, ADRs 039�
 ### Consequences & Trade-offs
 - **Benefits**: Eliminates double entry between `/contracts`, `/purchases`, and `/accounting`; prevents forgotten recurring bookings after contract termination; filters out non-cash depreciation accounts from `/purchases`; preserves both contract-template links and excluded-account flags across annual fiscal rollovers.
 - **Constraints**: Existing databases must apply [`migration_2026-12-24.sql`](src/main/resources/migration_2026-12-24.sql) and [`migration_2026-12-24_2.sql`](src/main/resources/migration_2026-12-24_2.sql) before deploying.
+
+---
+
+## ADR 047: Bidirectional `/car-expenses` ↔ `/accounting` Integration via Fiscal-Year-Agnostic Category Mappings
+
+### Status
+Accepted (v0.0.3-rc23)
+
+### Context
+Vehicle expenses in `/car-expenses` track domain-specific metadata (vehicle assignment, 23 Spritmonitor categories, odometer readings for TCO & `€/100km` analytics) that does not live on `AccountingSplit`, while `/accounting` holds the authoritative double-entry ledger. Without integration, users had to manually double-enter car insurance, TÜV, repairs, and taxes in both modules.
+
+### Decision
+1. **Fiscal-Year-Agnostic Mapping Table (`car_expense_account_mapping`)**:
+   - Added [`CarExpenseAccountMapping.java`](src/main/java/de/oberamsystems/slm/model/CarExpenseAccountMapping.java) mapping `CarExpenseType` (`PK`) to hierarchical `account_full_name` (and optional `default_payment_account_full_name`), rather than a fiscal-year-specific `accounting_account.id`. This ensures mappings work automatically across all fiscal years (`AccountingBook`) and survive annual rollovers without migration.
+   - Pre-seeded German GCCA-aligned defaults including `INSURANCE` → `Aufwendungen:Fahrtkosten:Auto:Versicherungen`, `INSPECTION` → `Aufwendungen:Fahrtkosten:Auto:TÜV` (also added to [`GCCA.csv`](src/main/resources/accounting/GCCA.csv) for fresh installs), `MAINTENANCE`/`REPAIR`/`TIRE_CHANGE`/`OIL_CHANGE`/`SPARE_PARTS` → `Aufwendungen:Fahrtkosten:Auto:Reparaturen`, `PARKING_FEE` → `Aufwendungen:Fahrtkosten:Auto:Parkgebühren`, and `TAX` → `Aufwendungen:Fahrtkosten:Auto:Abgaben`, without inserting `accounting_account` rows during migration so [`migration_2026-12-24_3.sql`](src/main/resources/migration_2026-12-24_3.sql) runs cleanly regardless of whether an account book is loaded.
+2. **1:1 Ledger Linkage (`car_expense.accounting_transaction_id`) & Bidirectional Workflows**:
+   - Added nullable FK `car_expense.accounting_transaction_id UUID REFERENCES accounting_transaction(id) ON DELETE SET NULL` and [`CarExpenseAccountingService.java`](src/main/java/de/oberamsystems/slm/service/CarExpenseAccountingService.java).
+   - **Car Expenses → Accounting**: Optional *"Also book in Accounting"* toggle when creating a `CarExpense` and 1-click **Book** button on unlinked rows (`POST /car-expenses/{id}/book`), automatically reversing Debit/Credit signs for `isCredit()` categories (`REFUND`, `GHG_QUOTA`).
+   - **Accounting → Car Expenses**: **Import from Accounting** modal (`POST /car-expenses/import-from-accounting`) surfacing unlinked `AccountingSplit`s on mapped car accounts so they can be assigned to a vehicle (+ optional odometer) for TCO analytics without duplicate ledger entries.
+   - Deleting a `CarExpense` preserves the linked `AccountingTransaction` to protect accounting audit integrity.
+3. **MCP Co-Maintenance**:
+   - Extended [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java) with `listCarExpenseAccountMappings`, `setCarExpenseAccountMapping`, `accountingTransactionId` on `getCarExpenses`, and optional `bookInAccounting` / `paymentAccountFullName` on `logCarExpense`.
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates double entry for vehicle operating costs while keeping granular Spritmonitor TCO & `€/100km` analytics intact.
+- **Constraints**: Existing databases must apply [`migration_2026-12-24_3.sql`](src/main/resources/migration_2026-12-24_3.sql) before deploying.
