@@ -1651,7 +1651,7 @@ Personal double-entry accounting in German / GnuCash workflows commonly isolates
 ## ADR 043: German Payroll Tax & Social Insurance Module (`/tax`), `WorkingContract` / `SalaryPeriod` / `SpecialPayment`, and `FreelanceSession` vs. `WorkingSession` Split
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 SLM previously modeled all paid work under a single `WorkingSession` entity with ad-hoc per-session `hourly_rate` and `billable` flags — suitable for freelance consulting, but insufficient for German employment contracts requiring wage history (`SalaryPeriod`), multi-contract support (e.g. main job + Minijob), special payments (`Weihnachtsgeld`, `Urlaubsgeld`, overtime payouts), and statutory German Brutto-Netto payroll & social insurance deductions (`Lohnsteuer`, `Solidaritätszuschlag`, `Kirchensteuer`, `RV`, `AV`, `KV`, `PV`, `Werkstudentenprivileg`, `Minijob`, and `Midijob` sliding scale).
@@ -1673,14 +1673,14 @@ SLM previously modeled all paid work under a single `WorkingSession` entity with
 
 ### Consequences & Trade-offs
 - **Benefits**: Accurate German Brutto-Netto payroll calculations across multiple concurrent contracts, immutable historical wage tracking, overtime/Weihnachtsgeld support, and zero-redeploy annual parameter updates.
-- **Constraints**: Existing databases must execute [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql) before deploying `v0.0.3-rc23`.
+- **Constraints**: Existing databases must execute [`migration_2026-12-21.sql`](src/main/resources/migration_2026-12-21.sql) before deploying `v0.0.3-rc24`.
 
 ---
 
 ## ADR 044: Person-Level Time-Versioned Health & Care Insurance (`insurance_period`) Split from `working_contract`
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 In Germany, health and long-term care insurance (GKV/PKV & GPV/PPV) belong to the **person** rather than an individual employment contract. Storing `health_insurance_type`, `gkv_zusatzbeitrag_pct`, `pkv_monthly_employee`, `care_insurance_type`, `ppv_monthly_employee`, and `self_paid_student_kv_pv_monthly` directly on `working_contract` forced duplication across concurrent contracts, risked double-counting self-paid student KV/PV across a Werkstudent + Minijob setup, and prevented tracking annual `Zusatzbeitrag` updates or Krankenkasse switches (e.g. AOK → TK) without corrupting historical payroll calculations.
@@ -1702,7 +1702,7 @@ In Germany, health and long-term care insurance (GKV/PKV & GPV/PPV) belong to th
 ## ADR 045: Tax-Relevant Accounting Splits (`/tax-items`), Typed PDF Receipts & Modular Annual Tax Declaration SPI (`/tax-declaration`)
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 Beyond monthly Brutto-Netto payroll calculations (ADR 043 & ADR 044), users needed to flag tax-relevant income and expenses directly in the double-entry Accounting module, organize them year-wise with 2-level German ELSTER categories/subcategories, attach typed PDF receipts (invoices, monthly payslips, annual *elektronische Lohnsteuerbescheinigung*, donation receipts), and run a modular annual German income tax calculation (*Einkommensteuererklärung*) where additional *Anlagen* can be plugged in without rewriting the core engine.
@@ -1729,7 +1729,7 @@ Beyond monthly Brutto-Netto payroll calculations (ADR 043 & ADR 044), users need
 ## ADR 046: Integrating `/contracts` with Accounting Split Templates & `/purchases` with Threshold-Filtered Accounting Expenses
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 Following the introduction of double-entry accounting (`/accounting`, ADRs 039–042), the legacy `/contracts` and `/purchases` modules remained isolated from the accounting ledger. Users had to double-enter recurring contract payments and notable purchases manually, and terminating a contract did not stop its recurring scheduled accounting transaction.
@@ -1756,7 +1756,7 @@ Following the introduction of double-entry accounting (`/accounting`, ADRs 039�
 ## ADR 047: Bidirectional `/car-expenses` ↔ `/accounting` Integration via Fiscal-Year-Agnostic Category Mappings
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 Vehicle expenses in `/car-expenses` track domain-specific metadata (vehicle assignment, 23 Spritmonitor categories, odometer readings for TCO & `€/100km` analytics) that does not live on `AccountingSplit`, while `/accounting` holds the authoritative double-entry ledger. Without integration, users had to manually double-enter car insurance, TÜV, repairs, and taxes in both modules.
@@ -1782,7 +1782,7 @@ Vehicle expenses in `/car-expenses` track domain-specific metadata (vehicle assi
 ## ADR 048: Bidirectional Gift Management (`/gifts`) ↔ `/accounting` Integration
 
 ### Status
-Accepted (v0.0.3-rc23)
+Accepted (v0.0.3-rc24)
 
 ### Context
 Gift tracking in `/gifts` captures contact associations, occasions, budgets, and status pipelines (`IDEA` → `BOUGHT` → `GIVEN`), while `/accounting` tracks actual gift expenses (`Aufwendungen:Geschenke`) and received cash gifts (`Erträge:Geschenke`). Without integration, bought gifts had to be booked manually in both modules.
