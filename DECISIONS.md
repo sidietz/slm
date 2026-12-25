@@ -1805,7 +1805,7 @@ Gift tracking in `/gifts` captures contact associations, occasions, budgets, and
 ## ADR 049: Nextcloud CalDAV Integration (`/calendar`) with Local PostgreSQL Cache, `RRULE` Expansion & Two-Way `VTODO` Tasks
 
 ### Status
-Accepted (v0.0.3-rc24)
+Accepted (v0.0.3-rc25)
 
 ### Context
 Users managing schedules and to-dos in Nextcloud needed visibility into their CalDAV calendars (`VEVENT`) and task lists (`VTODO`) directly inside SLM and via SLM's AI Chat / MCP tools, without storing Nextcloud credentials in PostgreSQL or incurring live network latency on every page view.
