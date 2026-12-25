@@ -2,6 +2,7 @@ package de.oberamsystems.slm.mcp;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,6 +33,9 @@ import de.oberamsystems.slm.model.WorkingContract;
 import de.oberamsystems.slm.service.AnnualTaxDeclarationService;
 import de.oberamsystems.slm.service.AnnualTaxDeclarationService.AnnualTaxResult;
 import de.oberamsystems.slm.service.InsurancePeriodService;
+import de.oberamsystems.slm.service.PayrollAccountingService;
+import de.oberamsystems.slm.service.PayrollAccountingService.PayrollComponent;
+import de.oberamsystems.slm.service.PayrollAccountingService.PayslipBookingResult;
 import de.oberamsystems.slm.service.PayrollTaxService;
 import de.oberamsystems.slm.service.PayrollTaxService.PayrollBreakdown;
 import de.oberamsystems.slm.service.PayrollTaxService.TaxSummaryReport;
@@ -45,6 +49,7 @@ public class McpTaxTools {
 	private final WorkingContractService contractService;
 	private final InsurancePeriodService insurancePeriodService;
 	private final PayrollTaxService payrollTaxService;
+	private final PayrollAccountingService payrollAccountingService;
 	private final TaxItemService taxItemService;
 	private final AnnualTaxDeclarationService annualTaxDeclarationService;
 	private final EmployerRepository employerRepo;
@@ -53,12 +58,14 @@ public class McpTaxTools {
 			WorkingContractService contractService,
 			InsurancePeriodService insurancePeriodService,
 			PayrollTaxService payrollTaxService,
+			PayrollAccountingService payrollAccountingService,
 			TaxItemService taxItemService,
 			AnnualTaxDeclarationService annualTaxDeclarationService,
 			EmployerRepository employerRepo) {
 		this.contractService = contractService;
 		this.insurancePeriodService = insurancePeriodService;
 		this.payrollTaxService = payrollTaxService;
+		this.payrollAccountingService = payrollAccountingService;
 		this.taxItemService = taxItemService;
 		this.annualTaxDeclarationService = annualTaxDeclarationService;
 		this.employerRepo = employerRepo;
@@ -417,5 +424,62 @@ public class McpTaxTools {
 		res.put("estimatedBalanceEur", r.estimatedBalance());
 		res.put("isRefund", r.isRefund());
 		return res;
+	}
+
+	@Tool(description = "List all configured Payroll component -> Accounting account mappings (NET_PAY, REGULAR_GROSS, SPECIAL_GROSS, LOHNSTEUER, SOLI, KIRCHENSTEUER, KV, PV, RV, AV, STUDENT_KV_PV)")
+	public List<Map<String, Object>> listPayrollAccountMappings() {
+		Map<PayrollComponent, String> mappings = payrollAccountingService.getMappingsMap();
+		List<Map<String, Object>> out = new ArrayList<>();
+		for (PayrollComponent comp : PayrollComponent.values()) {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("componentKey", comp.name());
+			m.put("displayName", comp.getDisplayName());
+			m.put("accountFullName", mappings.get(comp));
+			m.put("taxRelevantComponent", comp.isTaxRelevantComponent());
+			out.add(m);
+		}
+		return out;
+	}
+
+	@Tool(description = "Update the Accounting account mapping for a Payroll component (e.g. LOHNSTEUER -> Aufwendungen:Steuern:Einkommensteuer)")
+	public Map<String, Object> setPayrollAccountMapping(
+			@ToolParam(description = "Payroll component key (NET_PAY, REGULAR_GROSS, SPECIAL_GROSS, LOHNSTEUER, SOLI, KIRCHENSTEUER, KV, PV, RV, AV, STUDENT_KV_PV)") String componentKey,
+			@ToolParam(description = "Target Accounting account fullName") String accountFullName) {
+		PayrollComponent comp = PayrollComponent.fromKey(componentKey);
+		var saved = payrollAccountingService.saveMapping(comp, accountFullName);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("componentKey", saved.getComponentKey());
+		res.put("accountFullName", saved.getAccountFullName());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Book a contract's monthly Brutto-Netto payslip as a balanced multi-split transaction in /accounting (and optionally flag tax/SV splits as tax_relevant for /tax-items)")
+	public Map<String, Object> bookMonthlyPayslipInAccounting(
+			@ToolParam(description = "UUID of the WorkingContract (resolve via listWorkingContracts)") String contractId,
+			@ToolParam(description = "Calendar year (e.g. 2026)") int year,
+			@ToolParam(description = "Calendar month (1-12)") int month,
+			@ToolParam(description = "Optional booking date YYYY-MM-DD (defaults to end of month)", required = false) @Nullable String entryDate,
+			@ToolParam(description = "If true (default), mark gross/tax/SV splits as tax_relevant for /tax-items", required = false) @Nullable Boolean markTaxRelevant,
+			@ToolParam(description = "If true (default), also book self-paid Student KV/PV as a separate 2-split transaction when applicable", required = false) @Nullable Boolean bookSelfPaidStudentKvPv) {
+		UUID cid = UUID.fromString(contractId.trim());
+		YearMonth ym = YearMonth.of(year, month);
+		LocalDate date = (entryDate != null && !entryDate.isBlank()) ? LocalDate.parse(entryDate.trim()) : null;
+		boolean markTax = markTaxRelevant == null || markTaxRelevant;
+		boolean bookStu = bookSelfPaidStudentKvPv == null || bookSelfPaidStudentKvPv;
+
+		PayslipBookingResult res = payrollAccountingService.bookMonthlyPayslip(cid, ym, date, markTax, bookStu, false);
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("payslipTransactionId", res.payslipTransactionId().toString());
+		out.put("studentKvTransactionId", res.studentKvTransactionId() != null ? res.studentKvTransactionId().toString() : null);
+		out.put("txNum", res.txNum());
+		out.put("month", res.month().toString());
+		out.put("entryDate", res.entryDate().toString());
+		out.put("splitsCreated", res.splitsCreated());
+		out.put("taxRelevantSplitsMarked", res.taxRelevantSplitsMarked());
+		out.put("totalGrossEur", res.totalGross());
+		out.put("netPayrollEur", res.netPayroll());
+		out.put("status", "SUCCESS");
+		return out;
 	}
 }

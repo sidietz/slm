@@ -52,9 +52,16 @@
                     <i class="bi bi-car-front me-1"></i> <span th:text="${car.name}">Car</span>
                 </a>
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex gap-2 flex-wrap">
                 <button type="button" class="btn btn-primary" onclick="openCreateRefuelingModal()">
                     <i class="bi bi-plus-lg me-1"></i> Add Refueling
+                </button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#refuelingMappingModal">
+                    <i class="bi bi-sliders me-1"></i> Account Mapping
+                </button>
+                <button type="button" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#importAccountingFuelModal">
+                    <i class="bi bi-journal-arrow-down me-1"></i> Import from Accounting
+                    <span th:if="${!#lists.isEmpty(unlinkedFuelSplits)}" class="badge text-bg-info ms-1" th:text="${#lists.size(unlinkedFuelSplits)}">0</span>
                 </button>
                 <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importCsvModal">
                     <i class="bi bi-file-earmark-arrow-up me-1"></i> Import Spritmonitor CSV
@@ -161,6 +168,7 @@
                             <th>Total</th>
                             <th>Consumption</th>
                             <th>BC Data</th>
+                            <th>Accounting</th>
                             <th class="text-end pe-3">Actions</th>
                         </tr>
                     </thead>
@@ -201,6 +209,25 @@
                                 </span>
                                 <span th:unless="${r.boardComputerConsumption != null}" class="text-muted">—</span>
                             </td>
+                            <td class="small">
+                                <a th:if="${r.accountingTransactionId != null and fuelAccountByTxId.get(r.accountingTransactionId) != null}"
+                                   th:href="@{/accounting/accounts/{id}(id=${fuelAccountByTxId.get(r.accountingTransactionId)})}"
+                                   class="badge text-bg-success text-decoration-none">
+                                    <i class="bi bi-check2-circle me-1"></i>Booked
+                                </a>
+                                <span th:if="${r.accountingTransactionId != null and fuelAccountByTxId.get(r.accountingTransactionId) == null}"
+                                      class="badge text-bg-success">
+                                    <i class="bi bi-check2-circle me-1"></i>Booked
+                                </span>
+                                <form th:if="${r.accountingTransactionId == null}"
+                                      th:action="@{/refuelings/{id}/book(id=${r.id})}" method="post" class="d-inline">
+                                    <input type="hidden" name="carId" th:value="${selectedCarId}" />
+                                    <button type="submit" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size: 0.75rem;"
+                                            title="Book this refueling in Accounting">
+                                        <i class="bi bi-journal-plus me-1"></i>Book
+                                    </button>
+                                </form>
+                            </td>
                             <td class="text-end pe-3">
                                 <div class="btn-group btn-group-sm" role="group">
                                     <button type="button" 
@@ -238,7 +265,7 @@
                             </td>
                         </tr>
                         <tr th:if="${#lists.isEmpty(refuelings)}">
-                            <td colspan="13" class="text-center py-5 text-muted">
+                            <td colspan="14" class="text-center py-5 text-muted">
                                 <i class="bi bi-fuel-pump display-6 d-block mb-2 text-secondary"></i>
                                 No refueling records found. Click <strong>Add Refueling</strong> or <strong>Import Spritmonitor CSV</strong> to get started.
                             </td>
@@ -355,6 +382,23 @@
                                 <label for="note" class="form-label">Note</label>
                                 <input type="text" id="note" name="note" class="form-control" placeholder="e.g. Autobahn trip to Munich" />
                             </div>
+                            <div class="col-12">
+                                <div class="border rounded-3 p-3 bg-light">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="bookRefuelingInAccounting" name="bookInAccounting" value="true">
+                                        <label class="form-check-label fw-semibold" for="bookRefuelingInAccounting">
+                                            <i class="bi bi-journal-check me-1 text-success"></i>Also book in Accounting
+                                        </label>
+                                    </div>
+                                    <div class="mt-2">
+                                        <label for="refuelingPaymentAccountId" class="form-label small text-muted mb-1">Payment Account (optional override)</label>
+                                        <select id="refuelingPaymentAccountId" name="paymentAccountId" class="form-select form-select-sm">
+                                            <option value="">— Use mapped default (Girokonto) —</option>
+                                            <option th:each="pa : ${paymentAccounts}" th:value="${pa.id}" th:text="${pa.fullName}"></option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -390,6 +434,13 @@
                             <input type="file" id="file" name="file" class="form-control" accept=".csv" required />
                             <div class="form-text">Choose the semicolon-delimited CSV export file (e.g. <code>1676970_fuelings.csv</code>).</div>
                         </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="csvBookInAccounting" name="bookInAccounting" value="true">
+                            <label class="form-check-label fw-semibold" for="csvBookInAccounting">
+                                <i class="bi bi-journal-check me-1 text-success"></i>Also book imported refuelings in Accounting
+                            </label>
+                            <div class="form-text">Refuelings in closed fiscal years or missing fuel accounts will be skipped safely.</div>
+                        </div>
                         <div class="alert alert-info py-2 small mb-0">
                             <i class="bi bi-info-circle-fill me-1"></i>
                             Gas stations mentioned in the CSV file will be automatically provisioned if not already present. Country codes (e.g. <code>D</code> &rarr; <code>DE</code>) will be normalized to ISO 3166-1 alpha-2.
@@ -400,6 +451,127 @@
                         <button type="submit" class="btn btn-success"><i class="bi bi-upload me-1"></i> Start Import</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Refueling Accounting Mappings -->
+    <div class="modal fade" id="refuelingMappingModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-sliders me-2 text-secondary"></i>Refueling Accounting Mappings</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">
+                        Configure which Accounting expense account receives booked refuelings. <code>DEFAULT</code> applies to all fuel types unless overridden per fuel type.
+                    </p>
+                    <table class="table table-sm align-middle mb-3" th:if="${!#maps.isEmpty(refuelingMappings)}">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Key</th>
+                                <th>Fuel Expense Account</th>
+                                <th>Default Payment Account</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="entry : ${refuelingMappings}">
+                                <td><span class="badge text-bg-light border font-monospace" th:text="${entry.key}">DEFAULT</span></td>
+                                <td class="small font-monospace" th:text="${entry.value.accountFullName}"></td>
+                                <td class="small font-monospace text-muted" th:text="${entry.value.defaultPaymentAccountFullName != null ? entry.value.defaultPaymentAccountFullName : 'Girokonto (fallback)'}"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <form th:action="@{/refuelings/mappings}" method="post" class="row g-2 align-items-end">
+                        <input type="hidden" name="carId" th:value="${selectedCarId}" />
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Fuel Key</label>
+                            <select name="mappingKey" class="form-select form-select-sm">
+                                <option value="DEFAULT">DEFAULT (All)</option>
+                                <option th:each="ft : ${fuelTypes}" th:value="${ft.name()}" th:text="${ft.displayName}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold">Expense Account (blank = clear)</label>
+                            <input type="text" name="accountFullName" class="form-control form-control-sm" list="refuelingExpenseAccountsList"
+                                   th:value="${defaultRefuelingMapping != null ? defaultRefuelingMapping.accountFullName : 'Aufwendungen:Fahrtkosten:Auto:Benzin'}"
+                                   placeholder="Aufwendungen:Fahrtkosten:Auto:Benzin" />
+                            <datalist id="refuelingExpenseAccountsList">
+                                <option th:each="ea : ${expenseAccounts}" th:value="${ea.fullName}"></option>
+                            </datalist>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Default Payment Account</label>
+                            <input type="text" name="defaultPaymentAccountFullName" class="form-control form-control-sm" list="refuelingPaymentAccountsList"
+                                   th:value="${defaultRefuelingMapping != null ? defaultRefuelingMapping.defaultPaymentAccountFullName : 'Aktiva:Barvermögen:Girokonto'}"
+                                   placeholder="Aktiva:Barvermögen:Girokonto" />
+                            <datalist id="refuelingPaymentAccountsList">
+                                <option th:each="pa : ${paymentAccounts}" th:value="${pa.fullName}"></option>
+                            </datalist>
+                        </div>
+                        <div class="col-12 text-end mt-2">
+                            <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                                <i class="bi bi-check-lg me-1"></i> Save Mapping
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Import Unlinked Fuel Splits from Accounting -->
+    <div class="modal fade" id="importAccountingFuelModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-journal-arrow-down me-2 text-info"></i>Import Fuel Expenses from Accounting</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div th:if="${#lists.isEmpty(unlinkedFuelSplits)}" class="text-center text-muted py-4">
+                        All mapped fuel transactions in Accounting are already linked to Refuelings.
+                    </div>
+                    <div th:unless="${#lists.isEmpty(unlinkedFuelSplits)}" class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description / Account</th>
+                                    <th class="text-end">Amount</th>
+                                    <th>Vehicle &amp; Liters</th>
+                                    <th class="text-end">Import</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="sp : ${unlinkedFuelSplits}">
+                                    <td class="font-monospace small" th:text="${sp.entryDate()}">2026-12-20</td>
+                                    <td>
+                                        <div class="fw-semibold small" th:text="${sp.description()}">Shell</div>
+                                        <div class="text-muted small font-monospace" th:text="${sp.accountFullName()}"></div>
+                                    </td>
+                                    <td class="text-end font-monospace fw-bold" th:text="${#numbers.formatDecimal(sp.amount(), 1, 'POINT', 2, 'COMMA') + ' €'}">65,00 €</td>
+                                    <td colspan="2">
+                                        <form th:action="@{/refuelings/import-from-accounting}" method="post" class="d-flex gap-2 align-items-center justify-content-end flex-wrap">
+                                            <input type="hidden" name="splitId" th:value="${sp.splitId()}" />
+                                            <select name="carId" class="form-select form-select-sm" style="width: auto;" required>
+                                                <option th:each="c : ${cars}" th:value="${c.id}" th:text="${c.name}"
+                                                        th:selected="${selectedCarId == c.id}"></option>
+                                            </select>
+                                            <input type="number" step="0.01" min="0.01" name="liters" class="form-control form-control-sm" style="width: 95px;" placeholder="Liters" required />
+                                            <select name="fuelType" class="form-select form-select-sm" style="width: auto;">
+                                                <option th:each="ft : ${fuelTypes}" th:value="${ft.name()}" th:text="${ft.displayName}"
+                                                        th:selected="${sp.suggestedFuelType() == ft}"></option>
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-info text-white fw-semibold">Import</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

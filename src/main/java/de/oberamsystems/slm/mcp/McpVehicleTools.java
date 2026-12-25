@@ -43,7 +43,9 @@ import de.oberamsystems.slm.model.PlugType;
 import de.oberamsystems.slm.model.Point;
 import de.oberamsystems.slm.model.PointRepository;
 import de.oberamsystems.slm.model.Refueling;
+import de.oberamsystems.slm.model.RefuelingAccountMapping;
 import de.oberamsystems.slm.model.RefuelingRepository;
+import de.oberamsystems.slm.service.RefuelingAccountingService;
 import de.oberamsystems.slm.model.Station;
 import de.oberamsystems.slm.model.StationRepository;
 import de.oberamsystems.slm.model.StationType;
@@ -63,6 +65,9 @@ public class McpVehicleTools {
 
 	@Autowired
 	private CarExpenseAccountingService carExpenseAccountingService;
+
+	@Autowired
+	private RefuelingAccountingService refuelingAccountingService;
 
 	@Autowired
 	private StationRepository stationRepository;
@@ -403,6 +408,49 @@ public class McpVehicleTools {
 		resp.put("expenseType", type.name());
 		resp.put("accountFullName", saved != null ? saved.getAccountFullName() : null);
 		resp.put("defaultPaymentAccountFullName", saved != null ? saved.getDefaultPaymentAccountFullName() : null);
+		resp.put("status", "SUCCESS");
+		return resp;
+	}
+
+	@Tool(description = "List all configured Accounting account mappings for vehicle refuelings (DEFAULT and optional FuelType overrides)")
+	public List<Map<String, Object>> listRefuelingAccountMappings() {
+		List<Map<String, Object>> list = new ArrayList<>();
+		for (RefuelingAccountMapping m : refuelingAccountingService.getMappingsMap().values()) {
+			Map<String, Object> entry = new LinkedHashMap<>();
+			entry.put("mappingKey", m.getMappingKey());
+			entry.put("accountFullName", m.getAccountFullName());
+			entry.put("defaultPaymentAccountFullName", m.getDefaultPaymentAccountFullName());
+			list.add(entry);
+		}
+		return list;
+	}
+
+	@Tool(description = "Configure or clear the Accounting account mapping for refuelings (use mappingKey='DEFAULT' or a FuelType like DIESEL, SUPER_E10, ELECTRIC)")
+	public Map<String, Object> setRefuelingAccountMapping(
+			@ToolParam(description = "Mapping key: 'DEFAULT' or a FuelType enum name (e.g. DIESEL, SUPER_E10, SUPER_E5, ELECTRIC)") String mappingKey,
+			@ToolParam(description = "Target Accounting expense account fullName (blank to clear mapping)", required = false) @Nullable String accountFullName,
+			@ToolParam(description = "Optional default payment account fullName (e.g. 'Aktiva:Barvermögen:Girokonto')", required = false) @Nullable String defaultPaymentAccountFullName) {
+		RefuelingAccountMapping saved = refuelingAccountingService.saveMapping(
+				mappingKey, accountFullName, defaultPaymentAccountFullName);
+		Map<String, Object> resp = new LinkedHashMap<>();
+		resp.put("mappingKey", saved != null ? saved.getMappingKey() : mappingKey.trim().toUpperCase(Locale.ROOT));
+		resp.put("accountFullName", saved != null ? saved.getAccountFullName() : null);
+		resp.put("defaultPaymentAccountFullName", saved != null ? saved.getDefaultPaymentAccountFullName() : null);
+		resp.put("status", "SUCCESS");
+		return resp;
+	}
+
+	@Tool(description = "Book an existing unlinked vehicle refueling in /accounting using its configured fuel account mapping")
+	public Map<String, Object> bookRefuelingInAccounting(
+			@ToolParam(description = "UUID of the Refueling to book") String refuelingId,
+			@ToolParam(description = "Optional payment account fullName override (e.g. 'Aktiva:Barvermögen:Girokonto')", required = false) @Nullable String paymentAccountFullName) {
+		UUID id = UUID.fromString(refuelingId.trim());
+		var tx = refuelingAccountingService.bookRefuelingById(id, null, paymentAccountFullName);
+		Map<String, Object> resp = new LinkedHashMap<>();
+		resp.put("refuelingId", id.toString());
+		resp.put("accountingTransactionId", String.valueOf(tx.getId()));
+		resp.put("entryDate", tx.getEntryDate().toString());
+		resp.put("description", tx.getDescription());
 		resp.put("status", "SUCCESS");
 		return resp;
 	}

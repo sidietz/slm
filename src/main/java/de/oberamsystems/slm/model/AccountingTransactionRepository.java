@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,6 +21,8 @@ public interface AccountingTransactionRepository extends JpaRepository<Accountin
 	List<AccountingTransaction> findByBookIdWithSplitsOrderByEntryDateDesc(@Param("bookId") UUID bookId);
 
 	long countByBookId(UUID bookId);
+
+	Optional<AccountingTransaction> findFirstByBookIdAndNum(UUID bookId, String num);
 
 	@Query("SELECT DISTINCT t FROM AccountingTransaction t JOIN FETCH t.splits s JOIN FETCH s.account "
 			+ "WHERE t.id IN (SELECT sp.transaction.id FROM AccountingSplit sp WHERE sp.account.id = :accountId) "

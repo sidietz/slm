@@ -9,9 +9,120 @@
         <!-- Sub-Navigation & Fiscal Year Switcher -->
         <div th:replace="~{fragments/accounting-nav :: accounting-nav('import', '/accounting/import-transactions')}"></div>
 
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
         <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
             <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Auto-Categorization Rules Panel -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h6 class="mb-0 fw-bold">
+                    <i class="bi bi-funnel-fill me-2 text-primary"></i>Auto-Categorization Rules
+                    <span class="badge text-bg-light border text-secondary ms-1"
+                          th:text="${importRules != null ? #lists.size(importRules) : 0}">0</span>
+                </h6>
+                <button class="btn btn-sm btn-outline-primary fw-semibold" type="button"
+                        data-bs-toggle="collapse" data-bs-target="#bankRulesCollapse">
+                    <i class="bi bi-sliders me-1"></i> Manage Rules
+                </button>
+            </div>
+            <div class="collapse" id="bankRulesCollapse" th:classappend="${parsedRows == null} ? 'show' : ''">
+                <div class="card-body">
+                    <form th:action="@{/accounting/import-rules}" method="post" class="row g-2 align-items-end mb-3">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Rule Name</label>
+                            <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. REWE Groceries" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Pattern</label>
+                            <input type="text" name="pattern" class="form-control form-control-sm font-monospace" placeholder="REWE|EDEKA" required />
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-semibold">Type</label>
+                            <select name="matchType" class="form-select form-select-sm">
+                                <option value="CONTAINS">Contains</option>
+                                <option value="REGEX">Regex</option>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-semibold">Dir</label>
+                            <select name="direction" class="form-select form-select-sm">
+                                <option value="ANY">Any</option>
+                                <option value="EXPENSE">Expense</option>
+                                <option value="INCOME">Income</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Target Account</label>
+                            <input type="text" name="targetAccountFullName" class="form-control form-control-sm" list="ruleAccountOptions"
+                                   placeholder="Aufwendungen:Lebensmittel" required />
+                            <datalist id="ruleAccountOptions">
+                                <option th:each="acc : ${postableAccounts}" th:value="${acc.fullName}"></option>
+                            </datalist>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-semibold">Prio</label>
+                            <input type="number" name="priority" class="form-control form-control-sm" value="100" />
+                        </div>
+                        <div class="col-md-1">
+                            <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold">Add</button>
+                        </div>
+                    </form>
+
+                    <div th:if="${importRules != null and !#lists.isEmpty(importRules)}" class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 55px;">Prio</th>
+                                    <th>Name</th>
+                                    <th>Pattern</th>
+                                    <th>Direction</th>
+                                    <th>Target Account</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="rule : ${importRules}">
+                                    <td class="font-monospace small text-muted" th:text="${rule.priority}">100</td>
+                                    <td class="fw-semibold small" th:text="${rule.name}">REWE</td>
+                                    <td class="small">
+                                        <span class="badge text-bg-light border me-1" th:text="${rule.matchType}">CONTAINS</span>
+                                        <code th:text="${rule.pattern}">REWE</code>
+                                    </td>
+                                    <td><span class="badge bg-secondary-subtle text-secondary" th:text="${rule.direction}">ANY</span></td>
+                                    <td class="small font-monospace" th:text="${rule.targetAccountFullName}"></td>
+                                    <td>
+                                        <span th:if="${rule.active}" class="badge bg-success-subtle text-success">Active</span>
+                                        <span th:unless="${rule.active}" class="badge bg-secondary-subtle text-secondary">Off</span>
+                                    </td>
+                                    <td class="text-end text-nowrap">
+                                        <form th:action="@{/accounting/import-rules/{id}/toggle(id=${rule.id})}" method="post" class="d-inline">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Toggle Active">
+                                                <i th:class="${rule.active} ? 'bi bi-pause-fill' : 'bi bi-play-fill'"></i>
+                                            </button>
+                                        </form>
+                                        <form th:action="@{/accounting/import-rules/{id}/delete(id=${rule.id})}" method="post" class="d-inline"
+                                              onsubmit="return confirm('Delete this categorization rule?');">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Delete Rule">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div th:if="${importRules == null or #lists.isEmpty(importRules)}" class="small text-muted">
+                        No categorization rules configured yet. Rules are evaluated in priority order before historical description matching.
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Step 1: Upload Form -->
@@ -75,6 +186,9 @@
                                 <td>
                                     <div class="fw-semibold small" th:text="${r.description}">Desc</div>
                                     <div th:if="${r.memo != null}" class="text-muted small" th:text="${r.memo}"></div>
+                                    <span th:if="${r.matchedRuleName != null}" class="badge bg-success-subtle text-success me-1">
+                                        <i class="bi bi-funnel-fill me-1"></i>Rule: <span th:text="${r.matchedRuleName}">Rule</span>
+                                    </span>
                                     <span th:if="${r.possibleDuplicate}" class="badge text-bg-warning">Possible duplicate</span>
                                     <input type="hidden" name="rowDesc" th:value="${r.description}">
                                     <input type="hidden" name="rowMemo" th:value="${r.memo != null ? r.memo : ''}">

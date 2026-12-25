@@ -362,6 +362,7 @@ public class AccountingBookService {
 			newSched.setNextRunDate(nextRun);
 			newSched.setEndDate(oldSched.getEndDate());
 			newSched.setActive(true);
+			newSched.setAutoPost(oldSched.isAutoPost());
 			scheduledRepo.save(newSched);
 			schedulesCopied++;
 		}

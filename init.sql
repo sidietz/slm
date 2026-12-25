@@ -610,6 +610,7 @@ CREATE TABLE refueling (
     board_computer_quantity NUMERIC(8, 2),    -- BC-Spritmenge (Liters)
     board_computer_speed NUMERIC(6, 2),       -- BC-Geschwindigkeit (km/h)
     note TEXT,
+    accounting_transaction_id UUID,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -856,6 +857,40 @@ ALTER TABLE gift
     FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
 CREATE INDEX idx_gift_accounting_tx ON gift(accounting_transaction_id);
 
+ALTER TABLE refueling
+    ADD CONSTRAINT fk_refueling_accounting_tx
+    FOREIGN KEY (accounting_transaction_id) REFERENCES accounting_transaction(id) ON DELETE SET NULL;
+CREATE INDEX idx_refueling_accounting_tx ON refueling(accounting_transaction_id);
+
+CREATE TABLE refueling_account_mapping (
+    mapping_key TEXT PRIMARY KEY,
+    account_full_name TEXT NOT NULL,
+    default_payment_account_full_name TEXT
+);
+
+INSERT INTO refueling_account_mapping (mapping_key, account_full_name, default_payment_account_full_name) VALUES
+    ('DEFAULT', 'Aufwendungen:Fahrtkosten:Auto:Benzin', 'Aktiva:Barvermögen:Girokonto')
+ON CONFLICT (mapping_key) DO NOTHING;
+
+CREATE TABLE payroll_account_mapping (
+    component_key TEXT PRIMARY KEY,
+    account_full_name TEXT NOT NULL
+);
+
+INSERT INTO payroll_account_mapping (component_key, account_full_name) VALUES
+    ('NET_PAY',       'Aktiva:Barvermögen:Girokonto'),
+    ('REGULAR_GROSS', 'Erträge:Gehalt:Gehalt'),
+    ('SPECIAL_GROSS', 'Erträge:Gehalt:Zulagen'),
+    ('LOHNSTEUER',    'Aufwendungen:Steuern:Einkommensteuer'),
+    ('SOLI',          'Aufwendungen:Steuern:Solidaritätszuschlag'),
+    ('KIRCHENSTEUER', 'Aufwendungen:Steuern:Sonstige'),
+    ('KV',            'Aufwendungen:Versicherungen:Krankenversicherung'),
+    ('PV',            'Aufwendungen:Steuern:Pflegeversicherung'),
+    ('RV',            'Aufwendungen:Steuern:Rentenversicherung'),
+    ('AV',            'Aufwendungen:Steuern:Sozialabgaben'),
+    ('STUDENT_KV_PV', 'Aufwendungen:Versicherungen:Krankenversicherung')
+ON CONFLICT (component_key) DO NOTHING;
+
 CREATE TABLE accounting_split (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
     transaction_id UUID NOT NULL REFERENCES accounting_transaction(id) ON DELETE CASCADE,
@@ -919,8 +954,22 @@ CREATE TABLE accounting_scheduled_tx (
     next_run_date DATE NOT NULL,
     end_date DATE,
     last_run_date DATE,
-    active BOOLEAN NOT NULL DEFAULT TRUE
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    auto_post BOOLEAN NOT NULL DEFAULT FALSE
 );
+
+CREATE TABLE accounting_bank_import_rule (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    name TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    match_type TEXT NOT NULL DEFAULT 'CONTAINS',
+    direction TEXT NOT NULL DEFAULT 'ANY',
+    target_account_full_name TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 100,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX idx_bank_import_rule_priority ON accounting_bank_import_rule(priority, name);
 
 CREATE TABLE accounting_budget (
     id UUID PRIMARY KEY DEFAULT uuidv7(),

@@ -37,6 +37,7 @@ import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
 import de.oberamsystems.slm.model.ScheduleFrequency;
 import de.oberamsystems.slm.service.AccountingAttachmentStorageService;
+import de.oberamsystems.slm.service.AccountingBankImportRuleService;
 import de.oberamsystems.slm.service.AccountingBookService;
 import de.oberamsystems.slm.service.AccountingBookService.RolloverResult;
 import de.oberamsystems.slm.service.AccountingBudgetService;
@@ -72,6 +73,7 @@ public class AccountingController {
 	private final AccountingTemplateService templateService;
 	private final AccountingReportService reportService;
 	private final AccountingTransactionCsvService txCsvService;
+	private final AccountingBankImportRuleService bankImportRuleService;
 	private final AccountingScheduledService scheduledService;
 	private final AccountingBudgetService budgetService;
 	private final AccountingAttachmentStorageService attachmentService;
@@ -88,6 +90,7 @@ public class AccountingController {
 			AccountingTemplateService templateService,
 			AccountingReportService reportService,
 			AccountingTransactionCsvService txCsvService,
+			AccountingBankImportRuleService bankImportRuleService,
 			AccountingScheduledService scheduledService,
 			AccountingBudgetService budgetService,
 			AccountingAttachmentStorageService attachmentService,
@@ -102,6 +105,7 @@ public class AccountingController {
 		this.templateService = templateService;
 		this.reportService = reportService;
 		this.txCsvService = txCsvService;
+		this.bankImportRuleService = bankImportRuleService;
 		this.scheduledService = scheduledService;
 		this.budgetService = budgetService;
 		this.attachmentService = attachmentService;
@@ -598,6 +602,7 @@ public class AccountingController {
 		addBookAttributes(model, activeBook);
 		model.addAttribute("postableAccounts",
 				accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(Objects.requireNonNull(activeBook.getId())));
+		model.addAttribute("importRules", bankImportRuleService.listAll());
 		return "accounting-import";
 	}
 
@@ -605,6 +610,7 @@ public class AccountingController {
 	public String previewBankImport(
 			@RequestParam("file") MultipartFile file,
 			@RequestParam UUID targetAccountId,
+			HttpSession session,
 			Model model,
 			RedirectAttributes redirectAttributes) {
 		if (file.isEmpty()) {
@@ -614,15 +620,60 @@ public class AccountingController {
 		try {
 			AccountingAccount targetAccount = accountRepo.findById(targetAccountId)
 					.orElseThrow(() -> new IllegalArgumentException("Target account not found."));
+			addBookAttributes(model, targetAccount.getBook());
 			List<ParsedBankRow> rows = txCsvService.parseBankStatementCsv(file.getInputStream(), targetAccountId);
 			model.addAttribute("targetAccount", targetAccount);
 			model.addAttribute("parsedRows", rows);
-			model.addAttribute("postableAccounts", accountRepo.findByPlaceholderFalseOrderByFullNameAsc());
+			model.addAttribute("postableAccounts",
+					accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(Objects.requireNonNull(targetAccount.getBook().getId())));
+			model.addAttribute("importRules", bankImportRuleService.listAll());
 			return "accounting-import";
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Failed to parse CSV: " + ex.getMessage());
 			return "redirect:/accounting/import-transactions";
 		}
+	}
+
+	@PostMapping("/import-rules")
+	public String createBankImportRule(
+			@RequestParam String name,
+			@RequestParam String pattern,
+			@RequestParam(defaultValue = "CONTAINS") String matchType,
+			@RequestParam(defaultValue = "ANY") String direction,
+			@RequestParam String targetAccountFullName,
+			@RequestParam(defaultValue = "100") Integer priority,
+			RedirectAttributes redirectAttributes) {
+		try {
+			var rule = bankImportRuleService.createRule(name, pattern, matchType, direction, targetAccountFullName, priority);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Created categorization rule '" + rule.getName() + "' → " + rule.getTargetAccountFullName() + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", "Failed to create rule: " + ex.getMessage());
+		}
+		return "redirect:/accounting/import-transactions";
+	}
+
+	@PostMapping("/import-rules/{id}/toggle")
+	public String toggleBankImportRule(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			var rule = bankImportRuleService.toggleActive(id);
+			redirectAttributes.addFlashAttribute("successMessage",
+					"Rule '" + rule.getName() + "' is now " + (rule.isActive() ? "active" : "disabled") + ".");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/import-transactions";
+	}
+
+	@PostMapping("/import-rules/{id}/delete")
+	public String deleteBankImportRule(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			bankImportRuleService.deleteRule(id);
+			redirectAttributes.addFlashAttribute("successMessage", "Deleted bank categorization rule.");
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/import-transactions";
 	}
 
 	@PostMapping("/import-transactions/commit")
@@ -694,10 +745,23 @@ public class AccountingController {
 			@RequestParam LocalDate nextRunDate,
 			@RequestParam(required = false) @Nullable LocalDate endDate,
 			@RequestParam(required = false) @Nullable String notes,
+			@RequestParam(defaultValue = "false") boolean autoPost,
 			RedirectAttributes redirectAttributes) {
 		try {
-			var created = scheduledService.createSchedule(name, templateId, defaultAmount, frequency, nextRunDate, endDate, notes);
+			var created = scheduledService.createSchedule(name, templateId, defaultAmount, frequency, nextRunDate, endDate, notes, autoPost);
 			redirectAttributes.addFlashAttribute("successMessage", "Created scheduled transaction: " + created.getName());
+		} catch (Exception ex) {
+			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
+		}
+		return "redirect:/accounting/scheduled";
+	}
+
+	@PostMapping("/scheduled/{id}/toggle-auto-post")
+	public String toggleScheduleAutoPost(@PathVariable UUID id, RedirectAttributes redirectAttributes) {
+		try {
+			var s = scheduledService.toggleAutoPost(id);
+			redirectAttributes.addFlashAttribute("successMessage",
+					s.getName() + " daily auto-post is now " + (s.isAutoPost() ? "enabled" : "disabled") + ".");
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", ex.getMessage());
 		}

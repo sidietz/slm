@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
+import de.oberamsystems.slm.model.AccountingBankImportRule;
 import de.oberamsystems.slm.model.AccountingBook;
 import de.oberamsystems.slm.model.AccountingBudget;
 import de.oberamsystems.slm.model.AccountingScheduledTx;
@@ -28,6 +29,7 @@ import de.oberamsystems.slm.model.AccountingTemplateLine;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
 import de.oberamsystems.slm.model.ReconcileState;
+import de.oberamsystems.slm.service.AccountingBankImportRuleService;
 import de.oberamsystems.slm.service.AccountingBookService;
 import de.oberamsystems.slm.service.AccountingBookService.RolloverPreview;
 import de.oberamsystems.slm.service.AccountingBookService.RolloverResult;
@@ -55,6 +57,7 @@ public class McpAccountingTools {
 	private final AccountingTemplateService templateService;
 	private final AccountingReportService reportService;
 	private final AccountingScheduledService scheduledService;
+	private final AccountingBankImportRuleService bankImportRuleService;
 	private final AccountingBudgetService budgetService;
 	private final AccountingYearEndService yearEndService;
 	private final AccountingTransactionRepository transactionRepo;
@@ -66,6 +69,7 @@ public class McpAccountingTools {
 			AccountingTemplateService templateService,
 			AccountingReportService reportService,
 			AccountingScheduledService scheduledService,
+			AccountingBankImportRuleService bankImportRuleService,
 			AccountingBudgetService budgetService,
 			AccountingYearEndService yearEndService,
 			AccountingTransactionRepository transactionRepo,
@@ -75,6 +79,7 @@ public class McpAccountingTools {
 		this.templateService = templateService;
 		this.reportService = reportService;
 		this.scheduledService = scheduledService;
+		this.bankImportRuleService = bankImportRuleService;
 		this.budgetService = budgetService;
 		this.yearEndService = yearEndService;
 		this.transactionRepo = transactionRepo;
@@ -310,6 +315,7 @@ public class McpAccountingTools {
 			m.put("nextRunDate", s.getNextRunDate().toString());
 			m.put("lastRunDate", s.getLastRunDate() != null ? s.getLastRunDate().toString() : null);
 			m.put("active", s.isActive());
+			m.put("autoPost", s.isAutoPost());
 			return m;
 		}).collect(Collectors.toList());
 	}
@@ -450,6 +456,51 @@ public class McpAccountingTools {
 		res.put("contractsRelinked", r.contractsRelinked());
 		res.put("status", "SUCCESS");
 		return res;
+	}
+
+	@Tool(description = "List all configured Bank CSV auto-categorization rules ordered by priority ascending then name ascending")
+	public List<Map<String, Object>> listBankImportRules() {
+		return bankImportRuleService.listAll().stream().map(r -> {
+			Map<String, Object> m = new LinkedHashMap<>();
+			m.put("id", String.valueOf(r.getId()));
+			m.put("name", r.getName());
+			m.put("pattern", r.getPattern());
+			m.put("matchType", r.getMatchType());
+			m.put("direction", r.getDirection());
+			m.put("targetAccountFullName", r.getTargetAccountFullName());
+			m.put("priority", r.getPriority());
+			m.put("active", r.isActive());
+			return m;
+		}).collect(Collectors.toList());
+	}
+
+	@Tool(description = "Create a persistent Bank CSV auto-categorization rule (CONTAINS or REGEX) mapping matching bank rows to a target Accounting account")
+	public Map<String, Object> createBankImportRule(
+			@ToolParam(description = "Human-readable rule name (e.g. 'REWE Groceries')") String name,
+			@ToolParam(description = "Substring or regular expression pattern to match against bank description & memo") String pattern,
+			@ToolParam(description = "Match mode: CONTAINS (default) or REGEX", required = false) @Nullable String matchType,
+			@ToolParam(description = "Cash-flow direction filter: ANY (default), EXPENSE, or INCOME", required = false) @Nullable String direction,
+			@ToolParam(description = "Target Accounting counter-account fullName (e.g. 'Aufwendungen:Lebensmittel')") String targetAccountFullName,
+			@ToolParam(description = "Evaluation priority (lower runs first, default 100)", required = false) @Nullable Integer priority) {
+		AccountingBankImportRule created = bankImportRuleService.createRule(
+				name, pattern, matchType, direction, targetAccountFullName, priority);
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("id", String.valueOf(created.getId()));
+		res.put("name", created.getName());
+		res.put("pattern", created.getPattern());
+		res.put("matchType", created.getMatchType());
+		res.put("direction", created.getDirection());
+		res.put("targetAccountFullName", created.getTargetAccountFullName());
+		res.put("priority", created.getPriority());
+		res.put("status", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Delete a Bank CSV auto-categorization rule by UUID")
+	public Map<String, Object> deleteBankImportRule(
+			@ToolParam(description = "UUID of the bank import rule (resolve via listBankImportRules)") String ruleId) {
+		bankImportRuleService.deleteRule(UUID.fromString(ruleId.trim()));
+		return Map.of("ruleId", ruleId.trim(), "status", "DELETED");
 	}
 
 	private Map<String, Object> toTemplateMap(AccountingTemplate tpl) {

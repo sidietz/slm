@@ -1825,3 +1825,31 @@ Users managing schedules and to-dos in Nextcloud needed visibility into their Ca
 ### Consequences & Trade-offs
 - **Benefits**: Sub-second `/calendar` loading, instant AI Chat access to Nextcloud schedules & tasks, lossless task write-back, and automatic discovery of new Nextcloud calendars.
 - **Constraints**: Existing databases must apply [`migration_2026-12-25.sql`](src/main/resources/migration_2026-12-25.sql). Calendar event write-back (`VEVENT` `PUT`/`DELETE`) is deferred to a future phase.
+
+---
+
+## ADR 050: Finance & Bookkeeping Automation (Refueling & Payroll ↔ Accounting, Auto-Post Schedules & Bank CSV Rules)
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+Following the integration of `/contracts`, `/purchases`, `/car-expenses`, and `/gifts` into Double-Entry Accounting (ADRs 046–048), three recurring bookkeeping workflows still required manual double entry:
+1. Vehicle refuelings logged in `/refuelings` (or imported from Spritmonitor CSV) were disconnected from `Aufwendungen:Fahrtkosten:Auto:Benzin`.
+2. Monthly German Brutto-Netto payroll calculations in `/tax` had to be manually re-typed as multi-split journal entries and flagged for `/tax-items`.
+3. Due recurring schedules (`accounting_scheduled_tx`) only posted on manual click, and Bank CSV import relied solely on exact historical descriptions rather than merchant rules.
+
+### Decision
+1. **Refuelings ↔ Accounting (`I1`)**:
+   - Added `refueling.accounting_transaction_id` (`ON DELETE SET NULL`) and fiscal-year-agnostic `refueling_account_mapping` (pre-seeded `DEFAULT` → `Aufwendungen:Fahrtkosten:Auto:Benzin` / `Aktiva:Barvermögen:Girokonto`, with optional per-`FuelType` overrides) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_3.sql`](src/main/resources/migration_2026-12-25_3.sql).
+   - Built [`RefuelingAccountingService.java`](src/main/java/de/oberamsystems/slm/service/RefuelingAccountingService.java), updated [`RefuelingController.java`](src/main/java/de/oberamsystems/slm/controller/RefuelingController.java) & [`refuelings.html`](src/main/resources/templates/refuelings.html) (Account Mapping modal, Import from Accounting modal, 1-click Book / Booked badge, *"Also book in Accounting"* checkbox on both create and Spritmonitor CSV import), and added 3 MCP tools to [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java).
+2. **Payroll ↔ Accounting & `/tax-items` (`I2`)**:
+   - Added `payroll_account_mapping` pre-seeded with exact `GCCA.csv` paths for all 11 payroll components (`NET_PAY`, `REGULAR_GROSS`, `SPECIAL_GROSS`, `LOHNSTEUER`, `SOLI`, `KIRCHENSTEUER`, `KV`, `PV`, `RV`, `AV`, `STUDENT_KV_PV`).
+   - Built [`PayrollAccountingService.java`](src/main/java/de/oberamsystems/slm/service/PayrollAccountingService.java) posting balanced multi-split payslips (`num = PAYROLL-YYYY-MM-<shortContractId>` duplicate guard), automatically flagging gross/tax/SV splits with `taxRelevant = true` for `/tax-items`, and posting `Werkstudent` `selfPaidStudentKvPv` as a separate 2-split transaction (`*-STUKV`). Added UI modals on [`tax.html`](src/main/resources/templates/tax.html) / [`TaxController.java`](src/main/java/de/oberamsystems/slm/controller/TaxController.java) and 3 MCP tools to [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java).
+3. **Auto-Post Scheduled Transactions & Bank CSV Categorization Rules (`I5`)**:
+   - Added `accounting_scheduled_tx.auto_post` (preserved across fiscal-year rollover in [`AccountingBookService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java)) and `AccountingScheduledService.postDueAutoSchedules()` invoked daily at 06:00 AM by [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java).
+   - Added `accounting_bank_import_rule` (`CONTAINS`/`REGEX`, `ANY`/`EXPENSE`/`INCOME`, priority-ordered) and [`AccountingBankImportRuleService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBankImportRuleService.java) evaluated first in [`AccountingTransactionCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTransactionCsvService.java), manageable on [`accounting-import.html`](src/main/resources/templates/accounting-import.html) and via 3 new MCP tools in [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates manual double entry for fuel, monthly payslips, recurring bills, and recurring bank merchants while keeping `/tax-items` and vehicle TCO automatically synchronized.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_3.sql`](src/main/resources/migration_2026-12-25_3.sql) before deploying.

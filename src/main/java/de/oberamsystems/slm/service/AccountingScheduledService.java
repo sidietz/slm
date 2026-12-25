@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +24,8 @@ import de.oberamsystems.slm.model.ScheduleFrequency;
 
 @Service
 public class AccountingScheduledService {
+
+	private static final Logger log = LoggerFactory.getLogger(AccountingScheduledService.class);
 
 	private final AccountingScheduledTxRepository scheduledRepo;
 	private final AccountingTemplateRepository templateRepo;
@@ -69,6 +73,19 @@ public class AccountingScheduledService {
 			LocalDate nextRunDate,
 			@Nullable LocalDate endDate,
 			@Nullable String notes) {
+		return createSchedule(name, templateId, defaultAmount, frequency, nextRunDate, endDate, notes, false);
+	}
+
+	@Transactional
+	public AccountingScheduledTx createSchedule(
+			String name,
+			UUID templateId,
+			@Nullable BigDecimal defaultAmount,
+			ScheduleFrequency frequency,
+			LocalDate nextRunDate,
+			@Nullable LocalDate endDate,
+			@Nullable String notes,
+			boolean autoPost) {
 
 		String cleanName = name.trim();
 		if (cleanName.isEmpty()) {
@@ -94,6 +111,15 @@ public class AccountingScheduledService {
 		sched.setNextRunDate(nextRunDate);
 		sched.setEndDate(endDate);
 		sched.setActive(true);
+		sched.setAutoPost(autoPost);
+		return scheduledRepo.save(sched);
+	}
+
+	@Transactional
+	public AccountingScheduledTx toggleAutoPost(UUID scheduleId) {
+		AccountingScheduledTx sched = scheduledRepo.findById(scheduleId)
+				.orElseThrow(() -> new IllegalArgumentException("Schedule not found: " + scheduleId));
+		sched.setAutoPost(!sched.isAutoPost());
 		return scheduledRepo.save(sched);
 	}
 
@@ -155,6 +181,29 @@ public class AccountingScheduledService {
 				.findByTemplateBookIdAndActiveTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(bookId, asOf);
 		for (AccountingScheduledTx sched : due) {
 			posted.add(postSchedule(Objects.requireNonNull(sched.getId())));
+		}
+		return posted;
+	}
+
+	@Transactional
+	public List<AccountingTransaction> postDueAutoSchedules() {
+		return postDueAutoSchedules(LocalDate.now(TimeZoneConfig.getZoneId()));
+	}
+
+	@Transactional
+	public List<AccountingTransaction> postDueAutoSchedules(LocalDate asOf) {
+		List<AccountingTransaction> posted = new ArrayList<>();
+		List<AccountingScheduledTx> due = scheduledRepo
+				.findByActiveTrueAndAutoPostTrueAndNextRunDateLessThanEqualOrderByNextRunDateAsc(asOf);
+		for (AccountingScheduledTx sched : due) {
+			if (sched.getTemplate().getBook().isClosed()) {
+				continue;
+			}
+			try {
+				posted.add(postSchedule(Objects.requireNonNull(sched.getId())));
+			} catch (Exception ex) {
+				log.warn("Auto-post failed for scheduled transaction '{}': {}", sched.getName(), ex.getMessage());
+			}
 		}
 		return posted;
 	}

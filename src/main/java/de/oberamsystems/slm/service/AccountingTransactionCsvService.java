@@ -11,18 +11,25 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
+import de.oberamsystems.slm.model.AccountingAccount;
+import de.oberamsystems.slm.model.AccountingAccountRepository;
+import de.oberamsystems.slm.model.AccountingBankImportRule;
 import de.oberamsystems.slm.model.AccountingSplit;
 import de.oberamsystems.slm.model.AccountingTransaction;
 import de.oberamsystems.slm.model.AccountingTransactionRepository;
+import de.oberamsystems.slm.service.AccountingBankImportRuleService.RuleMatch;
 
 @Service
 public class AccountingTransactionCsvService {
@@ -43,17 +50,24 @@ public class AccountingTransactionCsvService {
 			BigDecimal amount,
 			@Nullable String memo,
 			boolean possibleDuplicate,
-			@Nullable UUID suggestedCounterAccountId) {
+			@Nullable UUID suggestedCounterAccountId,
+			@Nullable String matchedRuleName) {
 	}
 
 	private final AccountingTransactionRepository transactionRepo;
+	private final AccountingAccountRepository accountRepo;
 	private final AccountingService accountingService;
+	private final AccountingBankImportRuleService bankImportRuleService;
 
 	public AccountingTransactionCsvService(
 			AccountingTransactionRepository transactionRepo,
-			AccountingService accountingService) {
+			AccountingAccountRepository accountRepo,
+			AccountingService accountingService,
+			AccountingBankImportRuleService bankImportRuleService) {
 		this.transactionRepo = transactionRepo;
+		this.accountRepo = accountRepo;
 		this.accountingService = accountingService;
+		this.bankImportRuleService = bankImportRuleService;
 	}
 
 	public String exportTransactionsCsv(List<AccountingTransaction> transactions) {
@@ -89,6 +103,19 @@ public class AccountingTransactionCsvService {
 				if (targetAccountId.equals(sp.getAccount().getId())) {
 					existingKeys.add(tx.getEntryDate() + "|" + sp.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString());
 				}
+			}
+		}
+
+		// Preload active categorization rules and target book's postable account lookup map
+		List<AccountingBankImportRule> activeRules = bankImportRuleService.listActive();
+		Map<String, UUID> accountIdsByFullNameLower = new HashMap<>();
+		AccountingAccount targetAcc = accountRepo.findById(targetAccountId).orElse(null);
+		List<AccountingAccount> candidateAccounts = (targetAcc != null && targetAcc.getBook().getId() != null)
+				? accountRepo.findByBookIdAndPlaceholderFalseOrderByFullNameAsc(targetAcc.getBook().getId())
+				: accountRepo.findByPlaceholderFalseOrderByFullNameAsc();
+		for (AccountingAccount acc : candidateAccounts) {
+			if (acc.getId() != null && !acc.getId().equals(targetAccountId)) {
+				accountIdsByFullNameLower.put(acc.getFullName().trim().toLowerCase(Locale.ROOT), acc.getId());
 			}
 		}
 
@@ -147,12 +174,18 @@ public class AccountingTransactionCsvService {
 					memo = null;
 				}
 
-				String dupKey = date + "|" + amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+				BigDecimal scaledAmount = amount.setScale(2, RoundingMode.HALF_UP);
+				String dupKey = date + "|" + scaledAmount.toPlainString();
 				boolean possibleDup = existingKeys.contains(dupKey);
-				UUID suggestedCounter = accountingService.suggestCounterAccountId(desc, targetAccountId);
+				RuleMatch ruleMatch = bankImportRuleService.matchFirst(
+						activeRules, desc, memo, scaledAmount, accountIdsByFullNameLower);
+				@Nullable UUID suggestedCounter = ruleMatch != null
+						? ruleMatch.accountId()
+						: accountingService.suggestCounterAccountId(desc, targetAccountId);
+				@Nullable String matchedRuleName = ruleMatch != null ? ruleMatch.ruleName() : null;
 
-				result.add(new ParsedBankRow(rowNum++, date, desc, amount.setScale(2, RoundingMode.HALF_UP),
-						memo, possibleDup, suggestedCounter));
+				result.add(new ParsedBankRow(rowNum++, date, desc, scaledAmount,
+						memo, possibleDup, suggestedCounter, matchedRuleName));
 			}
 		}
 		return result;

@@ -114,6 +114,9 @@ public class Refueling {
 	@Column(name = "note", columnDefinition = "TEXT")
 	private @Nullable String note;
 
+	@Column(name = "accounting_transaction_id", columnDefinition = "uuid")
+	private @Nullable UUID accountingTransactionId;
+
 	@Column(name = "created_at", columnDefinition = "TIMESTAMPTZ")
 	private OffsetDateTime createdAt = OffsetDateTime.now(TimeZoneConfig.getZoneId());
 
@@ -323,6 +326,14 @@ public class Refueling {
 
 	public void setNote(@Nullable String note) {
 		this.note = note;
+	}
+
+	public @Nullable UUID getAccountingTransactionId() {
+		return accountingTransactionId;
+	}
+
+	public void setAccountingTransactionId(@Nullable UUID accountingTransactionId) {
+		this.accountingTransactionId = accountingTransactionId;
 	}
 
 	public OffsetDateTime getCreatedAt() {
