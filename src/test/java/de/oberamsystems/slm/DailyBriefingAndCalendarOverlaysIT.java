@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -148,6 +150,7 @@ public class DailyBriefingAndCalendarOverlaysIT extends AbstractIntegrationTest 
 		calDavProperties.setBaseUrl("http://nextcloud.local/remote.php/dav");
 		calDavProperties.setUsername("simon");
 		calDavProperties.setPassword("app-secret");
+		calDavProperties.setCalendarReadOnly(true);
 
 		when(calDavClient.putCalendarObject(anyString(), anyString(), any(), anyBoolean()))
 				.thenReturn(new PutResult(201, "etag-new"));
@@ -294,7 +297,95 @@ public class DailyBriefingAndCalendarOverlaysIT extends AbstractIntegrationTest 
 	}
 
 	@Test
+	void calDavCalendarReadOnlyByDefaultBlocksEventWritesWhileKeepingTasksMutable() throws Exception {
+		assertTrue(calDavProperties.isCalendarReadOnly());
+		assertFalse(calDavProperties.isCalendarWritable());
+
+		ZoneId zone = TimeZoneConfig.getZoneId();
+		LocalDate today = LocalDate.now(zone);
+		OffsetDateTime todayNoon = today.atTime(12, 0).atZone(zone).toOffsetDateTime();
+
+		CalDavCalendar cal = new CalDavCalendar();
+		cal.setHref("/remote.php/dav/calendars/simon/readonly-cal/");
+		cal.setDisplayName("Personal RO");
+		cal.setColor("#6366f1");
+		cal.setSupportsEvents(true);
+		cal.setSupportsTasks(true);
+		cal.setEnabled(true);
+		cal = calendarRepo.saveAndFlush(cal);
+		UUID calId = Objects.requireNonNull(cal.getId());
+
+		CalDavEvent ev = new CalDavEvent();
+		ev.setCalendar(cal);
+		ev.setUid("ro-event-1");
+		ev.setHref(cal.getHref() + "ro-event-1.ics");
+		ev.setSummary("Immutable Meeting");
+		ev.setStartTime(todayNoon);
+		ev.setEndTime(todayNoon.plusHours(1));
+		ev = eventRepo.saveAndFlush(ev);
+		UUID eventId = Objects.requireNonNull(ev.getId());
+
+		// 1. UI renders Events Read-Only indicator and disabled New Event button
+		mockMvc.perform(get("/calendar"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Events Read-Only")))
+				.andExpect(content().string(containsString("window.slmCalDavCalendarWritable = false")));
+
+		// 2. JSON feed marks CalDAV events as non-editable
+		String startIso = today.minusDays(1).atStartOfDay(zone).toOffsetDateTime().toString();
+		String endIso = today.plusDays(2).atStartOfDay(zone).toOffsetDateTime().toString();
+		mockMvc.perform(get("/calendar/api/events")
+						.param("start", startIso)
+						.param("end", endIso)
+						.param("includeBirthdays", "false")
+						.param("includeAppointments", "false")
+						.param("includeExams", "false")
+						.param("includeBills", "false"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].editable").value(false))
+				.andExpect(jsonPath("$[0].extendedProps.editable").value(false));
+
+		// 3. Move API returns 403 Forbidden
+		mockMvc.perform(post("/calendar/api/events/" + eventId + "/move")
+						.with(csrf())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"start\":\"2026-12-29T11:00:00+01:00\",\"end\":\"2026-12-29T12:00:00+01:00\",\"allDay\":false}"))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.status").value("ERROR"));
+
+		// 4. Service & MCP event mutations fail with IllegalStateException and never hit CalDavClient
+		assertThrows(IllegalStateException.class, () ->
+				mcpCalendarTools.createNextcloudEvent(
+						"Blocked", "2026-12-28T09:00", "2026-12-28T10:00", false, "Personal RO", null, null));
+		assertThrows(IllegalStateException.class, () ->
+				mcpCalendarTools.updateNextcloudEvent(
+						eventId.toString(), "Blocked Update", "2026-12-28T09:00", "2026-12-28T10:00", false, null, null));
+		assertThrows(IllegalStateException.class, () ->
+				mcpCalendarTools.deleteNextcloudEvent(eventId.toString()));
+
+		verify(calDavClient, never()).putCalendarObject(anyString(), anyString(), any(), anyBoolean());
+		verify(calDavClient, never()).deleteCalendarObject(anyString(), any());
+		assertTrue(eventRepo.existsById(eventId));
+
+		// 5. MCP listCalDavCalendars exposes eventsReadOnly=true
+		List<Map<String, Object>> listedCals = mcpCalendarTools.listCalDavCalendars();
+		assertTrue(listedCals.stream().anyMatch(m -> "Personal RO".equals(m.get("displayName")) && Boolean.TRUE.equals(m.get("eventsReadOnly"))));
+
+		// 6. VTODO tasks remain completely mutable while calendar events are read-only
+		CalDavTask task = calDavSyncService.createTask(calId, "Still Mutable Task", null, today, 1, null);
+		CalDavTask toggled = calDavSyncService.toggleTaskCompleted(Objects.requireNonNull(task.getId()));
+		assertTrue(toggled.isCompleted());
+		CalDavTask edited = calDavSyncService.updateTask(
+				Objects.requireNonNull(task.getId()), "Edited While Events RO", "Works!", today.plusDays(1), 5, null);
+		assertEquals("Edited While Events RO", edited.getSummary());
+		calDavSyncService.deleteTask(Objects.requireNonNull(task.getId()));
+		assertFalse(taskRepo.existsById(Objects.requireNonNull(task.getId())));
+	}
+
+	@Test
 	void calDavEventAndTaskFullWriteBackMoveAndMcpToolsWork() throws Exception {
+		calDavProperties.setCalendarReadOnly(false);
+
 		CalDavCalendar cal = new CalDavCalendar();
 		cal.setHref("/remote.php/dav/calendars/simon/work/");
 		cal.setDisplayName("Work");

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${plan.title} + ' | Learning Plan | SLM'">Learning Plan | SLM</title>
+    <link th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link th:href="@{/css/slm.css}" rel="stylesheet" />
+    <script th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --slm-academic-gradient: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+        }
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        .header-detail {
+            background: var(--slm-academic-gradient);
+            color: white;
+            padding: 2.25rem 0;
+            margin-bottom: 2rem;
+            border-radius: 0 0 1.5rem 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(2, 132, 199, 0.3);
+        }
+        .topic-md p:last-child, .topic-md ul:last-child { margin-bottom: 0; }
+        .star-rating { color: #f59e0b; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <header class="header-detail">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                        <a th:if="${plan.course != null}" th:href="@{'/courses/' + ${plan.course.id}}"
+                           class="badge bg-white text-primary text-decoration-none fw-bold">
+                            <i class="bi bi-mortarboard me-1"></i><span th:text="${plan.course.title}">Course</span>
+                        </a>
+                        <span th:if="${plan.course == null}" class="badge bg-light text-dark">Standalone Plan</span>
+                        <span class="badge bg-info-subtle text-white" th:text="${plan.status.name()}">IN_PROGRESS</span>
+                        <span th:if="${plan.targetDate != null}" class="badge bg-warning text-dark">
+                            <i class="bi bi-calendar-event me-1"></i>Target: <span th:text="${#temporals.format(plan.targetDate, 'dd.MM.yyyy')}"></span>
+                            <span th:if="${plan.daysUntilTarget != null and plan.daysUntilTarget >= 0}" th:text="' (' + ${plan.daysUntilTarget} + 'd)'"></span>
+                        </span>
+                    </div>
+                    <h1 class="h2 fw-bold mb-1" th:text="${plan.title}">Learning Plan</h1>
+                    <p class="mb-0 text-white-50" th:if="${plan.description != null}" th:text="${plan.description}"></p>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-light fw-semibold text-primary shadow-sm" onclick="openAddTopicModal()">
+                        <i class="bi bi-plus-circle-fill me-1"></i> Add Topic
+                    </button>
+                    <form th:if="${plan.course != null and !#lists.isEmpty(courseNotes)}"
+                          th:action="@{/learning-plans/generate}" method="post" class="d-inline"
+                          onsubmit="return confirm('Generate and append study topics from this course\'s recorded lecture notes?');">
+                        <input type="hidden" name="courseId" th:value="${plan.course.id}" />
+                        <input type="hidden" name="existingPlanId" th:value="${plan.id}" />
+                        <input type="hidden" name="useAi" value="true" />
+                        <button type="submit" class="btn btn-warning text-dark fw-semibold shadow-sm">
+                            <i class="bi bi-magic me-1"></i> Append from Notes
+                        </button>
+                    </form>
+                    <button type="button" class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#editPlanModal">
+                        <i class="bi bi-pencil-square me-1"></i> Edit Plan
+                    </button>
+                    <a href="/learning-plans" class="btn btn-outline-light">
+                        <i class="bi bi-arrow-left me-1"></i> All Plans
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- Progress & Status Summary Card -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <div class="fw-bold text-dark">
+                        Mastery Progress:
+                        <span class="text-primary" th:text="${masteredTopics} + ' / ' + ${totalTopics} + ' topics (' + ${progressPercent} + '%)'">0 / 0 (0%)</span>
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap align-items-center">
+                        <span th:each="st : ${topicStatuses}" class="badge rounded-pill" th:classappend="${st.badgeCssClass}">
+                            <i class="bi me-1" th:classappend="${st.bootstrapIcon}"></i>
+                            <span th:text="${st.displayName} + ': ' + ${statusCounts.get(st)}"></span>
+                        </span>
+                        <span th:if="${remainingMinutes > 0}" class="badge bg-light text-dark border">
+                            <i class="bi bi-hourglass-split me-1"></i>
+                            <span th:text="${(remainingMinutes / 60)} + 'h ' + ${(remainingMinutes % 60)} + 'm remaining'"></span>
+                        </span>
+                    </div>
+                </div>
+                <div class="progress" style="height: 12px; border-radius: 6px;">
+                    <div class="progress-bar" th:classappend="${progressPercent == 100 ? 'bg-success' : 'bg-primary'}"
+                         role="progressbar" th:style="'width:' + ${progressPercent} + '%'"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Topics Checklist -->
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h5 class="mb-0 fw-bold"><i class="bi bi-list-task text-primary me-2"></i>Subject Matter &amp; Study Topics</h5>
+                <div class="d-flex gap-2 align-items-center">
+                    <button type="button" class="btn btn-sm btn-outline-secondary active topic-filter-btn" onclick="filterTopics('ALL', this)">All</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary topic-filter-btn" onclick="filterTopics('OPEN', this)">Not Mastered</button>
+                    <button type="button" class="btn btn-sm btn-outline-success topic-filter-btn" onclick="filterTopics('MASTERED', this)">Mastered</button>
+                </div>
+            </div>
+
+            <div class="list-group list-group-flush" th:if="${!#lists.isEmpty(topics)}">
+                <div th:each="t, stat : ${topics}"
+                     class="list-group-item p-3 topic-row"
+                     th:data-status="${t.status.name()}"
+                     th:classappend="${t.status.name() == 'MASTERED' ? 'bg-light' : ''}">
+                    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+                        <div class="d-flex align-items-start gap-3 flex-grow-1">
+                            <!-- 1-Click Status Cycle Button -->
+                            <form th:action="@{'/learning-plans/' + ${plan.id} + '/topics/' + ${t.id} + '/status'}" method="post" class="mt-1">
+                                <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent"
+                                        th:title="'Current: ' + ${t.status.displayName} + ' (click to advance to ' + ${t.status.next().displayName} + ')'">
+                                    <i class="bi fs-4"
+                                       th:classappend="${t.status.bootstrapIcon} + ' ' + (${t.status.name() == 'MASTERED' ? 'text-success' : (t.status.name() == 'REVIEW' ? 'text-warning' : (t.status.name() == 'IN_PROGRESS' ? 'text-primary' : 'text-secondary'))})"></i>
+                                </button>
+                            </form>
+
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center flex-wrap gap-2 mb-1">
+                                    <span class="badge bg-light text-muted border font-monospace" th:text="'#' + ${stat.count}">#1</span>
+                                    <span class="fw-bold fs-6"
+                                          th:classappend="${t.status.name() == 'MASTERED' ? 'text-decoration-line-through text-muted' : 'text-dark'}"
+                                          th:text="${t.title}">Topic Title</span>
+                                    <span class="badge rounded-pill" th:classappend="${t.status.badgeCssClass}" th:text="${t.status.displayName}">To Do</span>
+                                    <span class="star-rating" th:title="'Priority ' + ${t.priority} + '/5'">
+                                        <span th:each="i : ${#numbers.sequence(1, t.priority)}">★</span>
+                                    </span>
+                                    <span th:if="${t.estimatedMinutes != null}" class="badge bg-light text-dark border small">
+                                        <i class="bi bi-clock me-1"></i><span th:text="${t.estimatedMinutes} + ' min'">45 min</span>
+                                    </span>
+                                    <span th:if="${t.targetDate != null}" class="badge bg-info-subtle text-info-emphasis small">
+                                        <i class="bi bi-calendar3 me-1"></i><span th:text="${#temporals.format(t.targetDate, 'dd.MM.yyyy')}"></span>
+                                    </span>
+                                    <a th:if="${t.lectureNote != null}" th:href="@{'/notes/' + ${t.lectureNote.id}}"
+                                       class="badge bg-primary-subtle text-primary text-decoration-none small" title="Open source lecture note">
+                                        <i class="bi bi-journal-text me-1"></i>
+                                        <span th:text="${(t.lectureNote.lectureNumber != null ? 'VL #' + t.lectureNote.lectureNumber + ': ' : '') + t.lectureNote.title}">Note</span>
+                                    </a>
+                                </div>
+
+                                <div th:if="${t.details != null and !t.details.isBlank()}"
+                                     class="small text-muted mt-2 p-2 rounded bg-white border topic-md"
+                                     th:data-raw-md="${t.details}"></div>
+                            </div>
+                        </div>
+
+                        <!-- Actions -->
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <!-- Direct Status Dropdown -->
+                            <form th:action="@{'/learning-plans/' + ${plan.id} + '/topics/' + ${t.id} + '/status'}" method="post" class="d-inline">
+                                <select name="status" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()" aria-label="Topic status">
+                                    <option th:each="st : ${topicStatuses}" th:value="${st.name()}" th:text="${st.displayName}" th:selected="${st == t.status}"></option>
+                                </select>
+                            </form>
+
+                            <!-- Track Study Session -->
+                            <a th:href="@{/sessions(prefillType='lecture', prefillComment=${plan.title + ' – ' + t.title})}"
+                               class="btn btn-sm btn-outline-primary" title="Track study session for this topic">
+                                <i class="bi bi-stopwatch"></i>
+                            </a>
+
+                            <!-- Reorder Up/Down -->
+                            <form th:action="@{'/learning-plans/' + ${plan.id} + '/topics/' + ${t.id} + '/move'}" method="post" class="d-inline">
+                                <input type="hidden" name="direction" value="up" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" th:disabled="${stat.first}" title="Move up">
+                                    <i class="bi bi-arrow-up"></i>
+                                </button>
+                            </form>
+                            <form th:action="@{'/learning-plans/' + ${plan.id} + '/topics/' + ${t.id} + '/move'}" method="post" class="d-inline">
+                                <input type="hidden" name="direction" value="down" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" th:disabled="${stat.last}" title="Move down">
+                                    <i class="bi bi-arrow-down"></i>
+                                </button>
+                            </form>
+
+                            <!-- Edit Topic -->
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    th:data-topic-id="${t.id}"
+                                    th:data-title="${t.title}"
+                                    th:data-details="${t.details != null ? t.details : ''}"
+                                    th:data-priority="${t.priority}"
+                                    th:data-status="${t.status.name()}"
+                                    th:data-minutes="${t.estimatedMinutes != null ? t.estimatedMinutes : ''}"
+                                    th:data-target-date="${t.targetDate != null ? #temporals.format(t.targetDate, 'yyyy-MM-dd') : ''}"
+                                    th:data-note-id="${t.lectureNote != null ? t.lectureNote.id : ''}"
+                                    onclick="openEditTopicModal(this)"
+                                    title="Edit topic">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+
+                            <!-- Delete Topic -->
+                            <form th:action="@{'/learning-plans/' + ${plan.id} + '/topics/' + ${t.id} + '/delete'}" method="post" class="d-inline"
+                                  onsubmit="return confirm('Remove this topic from the learning plan?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete topic">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body text-center py-5 text-muted" th:if="${#lists.isEmpty(topics)}">
+                <i class="bi bi-journal-plus fs-1 d-block mb-2"></i>
+                No topics in this learning plan yet. Add subject matter manually or generate from lecture notes.
+            </div>
+        </div>
+    </main>
+
+    <!-- Add / Edit Topic Modal -->
+    <div class="modal fade" id="topicModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold" id="topicModalLabel"><i class="bi bi-plus-circle me-2"></i> Add Study Topic</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="topicForm" th:action="@{'/learning-plans/' + ${plan.id} + '/topics'}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Topic / Subject Matter <span class="text-danger">*</span></label>
+                                <input type="text" id="topicTitleInput" name="title" class="form-control" required placeholder="e.g. Paxos & Raft Consensus" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Priority (1–5)</label>
+                                <select id="topicPriorityInput" name="priority" class="form-select">
+                                    <option value="5">★★★★★ Critical (5)</option>
+                                    <option value="4">★★★★☆ High (4)</option>
+                                    <option value="3" selected>★★★☆☆ Medium (3)</option>
+                                    <option value="2">★★☆☆☆ Low (2)</option>
+                                    <option value="1">★☆☆☆☆ Optional (1)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Estimated Minutes</label>
+                                <input type="number" id="topicMinutesInput" name="estimatedMinutes" class="form-control" min="0" placeholder="e.g. 60" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Target Study Date</label>
+                                <input type="date" id="topicTargetDateInput" name="targetDate" class="form-control" />
+                            </div>
+                            <div class="col-md-6 d-none" id="topicStatusWrap">
+                                <label class="form-label fw-semibold">Status</label>
+                                <select id="topicStatusInput" name="status" class="form-select">
+                                    <option th:each="st : ${topicStatuses}" th:value="${st.name()}" th:text="${st.displayName}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6" th:if="${!#lists.isEmpty(courseNotes)}">
+                                <label class="form-label fw-semibold">Linked Lecture Note</label>
+                                <select id="topicNoteInput" name="lectureNoteId" class="form-select">
+                                    <option value="">-- None --</option>
+                                    <option th:each="n : ${courseNotes}" th:value="${n.id}"
+                                            th:text="${(n.lectureNumber != null ? 'VL #' + n.lectureNumber + ' – ' : '') + n.title}"></option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Details / Sub-Concepts (Markdown supported)</label>
+                                <textarea id="topicDetailsInput" name="details" class="form-control" rows="5" placeholder="- Key definitions&#10;- Formulas & proofs&#10;- Practice exercises"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="topicSubmitBtn" class="btn btn-primary fw-semibold">Save Topic</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Plan Modal -->
+    <div class="modal fade" id="editPlanModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square me-2"></i> Edit Learning Plan</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{'/learning-plans/' + ${plan.id} + '/edit'}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
+                                <input type="text" name="title" class="form-control" th:value="${plan.title}" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Linked Course</label>
+                                <select name="courseId" class="form-select">
+                                    <option value="">-- Standalone Learning Plan --</option>
+                                    <option th:each="c : ${courses}" th:value="${c.id}"
+                                            th:text="${c.title} + (${c.semester != null ? ' (' + c.semester + ')' : ''})"
+                                            th:selected="${plan.course != null and plan.course.id == c.id}"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Target / Exam Date</label>
+                                <input type="date" name="targetDate" class="form-control"
+                                       th:value="${plan.targetDate != null ? #temporals.format(plan.targetDate, 'yyyy-MM-dd') : ''}" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Status</label>
+                                <select name="status" class="form-select">
+                                    <option value="PLANNED" th:selected="${plan.status.name() == 'PLANNED'}">PLANNED</option>
+                                    <option value="IN_PROGRESS" th:selected="${plan.status.name() == 'IN_PROGRESS'}">IN_PROGRESS</option>
+                                    <option value="COMPLETED" th:selected="${plan.status.name() == 'COMPLETED'}">COMPLETED</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Description</label>
+                                <textarea name="description" class="form-control" rows="3" th:text="${plan.description}"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script th:inline="javascript">
+        /*<![CDATA[*/
+        const planId = /*[[${plan.id.toString()}]]*/ '';
+
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof marked !== 'undefined') {
+                document.querySelectorAll('.topic-md').forEach(el => {
+                    const raw = el.getAttribute('data-raw-md') || '';
+                    el.innerHTML = marked.parse(raw);
+                });
+            }
+        });
+
+        function openAddTopicModal() {
+            const form = document.getElementById('topicForm');
+            form.reset();
+            form.action = '/learning-plans/' + encodeURIComponent(planId) + '/topics';
+            document.getElementById('topicModalLabel').innerHTML = '<i class="bi bi-plus-circle me-2"></i> Add Study Topic';
+            document.getElementById('topicSubmitBtn').textContent = 'Add Topic';
+            document.getElementById('topicStatusWrap').classList.add('d-none');
+            document.getElementById('topicPriorityInput').value = '3';
+            new bootstrap.Modal(document.getElementById('topicModal')).show();
+        }
+
+        function openEditTopicModal(btn) {
+            const ds = btn.dataset;
+            const form = document.getElementById('topicForm');
+            form.reset();
+            form.action = '/learning-plans/' + encodeURIComponent(planId) + '/topics/' + encodeURIComponent(ds.topicId) + '/update';
+            document.getElementById('topicModalLabel').innerHTML = '<i class="bi bi-pencil me-2"></i> Edit Study Topic';
+            document.getElementById('topicSubmitBtn').textContent = 'Save Changes';
+            document.getElementById('topicTitleInput').value = ds.title || '';
+            document.getElementById('topicDetailsInput').value = ds.details || '';
+            document.getElementById('topicPriorityInput').value = ds.priority || '3';
+            document.getElementById('topicMinutesInput').value = ds.minutes || '';
+            document.getElementById('topicTargetDateInput').value = ds.targetDate || '';
+            document.getElementById('topicStatusInput').value = ds.status || 'TODO';
+            document.getElementById('topicStatusWrap').classList.remove('d-none');
+            const noteSel = document.getElementById('topicNoteInput');
+            if (noteSel) {
+                noteSel.value = ds.noteId || '';
+            }
+            new bootstrap.Modal(document.getElementById('topicModal')).show();
+        }
+
+        function filterTopics(mode, btn) {
+            document.querySelectorAll('.topic-filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.topic-row').forEach(row => {
+                const st = row.getAttribute('data-status');
+                const show = mode === 'ALL'
+                    || (mode === 'MASTERED' && st === 'MASTERED')
+                    || (mode === 'OPEN' && st !== 'MASTERED');
+                row.style.display = show ? '' : 'none';
+            });
+        }
+        /*]]>*/
+    </script>
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

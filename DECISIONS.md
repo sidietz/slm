@@ -1872,9 +1872,35 @@ Accepted (v0.0.4)
 2. **SLM Native Overlays & Full CalDAV Write-Back (`I4`)**:
    - Extended `/calendar/api/events` in [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) with toggleable overlays (`includeBirthdays`, `includeAppointments`, `includeExams`, `includeBills`) color-coded distinctly and linked directly to their SLM hubs.
    - Added HTTP `DELETE` (`deleteCalendarObject`) to [`CalDavClient.java`](src/main/java/de/oberamsystems/slm/service/CalDavClient.java), lossless `VEVENT` create/update and `VTODO` detail/reparenting mutations to [`CalDavIcalService.java`](src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java), and `createEvent`/`updateEvent`/`deleteEvent`/`updateTask`/`deleteTask` to [`CalDavSyncService.java`](src/main/java/de/oberamsystems/slm/service/CalDavSyncService.java) (enforcing the 0/1-level subtask invariant).
-   - Upgraded [`calendar.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/calendar.html) with overlay toggle pills, Create/Edit/Delete modals for events & tasks, FullCalendar drag-and-drop/resize (`POST /calendar/api/events/{id}/move` for non-recurring Nextcloud events), and 1-click **"Track Session"** links pre-filling `#newSessionModal` on [`sessions.html`](src/main/resources/templates/sessions.html).
+   - Upgraded [`calendar.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/calendar.html) with overlay toggle pills, Create/Edit/Delete modals for events & tasks, FullCalendar drag-and-drop/resize (`POST /calendar/api/events/{id}/move` for non-recurring Nextcloud events), and 1-click **"Track Session"** links pre-filling `#newSessionModal` on [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html).
+   - Added opt-in calendar write protection via `slm.caldav.calendar-read-only` (`SLM_CALDAV_CALENDAR_READ_ONLY`, **default `true`**) in [`CalDavProperties.java`](src/main/java/de/oberamsystems/slm/config/CalDavProperties.java) so Nextcloud `VEVENT` calendars remain read-only by default (disabling UI create/edit/delete/drag controls and rejecting `VEVENT` mutations across REST, service, and MCP layers) while keeping `VTODO` tasks fully mutable.
    - Extended [`McpCalendarTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpCalendarTools.java) with `getDailyBriefing`, `createNextcloudEvent`, `updateNextcloudEvent`, `deleteNextcloudEvent`, `updateNextcloudTask`, and `deleteNextcloudTask`.
 
 ### Consequences & Trade-offs
-- **Benefits**: Zero schema migrations; turns `/` into an actionable morning dashboard and `/calendar` into a unified two-way calendar/task hub with native SLM overlays and direct session tracking.
-- **Constraints**: Drag-and-drop rescheduling is intentionally restricted to non-recurring CalDAV events (recurring series require explicit modal editing to avoid unintended `RRULE` overrides).
+- **Benefits**: Zero schema migrations; turns `/` into an actionable morning dashboard and `/calendar` into a unified calendar/task hub with native SLM overlays, safe read-only calendar defaults, and direct session tracking.
+- **Constraints**: Calendar `VEVENT` mutations require explicitly setting `slm.caldav.calendar-read-only=false` (`SLM_CALDAV_CALENDAR_READ_ONLY=false`). Drag-and-drop rescheduling is intentionally restricted to non-recurring CalDAV events (recurring series require explicit modal editing to avoid unintended `RRULE` overrides).
+
+---
+
+## ADR 052: Learning Plans (*Lernpläne*) & Hybrid AI/Structured Generation from Lecture Notes
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+SLM tracked university [`Course`](src/main/java/de/oberamsystems/slm/model/Course.java) entities, [`LectureSession`](src/main/java/de/oberamsystems/slm/model/LectureSession.java) study logs, and Markdown [`LectureNote`](src/main/java/de/oberamsystems/slm/model/LectureNote.java) records, but lacked a dedicated *Lernplan* (Learning Plan) structure to break down exam subject matter into prioritized, trackable topics—and lacked an automated way (including via MCP) to synthesize a learning plan directly from recorded lecture notes.
+
+### Decision
+1. **Schema & Mutable Entities (`migration_2026-12-25_4.sql`)**:
+   - Added UUIDv7 tables `learning_plan` (optionally linked to `course(id) ON DELETE SET NULL` to support both university courses and standalone self-study plans, reusing `status_type`) and `learning_plan_topic` (`CHECK`-constrained `VARCHAR(20)` status `TODO`/`IN_PROGRESS`/`REVIEW`/`MASTERED`, `priority 1..5`, `estimated_minutes`, `target_date`, `sort_order`, Markdown `details`, and traceability FK `lecture_note_id REFERENCES lecture_note(id) ON DELETE SET NULL`) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_4.sql`](src/main/resources/migration_2026-12-25_4.sql).
+2. **Hybrid Generation Engine (`LearningPlanGeneratorService`)**:
+   - Supports generating a learning plan for an entire `Course` or filtering to a single lecture (`lectureNumber` or `lectureNoteId`), as well as appending topics into an `existingPlanId`.
+   - Uses Spring AI's configured `ChatModel` (`useAi = true`) to synthesize structured JSON study topics in the notes' language, automatically falling back to deterministic Markdown heading (`##`/`###`) + key-concept + homework extraction whenever the LLM is unavailable, disabled (`useAi = false`), or returns invalid JSON.
+   - Automatically distributes per-topic `target_date` pacing across the remaining days before the plan/exam target date.
+3. **Web Hub & MCP Tools**:
+   - Built [`LearningPlanController.java`](src/main/java/de/oberamsystems/slm/controller/LearningPlanController.java), [`learning-plans.html`](src/main/resources/templates/learning-plans.html), and [`learning-plan-detail.html`](src/main/resources/templates/learning-plan-detail.html) (1-click status cycle, reordering, Markdown details rendering, source-note chips, and **Track Study Session** pre-fill), plus a **Learning Plans** card & 1-click **Generate** button in [`course-detail.html`](src/main/resources/templates/course-detail.html).
+   - Extended [`McpAcademicTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAcademicTools.java) with `generateLearningPlanFromLectureNotes`, `listLearningPlans`, `getLearningPlan`, `createLearningPlan`, `addLearningPlanTopic`, `updateLearningPlanTopicStatus`, `deleteLearningPlan`, and `getLectureNote`.
+
+### Consequences & Trade-offs
+- **Benefits**: Turns recorded lecture notes into an actionable, paced exam study checklist with full traceability back to source notes, works both offline (deterministic extraction) and with local/remote LLMs, and supports standalone non-university learning plans.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_4.sql`](src/main/resources/migration_2026-12-25_4.sql) before deploying.

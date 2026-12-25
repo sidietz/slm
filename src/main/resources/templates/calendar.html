@@ -129,11 +129,19 @@
                        th:style="${selectedCalendarId != null and selectedCalendarId.equals(cal.id)} ? ('background-color:' + ${cal.effectiveColor} + ';color:#fff;border-color:' + ${cal.effectiveColor}) : ('background-color:#fff;color:#212529;border-left:5px solid ' + ${cal.effectiveColor})"
                        th:text="${cal.displayName}">Calendar</a>
                 </div>
-                <button type="button" class="btn btn-sm btn-success fw-semibold"
-                        onclick="openCreateEventModal()"
-                        th:disabled="${!caldavConfigured or #lists.isEmpty(eventCalendars)}">
-                    <i class="bi bi-calendar-plus me-1"></i>New Event
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <span th:if="${caldavConfigured and caldavCalendarReadOnly}"
+                          class="badge bg-secondary-subtle text-secondary border px-2 py-2"
+                          title="Set slm.caldav.calendar-read-only=false to enable creating, editing, or deleting Nextcloud events">
+                        <i class="bi bi-lock-fill me-1"></i>Events Read-Only
+                    </span>
+                    <button type="button" id="newEventBtn" class="btn btn-sm btn-success fw-semibold"
+                            onclick="openCreateEventModal()"
+                            th:disabled="${!caldavCalendarWritable or #lists.isEmpty(eventCalendars)}"
+                            th:title="${caldavCalendarReadOnly ? 'Calendar events are read-only (slm.caldav.calendar-read-only=true)' : 'Create a new Nextcloud event'}">
+                        <i class="bi bi-calendar-plus me-1"></i>New Event
+                    </button>
+                </div>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
                 <span class="small text-muted fw-semibold text-uppercase">SLM Overlays:</span>
@@ -426,6 +434,16 @@
                         <div class="small text-muted" th:if="${caldavConfigured}">
                             Endpoint: <code th:text="${caldavHomeUrl}">https://...</code>
                         </div>
+                        <div class="mt-2 d-flex gap-2 flex-wrap" th:if="${caldavConfigured}">
+                            <span class="badge border"
+                                  th:classappend="${caldavCalendarReadOnly ? 'bg-secondary-subtle text-secondary' : 'bg-success-subtle text-success'}">
+                                <i class="bi me-1" th:classappend="${caldavCalendarReadOnly ? 'bi-lock-fill' : 'bi-pencil-square'}"></i>
+                                <span th:text="${caldavCalendarReadOnly ? 'Calendar Events: Read-Only' : 'Calendar Events: Read/Write'}"></span>
+                            </span>
+                            <span class="badge bg-success-subtle text-success border">
+                                <i class="bi bi-check2-square me-1"></i>Tasks (VTODO): Read/Write
+                            </span>
+                        </div>
                         <div class="small text-muted" th:if="${!caldavConfigured}">
                             Configure <code>SLM_CALDAV_ENABLED=true</code>, <code>SLM_CALDAV_BASE_URL</code>, <code>SLM_CALDAV_USERNAME</code>, and <code>SLM_CALDAV_PASSWORD</code>.
                         </div>
@@ -545,8 +563,8 @@
                             <i class="bi bi-pencil me-1"></i>Edit
                         </button>
                         <form id="evModalDeleteForm" method="post" class="d-inline d-none"
-                              onsubmit="return confirm('Delete this event from Nextcloud?');">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                              onsubmit="return confirmDeleteCalDavEvent();">
+                            <button type="submit" id="evModalDeleteBtn" class="btn btn-sm btn-outline-danger">
                                 <i class="bi bi-trash me-1"></i>Delete
                             </button>
                         </form>
@@ -790,6 +808,7 @@
         }
 
         function openCreateEventModal() {
+            if (!window.slmCalDavCalendarWritable) return;
             const form = document.getElementById('eventEditorForm');
             form.reset();
             form.action = '/calendar/events';
@@ -810,7 +829,7 @@
         }
 
         function openEditEventFromDetail() {
-            if (!currentDetailEvent) return;
+            if (!window.slmCalDavCalendarWritable || !currentDetailEvent) return;
             const detailModal = bootstrap.Modal.getInstance(document.getElementById('eventDetailModal'));
             if (detailModal) detailModal.hide();
 
@@ -832,17 +851,23 @@
             toggleEventAllDayInputs();
             new bootstrap.Modal(document.getElementById('eventEditorModal')).show();
         }
+
+        function confirmDeleteCalDavEvent() {
+            if (!window.slmCalDavCalendarWritable) return false;
+            return confirm('Delete this event from Nextcloud?');
+        }
     </script>
 
     <script th:if="${activeTab == 'CALENDAR'}" src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
     <script th:if="${activeTab == 'CALENDAR'}" th:inline="javascript">
         /*<![CDATA[*/
+        window.slmCalDavCalendarWritable = /*[[${caldavCalendarWritable}]]*/ false;
         document.addEventListener('DOMContentLoaded', function () {
             const calEl = document.getElementById('slmFullCalendar');
             if (!calEl || typeof FullCalendar === 'undefined') return;
 
             const selectedCalId = /*[[${selectedCalendarId != null ? selectedCalendarId.toString() : ''}]]*/ '';
-            const caldavConfigured = /*[[${caldavConfigured}]]*/ false;
+            const caldavCalendarWritable = Boolean(window.slmCalDavCalendarWritable);
             const csrfMeta = document.querySelector('meta[name="_csrf"]');
             const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
 
@@ -856,7 +881,7 @@
 
             async function handleMoveOrResize(info) {
                 const p = info.event.extendedProps || {};
-                if (p.source !== 'CALDAV' || !p.eventId) {
+                if (!caldavCalendarWritable || p.source !== 'CALDAV' || !p.eventId) {
                     info.revert();
                     return;
                 }
@@ -885,7 +910,7 @@
                 initialView: 'dayGridMonth',
                 firstDay: 1,
                 locale: 'de',
-                editable: caldavConfigured,
+                editable: caldavCalendarWritable,
                 headerToolbar: {
                     left: 'prev,next today',
                     center: 'title',
@@ -955,12 +980,22 @@
                         trackGroup.classList.add('d-none');
                     }
 
-                    const canMutate = isCalDav && caldavConfigured && Boolean(p.eventId);
-                    document.getElementById('evModalEditBtn').classList.toggle('d-none', !canMutate);
+                    const isCalDavEvent = isCalDav && Boolean(p.eventId);
+                    const editBtn = document.getElementById('evModalEditBtn');
                     const delForm = document.getElementById('evModalDeleteForm');
-                    delForm.classList.toggle('d-none', !canMutate);
-                    if (canMutate) {
-                        delForm.action = '/calendar/events/' + encodeURIComponent(p.eventId) + '/delete';
+                    const delBtn = document.getElementById('evModalDeleteBtn');
+                    const readOnlyHint = 'Calendar events are read-only (slm.caldav.calendar-read-only=true)';
+
+                    editBtn.classList.toggle('d-none', !isCalDavEvent);
+                    delForm.classList.toggle('d-none', !isCalDavEvent);
+                    if (isCalDavEvent) {
+                        editBtn.disabled = !caldavCalendarWritable;
+                        editBtn.title = caldavCalendarWritable ? 'Edit event on Nextcloud' : readOnlyHint;
+                        delBtn.disabled = !caldavCalendarWritable;
+                        delBtn.title = caldavCalendarWritable ? 'Delete event from Nextcloud' : readOnlyHint;
+                        delForm.action = caldavCalendarWritable
+                            ? ('/calendar/events/' + encodeURIComponent(p.eventId) + '/delete')
+                            : '#';
                     }
 
                     new bootstrap.Modal(document.getElementById('eventDetailModal')).show();

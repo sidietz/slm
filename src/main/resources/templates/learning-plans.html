@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Learning Plans (Lernpläne) | SLM</title>
+    <link th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link th:href="@{/css/slm.css}" rel="stylesheet" />
+    <script th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}" defer></script>
+    <style>
+        :root {
+            --slm-academic-gradient: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+        }
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        .header-academic {
+            background: var(--slm-academic-gradient);
+            color: white;
+            padding: 2.5rem 0;
+            margin-bottom: 2rem;
+            border-radius: 0 0 1.5rem 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(2, 132, 199, 0.3);
+        }
+        .metric-card, .plan-card {
+            border: none;
+            border-radius: 1rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .plan-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 20px -3px rgba(0, 0, 0, 0.09);
+        }
+    </style>
+</head>
+<body>
+    <header class="header-academic">
+        <div class="container">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div>
+                    <h1 class="h2 fw-bold mb-1"><i class="bi bi-card-checklist me-2"></i> Learning Plans (Lernpläne)</h1>
+                    <p class="mb-0 text-white-50">Organize exam subject matter, track topic mastery, and auto-generate plans from lecture notes</p>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-warning fw-semibold text-dark shadow-sm" data-bs-toggle="modal" data-bs-target="#generatePlanModal"
+                            th:disabled="${#lists.isEmpty(courses)}">
+                        <i class="bi bi-magic me-1"></i> Generate from Notes
+                    </button>
+                    <button class="btn btn-light fw-semibold shadow-sm text-primary" data-bs-toggle="modal" data-bs-target="#newPlanModal">
+                        <i class="bi bi-plus-circle-fill me-1"></i> New Learning Plan
+                    </button>
+                    <a href="/courses" class="btn btn-outline-light">
+                        <i class="bi bi-mortarboard me-1"></i> Courses
+                    </a>
+                    <a href="/" class="btn btn-outline-light" title="Home">
+                        <i class="bi bi-house-door-fill"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}">Success</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}">Error</span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <!-- KPI Row -->
+        <section class="row g-3 mb-4">
+            <div class="col-sm-6 col-lg-3">
+                <div class="card metric-card p-3 bg-white">
+                    <div class="d-flex align-items-center">
+                        <div class="p-3 rounded-3 bg-primary-subtle text-primary me-3"><i class="bi bi-journal-check fs-3"></i></div>
+                        <div>
+                            <span class="text-muted small fw-bold text-uppercase">Active Plans</span>
+                            <h3 class="fw-bold mb-0 text-dark" th:text="${activePlanCount}">0</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card metric-card p-3 bg-white">
+                    <div class="d-flex align-items-center">
+                        <div class="p-3 rounded-3 bg-success-subtle text-success me-3"><i class="bi bi-check2-all fs-3"></i></div>
+                        <div>
+                            <span class="text-muted small fw-bold text-uppercase">Topics Mastered</span>
+                            <h3 class="fw-bold mb-0 text-dark" th:text="${masteredTopicCount} + ' / ' + ${totalTopicCount}">0 / 0</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card metric-card p-3 bg-white">
+                    <div class="d-flex align-items-center">
+                        <div class="p-3 rounded-3 bg-info-subtle text-info me-3"><i class="bi bi-graph-up-arrow fs-3"></i></div>
+                        <div>
+                            <span class="text-muted small fw-bold text-uppercase">Readiness</span>
+                            <h3 class="fw-bold mb-0 text-dark" th:text="${overallReadiness} + '%'">0%</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="card metric-card p-3 bg-white">
+                    <div class="d-flex align-items-center">
+                        <div class="p-3 rounded-3 bg-warning-subtle text-warning me-3"><i class="bi bi-hourglass-split fs-3"></i></div>
+                        <div>
+                            <span class="text-muted small fw-bold text-uppercase">Remaining Est.</span>
+                            <h3 class="fw-bold mb-0 text-dark" th:text="${(remainingMinutes / 60)} + 'h ' + ${(remainingMinutes % 60)} + 'm'">0h 0m</h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Filter Bar -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body p-3">
+                <form th:action="@{/learning-plans}" method="get" class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted mb-1">Course Scope</label>
+                        <select name="courseId" class="form-select form-select-sm">
+                            <option value="">All Plans (Courses &amp; Standalone)</option>
+                            <option value="-1" th:selected="${selectedCourseId != null and selectedCourseId == -1}">Standalone Only</option>
+                            <option th:each="c : ${courses}" th:value="${c.id}"
+                                    th:text="${c.title} + (${c.semester != null ? ' (' + c.semester + ')' : ''})"
+                                    th:selected="${selectedCourseId != null and selectedCourseId == c.id}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Status</label>
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="ALL" th:selected="${selectedStatus == 'ALL'}">All Statuses</option>
+                            <option value="PLANNED" th:selected="${selectedStatus == 'PLANNED'}">Planned</option>
+                            <option value="IN_PROGRESS" th:selected="${selectedStatus == 'IN_PROGRESS'}">In Progress</option>
+                            <option value="COMPLETED" th:selected="${selectedStatus == 'COMPLETED'}">Completed</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Search</label>
+                        <input type="text" name="q" class="form-control form-control-sm" th:value="${searchQuery}" placeholder="Title or description..." />
+                    </div>
+                    <div class="col-md-2 d-flex gap-2 justify-content-md-end">
+                        <button type="submit" class="btn btn-sm btn-primary fw-semibold w-100">
+                            <i class="bi bi-funnel me-1"></i>Filter
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Learning Plans Grid -->
+        <div class="row g-4" th:if="${!#lists.isEmpty(plans)}">
+            <div class="col-md-6 col-lg-4" th:each="p : ${plans}">
+                <div class="card plan-card h-100 bg-white">
+                    <div class="card-body p-4 d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span th:if="${p.course != null}" class="badge bg-primary-subtle text-primary fw-semibold"
+                                      th:text="${p.course.code != null and !p.course.code.empty ? p.course.code : p.course.title}">COURSE</span>
+                                <span th:if="${p.course == null}" class="badge bg-secondary-subtle text-secondary fw-semibold">Standalone</span>
+                                <span class="badge"
+                                      th:classappend="${p.status.name() == 'COMPLETED' ? 'bg-success' : (p.status.name() == 'PLANNED' ? 'bg-secondary' : 'bg-info')}"
+                                      th:text="${p.status.name()}">IN_PROGRESS</span>
+                            </div>
+                            <h5 class="card-title fw-bold mb-1">
+                                <a th:href="@{'/learning-plans/' + ${p.id}}" class="text-decoration-none text-dark" th:text="${p.title}">Lernplan</a>
+                            </h5>
+                            <div class="small text-muted mb-2" th:if="${p.course != null}">
+                                <i class="bi bi-mortarboard me-1"></i>
+                                <a th:href="@{'/courses/' + ${p.course.id}}" class="text-decoration-none text-muted" th:text="${p.course.title}">Course</a>
+                            </div>
+                            <p class="small text-muted mb-3" th:if="${p.description != null}" th:text="${p.description}"></p>
+
+                            <!-- Progress Bar -->
+                            <div class="mb-2">
+                                <div class="d-flex justify-content-between small mb-1">
+                                    <span class="text-muted fw-semibold">Mastery</span>
+                                    <span class="fw-bold text-primary" th:text="${p.masteredTopicCount} + '/' + ${p.totalTopicCount} + ' (' + ${p.progressPercent} + '%)'">0/0 (0%)</span>
+                                </div>
+                                <div class="progress" style="height: 8px;">
+                                    <div class="progress-bar" th:classappend="${p.progressPercent == 100 ? 'bg-success' : 'bg-primary'}"
+                                         role="progressbar" th:style="'width:' + ${p.progressPercent} + '%'"></div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between small text-muted mt-3">
+                                <span th:if="${p.targetDate != null}">
+                                    <i class="bi bi-calendar-event me-1"></i>
+                                    <span th:text="${#temporals.format(p.targetDate, 'dd.MM.yyyy')}"></span>
+                                    <span th:if="${p.daysUntilTarget != null and p.daysUntilTarget >= 0}"
+                                          class="badge bg-warning-subtle text-dark ms-1" th:text="'in ' + ${p.daysUntilTarget} + 'd'"></span>
+                                </span>
+                                <span th:if="${p.remainingEstimatedMinutes > 0}">
+                                    <i class="bi bi-clock me-1"></i>
+                                    <span th:text="${(p.remainingEstimatedMinutes / 60)} + 'h ' + ${(p.remainingEstimatedMinutes % 60)} + 'm left'"></span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="border-top pt-3 mt-3 d-flex justify-content-between align-items-center">
+                            <form th:action="@{'/learning-plans/' + ${p.id} + '/delete'}" method="post" class="d-inline"
+                                  onsubmit="return confirm('Delete this learning plan and all its topics?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete plan">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                            <a th:href="@{'/learning-plans/' + ${p.id}}" class="btn btn-sm btn-primary fw-semibold">
+                                Open Plan &rarr;
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card p-5 text-center bg-white border-0 shadow-sm" th:if="${#lists.isEmpty(plans)}">
+            <div class="text-muted mb-3"><i class="bi bi-card-checklist fs-1"></i></div>
+            <h4 class="fw-bold">No Learning Plans Yet</h4>
+            <p class="text-muted">Create a manual learning plan or automatically generate one from your recorded lecture notes.</p>
+            <div class="d-flex justify-content-center gap-2">
+                <button class="btn btn-warning text-dark fw-semibold" data-bs-toggle="modal" data-bs-target="#generatePlanModal"
+                        th:disabled="${#lists.isEmpty(courses)}">
+                    <i class="bi bi-magic me-1"></i> Generate from Lecture Notes
+                </button>
+                <button class="btn btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#newPlanModal">
+                    <i class="bi bi-plus-circle me-1"></i> Create Manual Plan
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- New Learning Plan Modal -->
+    <div class="modal fade" id="newPlanModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle me-2"></i> New Learning Plan</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/learning-plans}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Title <span class="text-danger">*</span></label>
+                                <input type="text" name="title" class="form-control" required placeholder="e.g. Klausurvorbereitung Betriebssysteme" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Linked Course (optional)</label>
+                                <select name="courseId" class="form-select">
+                                    <option value="">-- Standalone Learning Plan --</option>
+                                    <option th:each="c : ${courses}" th:value="${c.id}"
+                                            th:text="${c.title} + (${c.semester != null ? ' (' + c.semester + ')' : ''})"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Target / Exam Date</label>
+                                <input type="date" name="targetDate" class="form-control" />
+                                <div class="form-text">Defaults to course exam date if blank.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Status</label>
+                                <select name="status" class="form-select">
+                                    <option value="IN_PROGRESS" selected>IN_PROGRESS</option>
+                                    <option value="PLANNED">PLANNED</option>
+                                    <option value="COMPLETED">COMPLETED</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Description / Study Strategy</label>
+                                <textarea name="description" class="form-control" rows="3" placeholder="Focus areas, exam format, allowed aids..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary fw-semibold">Create Plan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Generate from Lecture Notes Modal -->
+    <div class="modal fade" id="generatePlanModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-magic me-2"></i> Generate Learning Plan from Lecture Notes</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form th:action="@{/learning-plans/generate}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Course / Lecture Series <span class="text-danger">*</span></label>
+                                <select name="courseId" class="form-select" required>
+                                    <option th:each="c : ${courses}" th:value="${c.id}"
+                                            th:text="${c.title} + (${c.semester != null ? ' (' + c.semester + ')' : ''})"></option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Specific Lecture # (optional)</label>
+                                <input type="number" name="lectureNumber" class="form-control" min="1" placeholder="All lectures" />
+                                <div class="form-text">Leave blank to synthesize all notes.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Target / Exam Date</label>
+                                <input type="date" name="targetDate" class="form-control" />
+                                <div class="form-text">Auto-paces topics before exam.</div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label fw-semibold">Custom Plan Title (optional)</label>
+                                <input type="text" name="title" class="form-control" placeholder="Auto-generated from course title" />
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="genUseAi" name="useAi" value="true" checked />
+                                    <label class="form-check-label small fw-semibold" for="genUseAi">
+                                        Use AI synthesis when LLM is available (falls back to structured Markdown extraction automatically)
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-warning text-dark fw-bold"><i class="bi bi-magic me-1"></i>Generate Plan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

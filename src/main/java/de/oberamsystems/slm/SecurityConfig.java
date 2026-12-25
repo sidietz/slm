@@ -95,6 +95,7 @@ public class SecurityConfig {
 						.requestMatchers("/learning-sessions", "/habits", "/meditations", "/gratitudes").permitAll()
 						.requestMatchers("/sessions", "/sessions/**", "/coding-sessions", "/working-sessions", "/freelance-sessions", "/lecture-sessions", "/lecture-sessions/**", "/lecture-session", "/lecture-session/**").permitAll()
 						.requestMatchers("/courses", "/courses/**", "/course", "/course/**", "/courses.html", "/course.html", "/course-detail", "/course-detail.html").permitAll()
+						.requestMatchers("/learning-plans", "/learning-plans/**").permitAll()
 						.requestMatchers("/notes", "/notes/**", "/note", "/note/**", "/lecture-notes", "/lecture-notes/**", "/lecture-note", "/lecture-note/**").permitAll()
 						.requestMatchers("/academics", "/academics/**", "/academic", "/academic/**").permitAll()
 						.requestMatchers("/favicon.ico", "/favicon/**").permitAll()

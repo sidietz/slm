@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import de.oberamsystems.slm.config.CalDavProperties;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
 import de.oberamsystems.slm.model.CalDavCalendar;
@@ -46,6 +47,9 @@ public class McpCalendarTools {
 
 	@Autowired
 	private DailyBriefingService dailyBriefingService;
+
+	@Autowired
+	private CalDavProperties calDavProperties;
 
 	@Tool(description = "Retrieve calendar events ordered by start time descending, optionally restricted to upcoming events within the next N days")
 	public List<Map<String, Object>> getCalendarEvents(
@@ -108,6 +112,7 @@ public class McpCalendarTools {
 					m.put("color", c.getEffectiveColor());
 					m.put("supportsEvents", c.isSupportsEvents());
 					m.put("supportsTasks", c.isSupportsTasks());
+					m.put("eventsReadOnly", calDavProperties.isCalendarReadOnly());
 					m.put("enabled", c.isEnabled());
 					m.put("lastSyncedAt", c.getLastSyncedAt() != null ? c.getLastSyncedAt().toString() : null);
 					m.put("lastSyncError", c.getLastSyncError());
@@ -284,7 +289,7 @@ public class McpCalendarTools {
 		return res;
 	}
 
-	@Tool(description = "Create a new VEVENT on Nextcloud CalDAV and cache it locally in SLM")
+	@Tool(description = "Create a new VEVENT on Nextcloud CalDAV and cache it locally in SLM (requires slm.caldav.calendar-read-only=false)")
 	public Map<String, Object> createNextcloudEvent(
 			@ToolParam(description = "Event summary / title") String summary,
 			@ToolParam(description = "Start time in YYYY-MM-DDTHH:mm (or YYYY-MM-DD if allDay=true)") String startStr,
@@ -303,7 +308,7 @@ public class McpCalendarTools {
 		return res;
 	}
 
-	@Tool(description = "Update an existing Nextcloud CalDAV event (summary, start/end, location, description) and push via PUT")
+	@Tool(description = "Update an existing Nextcloud CalDAV event (summary, start/end, location, description) and push via PUT (requires slm.caldav.calendar-read-only=false)")
 	public Map<String, Object> updateNextcloudEvent(
 			@ToolParam(description = "UUID of the CalDavEvent (from getNextcloudEvents)") String eventId,
 			@ToolParam(description = "Updated event summary / title") String summary,
@@ -322,7 +327,7 @@ public class McpCalendarTools {
 		return res;
 	}
 
-	@Tool(description = "Delete a Nextcloud CalDAV event by UUID (sends HTTP DELETE to Nextcloud and removes local cache)")
+	@Tool(description = "Delete a Nextcloud CalDAV event by UUID (sends HTTP DELETE to Nextcloud and removes local cache; requires slm.caldav.calendar-read-only=false)")
 	public Map<String, Object> deleteNextcloudEvent(
 			@ToolParam(description = "UUID of the CalDavEvent to delete") String eventId) {
 		UUID id = UUID.fromString(eventId.trim());

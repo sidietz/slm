@@ -1,6 +1,7 @@
 package de.oberamsystems.slm.controller;
 
 import de.oberamsystems.slm.model.*;
+import de.oberamsystems.slm.service.LearningPlanService;
 import de.oberamsystems.slm.util.CourseComparator;
 import de.oberamsystems.slm.util.DurationFormatter;
 import de.oberamsystems.slm.util.SemesterComparator;
@@ -12,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import java.util.*;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,9 @@ public class AcademicController {
 
 	@Autowired
 	private HumanRepository humanRepo;
+
+	@Autowired(required = false)
+	private @Nullable LearningPlanService learningPlanService;
 
 	@GetMapping("/courses")
 	public String listCourses(@RequestParam(required = false) String semester, Model model) {
@@ -102,6 +107,7 @@ public class AcademicController {
 		model.addAttribute("course", course);
 		model.addAttribute("sessions", sessions);
 		model.addAttribute("notes", notes);
+		model.addAttribute("learningPlans", learningPlanService != null ? learningPlanService.listPlansForCourse(id) : List.of());
 		model.addAttribute("lecturers", humanRepo.findByCategoryOrderByLastnameAscFirstnameAsc(HumanCategory.LECTURER));
 		model.addAttribute("totalDuration", DurationFormatter.format(totalNetDuration));
 		model.addAttribute("totalNetDuration", totalNetDuration);

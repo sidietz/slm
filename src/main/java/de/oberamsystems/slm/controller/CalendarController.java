@@ -130,6 +130,8 @@ public class CalendarController {
 		List<CalDavTask> topLevelParentCandidates = syncService.listTopLevelParentCandidates();
 
 		model.addAttribute("caldavConfigured", properties.isConfigured());
+		model.addAttribute("caldavCalendarReadOnly", properties.isCalendarReadOnly());
+		model.addAttribute("caldavCalendarWritable", properties.isCalendarWritable());
 		model.addAttribute("caldavHomeUrl", properties.resolveCalendarHomeUrl());
 		model.addAttribute("activeTab", activeTab);
 		model.addAttribute("selectedCalendarId", calendarId);
@@ -188,7 +190,7 @@ public class CalendarController {
 			}
 			item.put("backgroundColor", ev.color());
 			item.put("borderColor", ev.color());
-			boolean canDrag = properties.isConfigured() && !ev.recurring();
+			boolean canDrag = properties.isCalendarWritable() && !ev.recurring();
 			item.put("editable", canDrag);
 
 			Map<String, Object> ext = new LinkedHashMap<>();
@@ -202,7 +204,7 @@ public class CalendarController {
 			ext.put("rrule", ev.rrule() != null ? ev.rrule() : "");
 			ext.put("status", ev.status() != null ? ev.status() : "");
 			ext.put("categories", ev.categories() != null ? ev.categories() : "");
-			ext.put("editable", properties.isConfigured());
+			ext.put("editable", properties.isCalendarWritable());
 			ext.put("startLocal", ev.startTime().atZoneSameInstant(zone).toLocalDateTime().toString().substring(0, 16));
 			ext.put("endLocal", ev.endTime().atZoneSameInstant(zone).toLocalDateTime().toString().substring(0, 16));
 			ext.put("startDate", ev.startTime().atZoneSameInstant(zone).toLocalDate().toString());
@@ -426,6 +428,11 @@ public class CalendarController {
 	public ResponseEntity<Map<String, Object>> moveEvent(
 			@PathVariable UUID id,
 			@RequestBody MoveEventRequest req) {
+		if (properties.isCalendarReadOnly()) {
+			return ResponseEntity.status(403).body(Map.of(
+					"status", "ERROR",
+					"message", "Nextcloud calendar events are read-only (slm.caldav.calendar-read-only=true)."));
+		}
 		try {
 			CalDavEvent existing = eventRepo.findById(id)
 					.orElseThrow(() -> new IllegalArgumentException("Event not found: " + id));

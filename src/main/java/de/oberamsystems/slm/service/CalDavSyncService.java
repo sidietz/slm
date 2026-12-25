@@ -426,9 +426,7 @@ public class CalDavSyncService {
 			OffsetDateTime startTime,
 			OffsetDateTime endTime,
 			boolean allDay) {
-		if (!properties.isConfigured()) {
-			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
-		}
+		assertCalendarWritable();
 		String cleanSummary = summary != null ? summary.trim() : "";
 		if (cleanSummary.isEmpty()) {
 			throw new IllegalArgumentException("Event summary is required.");
@@ -474,9 +472,7 @@ public class CalDavSyncService {
 			OffsetDateTime startTime,
 			OffsetDateTime endTime,
 			boolean allDay) {
-		if (!properties.isConfigured()) {
-			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
-		}
+		assertCalendarWritable();
 		String cleanSummary = summary != null ? summary.trim() : "";
 		if (cleanSummary.isEmpty()) {
 			throw new IllegalArgumentException("Event summary is required.");
@@ -510,9 +506,7 @@ public class CalDavSyncService {
 
 	@Transactional
 	public void deleteEvent(UUID eventId) {
-		if (!properties.isConfigured()) {
-			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
-		}
+		assertCalendarWritable();
 		CalDavEvent ev = eventRepo.findById(eventId)
 				.orElseThrow(() -> new IllegalArgumentException("CalDAV event not found: " + eventId));
 		client.deleteCalendarObject(ev.getHref(), ev.getEtag());
@@ -520,6 +514,16 @@ public class CalDavSyncService {
 		eventRepo.delete(ev);
 		cal.setCtag(null);
 		calendarRepo.save(cal);
+	}
+
+	private void assertCalendarWritable() {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		if (properties.isCalendarReadOnly()) {
+			throw new IllegalStateException(
+					"Nextcloud calendar events are read-only (slm.caldav.calendar-read-only=true).");
+		}
 	}
 
 	@Transactional
