@@ -1799,3 +1799,29 @@ Gift tracking in `/gifts` captures contact associations, occasions, budgets, and
 ### Consequences & Trade-offs
 - **Benefits**: Eliminates double entry for gifts while keeping contact/occasion/budget tracking intact across all fiscal years.
 - **Constraints**: Existing databases must apply [`migration_2026-12-24_4.sql`](src/main/resources/migration_2026-12-24_4.sql) before deploying.
+
+---
+
+## ADR 049: Nextcloud CalDAV Integration (`/calendar`) with Local PostgreSQL Cache, `RRULE` Expansion & Two-Way `VTODO` Tasks
+
+### Status
+Accepted (v0.0.3-rc24)
+
+### Context
+Users managing schedules and to-dos in Nextcloud needed visibility into their CalDAV calendars (`VEVENT`) and task lists (`VTODO`) directly inside SLM and via SLM's AI Chat / MCP tools, without storing Nextcloud credentials in PostgreSQL or incurring live network latency on every page view.
+
+### Decision
+1. **Env/Property Configuration & Automatic `PROPFIND` Discovery**:
+   - Added [`CalDavProperties.java`](src/main/java/de/oberamsystems/slm/config/CalDavProperties.java) configured via `SLM_CALDAV_*` environment variables / [`application.properties`](src/main/resources/application.properties) + [`docker-compose.yml`](docker-compose.yml) (no credentials persisted in PostgreSQL).
+   - Built [`CalDavClient.java`](src/main/java/de/oberamsystems/slm/service/CalDavClient.java) using Java 27's built-in `HttpClient` and XXE-hardened XML parsing (`PROPFIND` Depth: 1 discovery, `REPORT` `calendar-query`, and `PUT` with `If-None-Match` / `If-Match`).
+2. **Local PostgreSQL Cache & Incremental `CTag`/`ETag` Sync**:
+   - Added `caldav_calendar`, `caldav_event`, and `caldav_task` (UUIDv7) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25.sql`](src/main/resources/migration_2026-12-25.sql).
+   - Added `org.mnode.ical4j:ical4j:4.1.1` and [`CalDavIcalService.java`](src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java) for RFC 5545 parsing, `RRULE` / `EXDATE` occurrence expansion, and lossless `VTODO` mutation preserving Nextcloud properties (`RELATED-TO`, `VALARM`, `X-*`).
+   - Built [`CalDavSyncService.java`](src/main/java/de/oberamsystems/slm/service/CalDavSyncService.java) with `@Scheduled` background sync (15 min default), manual sync, read-only `VEVENT` pull, and two-way `VTODO` creation & completion toggle pushed immediately via CalDAV `PUT`.
+3. **Dedicated `/calendar` Hub & MCP Tools**:
+   - Added [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) and [`calendar.html`](src/main/resources/templates/calendar.html) (FullCalendar Month/Week/List + 7-day Agenda, `VTODO` Tasks tab, Calendars & Sync tab) linked on [`index.html`](src/main/resources/templates/index.html).
+   - Extended [`McpCalendarTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpCalendarTools.java) with `listCalDavCalendars`, `getNextcloudEvents`, `listNextcloudTasks`, `createNextcloudTask`, `toggleNextcloudTaskCompleted`, and `syncCalDavNow`.
+
+### Consequences & Trade-offs
+- **Benefits**: Sub-second `/calendar` loading, instant AI Chat access to Nextcloud schedules & tasks, lossless task write-back, and automatic discovery of new Nextcloud calendars.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25.sql`](src/main/resources/migration_2026-12-25.sql). Calendar event write-back (`VEVENT` `PUT`/`DELETE`) is deferred to a future phase.

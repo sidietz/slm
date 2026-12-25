@@ -13,6 +13,9 @@
                     <p class="mb-0 text-white-50">Unified personal operating system for productivity, health, library &amp; finances</p>
                 </div>
                 <div class="d-flex gap-2">
+                    <a th:href="@{/calendar}" class="btn btn-light fw-semibold text-primary shadow-sm" title="Calendar &amp; Tasks">
+                        <i class="bi bi-calendar3 me-1"></i> Calendar
+                    </a>
                     <a th:href="@{/chat}" class="btn btn-light fw-semibold text-primary shadow-sm" title="AI Chat">
                         <i class="bi bi-chat-dots-fill me-1"></i> AI Chat
                     </a>
@@ -159,6 +162,22 @@
                         <p class="text-muted small mb-4">Track university courses, modules, lecture notes in Markdown, exams, and syllabus.</p>
                         <a th:href="@{/courses}" class="btn w-100 fw-semibold stretched-link text-white" style="background-color: #0284c7;">
                             Open Courses &rarr;
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Calendar & Tasks (Nextcloud CalDAV) -->
+            <div class="col-md-4">
+                <div class="card h-100 slm-card-hover border-top border-4 border-primary" style="border-top-color: #6366f1 !important;">
+                    <div class="card-body text-center p-4">
+                        <div class="mb-3 fs-1" style="color: #6366f1;">
+                            <i class="bi bi-calendar3"></i>
+                        </div>
+                        <h4 class="card-title fw-bold text-dark mb-2">Calendar &amp; Tasks</h4>
+                        <p class="text-muted small mb-4">View Nextcloud CalDAV events, recurring schedules, and manage two-way VTODO tasks.</p>
+                        <a th:href="@{/calendar}" class="btn w-100 fw-semibold stretched-link text-white" style="background-color: #6366f1;">
+                            Open Calendar &rarr;
                         </a>
                     </div>
                 </div>
