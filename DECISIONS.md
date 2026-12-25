@@ -1928,3 +1928,28 @@ Synthesizing a full-detail *Lernplan* from multiple lecture notes using a local 
 ### Consequences & Trade-offs
 - **Benefits**: Sub-50 ms UI response on **Generate**, zero GPU contention from parallel LLM calls by default, live progress visibility with direct **Open Plan →** links, and durable queue state across browser refreshes/restarts.
 - **Constraints**: Existing databases must apply [`migration_2026-12-25_5.sql`](src/main/resources/migration_2026-12-25_5.sql) before deploying.
+
+---
+
+## ADR 054: Global Live Session Timer (`paused_at`), `Ctrl+K` Universal Search & Cross-Domain Life Insights (`/insights`)
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+SLM's modules operated primarily as post-hoc loggers without a cross-page live stopwatch, quick keyboard navigation/search, or a unified cross-domain analytics view synthesizing Productivity, Sport, Sleep, Mood, Habits, Learning Plans, and Finances.
+
+### Decision
+1. **Reload-Proof Live Session Timer (`E1`, `migration_2026-12-25_6.sql`)**:
+   - Added nullable `session.paused_at TIMESTAMPTZ` across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_6.sql`](src/main/resources/migration_2026-12-25_6.sql). Pausing persists `paused_at` (`status = 'PAUSED'`); resuming or stopping folds `Duration.between(paused_at, now)` automatically into `break_duration`.
+   - Built [`SessionTimerService.java`](src/main/java/de/oberamsystems/slm/service/SessionTimerService.java), [`SessionTimerController.java`](src/main/java/de/oberamsystems/slm/controller/SessionTimerController.java) (`/sessions/api/timer/**`), and a floating global timer/Pomodoro dock in [`slm-global.js`](src/main/resources/static/js/slm-global.js) injected across pages via [`fragments/layout.html`](src/main/resources/templates/fragments/layout.html).
+2. **Global Command Palette (`Ctrl+K`) & Universal Search (`E2`)**:
+   - Built [`GlobalSearchService.java`](src/main/java/de/oberamsystems/slm/service/GlobalSearchService.java) & [`GlobalSearchController.java`](src/main/java/de/oberamsystems/slm/controller/GlobalSearchController.java) (`GET /search/api`) searching 8 live SLM domains (Humans, Courses, Lecture Notes, Learning Plans & Topics, Books, Contracts, Accounting Transactions, CalDAV Events & Tasks), paired with a keyboard-navigable `Ctrl+K`/`Cmd+K` palette and 30+ static routes/actions in [`slm-global.js`](src/main/resources/static/js/slm-global.js).
+3. **Life Analytics & Weekly/Monthly Review (`E3`, `/insights`)**:
+   - Built [`LifeInsightsService.java`](src/main/java/de/oberamsystems/slm/service/LifeInsightsService.java), [`InsightsController.java`](src/main/java/de/oberamsystems/slm/controller/InsightsController.java), and [`insights.html`](src/main/resources/templates/insights.html) (D3 + Billboard.js) preserving ADR 011 (Four Pillars) and ADR 012 (Net Focused Time purity), computing period-over-period KPIs, Four Pillars balance trends, 12-week habit consistency heatmap + streaks, optional savings rate, and sample-guarded (`n >= 5`) cross-domain correlations.
+4. **MCP Tools**:
+   - Added `getActiveSessionTimer`, `startSessionTimer`, `pauseSessionTimer`, `resumeSessionTimer`, `stopSessionTimer` to [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java), `universalSearch` to [`McpActivityTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpActivityTools.java), and `getLifeInsights` to [`McpWellnessTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Turns SLM into a live daily driver with instant `Ctrl+K` navigation, reload-proof pause/resume break tracking across every page, and transparent cross-domain analytics.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_6.sql`](src/main/resources/migration_2026-12-25_6.sql) before deploying.

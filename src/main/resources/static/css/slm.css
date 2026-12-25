@@ -245,3 +245,119 @@ main {
   color: var(--slm-text-main);
   text-decoration: underline;
 }
+
+/* Global Live Session Timer Dock (E1) */
+.slm-timer-dock {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 1045;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.slm-timer-pill {
+  border-radius: 9999px;
+}
+
+.slm-timer-popover {
+  width: 290px;
+  background: #ffffff;
+  border: 1px solid var(--slm-border, #e2e8f0);
+  border-radius: 0.85rem;
+  padding: 0.95rem;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+}
+
+/* Global Command Palette Ctrl+K (E2) */
+.slm-cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1060;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 1rem 1rem;
+}
+
+.slm-cmdk-dialog {
+  width: 100%;
+  max-width: 620px;
+  background: #ffffff;
+  border-radius: 0.9rem;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.28);
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+.slm-cmdk-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.slm-cmdk-input {
+  border: none;
+  outline: none;
+  width: 100%;
+  font-size: 0.98rem;
+  background: transparent;
+}
+
+.slm-cmdk-results {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 0.35rem 0;
+}
+
+.slm-cmdk-group-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  padding: 0.45rem 1rem 0.2rem;
+}
+
+.slm-cmdk-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1rem;
+  cursor: pointer;
+}
+
+.slm-cmdk-item.active,
+.slm-cmdk-item:hover {
+  background-color: #f1f5f9;
+}
+
+.slm-cmdk-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.slm-kbd {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.35rem;
+  font-size: 0.72rem;
+  color: #334155;
+}
+
+@media print {
+  .slm-timer-dock, .slm-cmdk-backdrop { display: none !important; }
+}

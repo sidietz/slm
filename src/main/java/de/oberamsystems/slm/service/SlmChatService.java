@@ -173,8 +173,9 @@ public class SlmChatService {
 				4. For **Nextcloud Calendar & Tasks** (CalDAV): use `getNextcloudEvents`, `listNextcloudTasks`, `createNextcloudTask` (supports optional `parentTaskId` or `parentTaskSummary` for 1-level subtasks), `toggleNextcloudTaskCompleted`, and `syncCalDavNow`.
 				5. For **Finance, Accounting & Tax**: use `listAccountingAccounts`, `getAccountingSummary`, `recordLedgerTransfer`, `recordMultiSplitTransaction`, `getSalarySummary`, and `calculateMonthlyPayroll` when asked about balances, expenses, salary, or taxes.
 				6. For **Academics & Learning Plans (Lernpläne)**: use `getCourses`, `getCourseDetails`, `getLectureNote`, `enqueueLearningPlanGeneration` (preferred non-blocking background job queue; poll with `getLearningPlanJob` / `listLearningPlanJobs`), `listLearningPlans`, `getLearningPlan`, `createLearningPlan`, `addLearningPlanTopic`, and `updateLearningPlanTopicStatus`.
-				7. After executing any tool that creates or modifies a record, respond concisely with a clear confirmation listing the key saved fields.
-				8. Reply in the same language the user writes in (English or German).
+				7. For **Live Timers, Universal Search & Life Reviews**: use `startSessionTimer` / `pauseSessionTimer` / `resumeSessionTimer` / `stopSessionTimer` / `getActiveSessionTimer`, `universalSearch` (cross-domain search), and `getLifeInsights` (weekly/monthly Four Pillars & correlation review).
+				8. After executing any tool that creates or modifies a record, respond concisely with a clear confirmation listing the key saved fields.
+				9. Reply in the same language the user writes in (English or German).
 				""".formatted(
 				currentDateTime,
 				dayOfWeek,

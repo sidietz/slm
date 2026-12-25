@@ -253,6 +253,7 @@ CREATE TABLE session(
     status TEXT NOT NULL DEFAULT 'COMPLETED',
     starttime TIMESTAMPTZ NOT NULL,
     endtime TIMESTAMPTZ,
+    paused_at TIMESTAMPTZ,
     break_duration INTERVAL NOT NULL DEFAULT '0 seconds',
     duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED,
     net_duration INTERVAL GENERATED ALWAYS AS (endtime - starttime - break_duration) STORED,

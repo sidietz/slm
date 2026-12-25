@@ -2,7 +2,7 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 
 CREATE TABLE sporttype(id BIGSERIAL PRIMARY KEY, name TEXT UNIQUE);
 
-CREATE TABLE session(id UUID PRIMARY KEY DEFAULT uuidv7(), session_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'COMPLETED', starttime TIMESTAMPTZ NOT NULL, endtime TIMESTAMPTZ, break_duration INTERVAL NOT NULL DEFAULT '0 seconds', duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED, net_duration INTERVAL GENERATED ALWAYS AS (endtime - starttime - break_duration) STORED, focus_rating SMALLINT CHECK (focus_rating BETWEEN 1 AND 5), comment TEXT, outcome_summary TEXT);
+CREATE TABLE session(id UUID PRIMARY KEY DEFAULT uuidv7(), session_type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'COMPLETED', starttime TIMESTAMPTZ NOT NULL, endtime TIMESTAMPTZ, paused_at TIMESTAMPTZ, break_duration INTERVAL NOT NULL DEFAULT '0 seconds', duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED, net_duration INTERVAL GENERATED ALWAYS AS (endtime - starttime - break_duration) STORED, focus_rating SMALLINT CHECK (focus_rating BETWEEN 1 AND 5), comment TEXT, outcome_summary TEXT);
 
 CREATE TABLE sport_session(id UUID PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE, type BIGINT REFERENCES sporttype(id));
 

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:replace="~{fragments/layout :: standard-head('Life Insights & Analytics')}"></th:block>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.css" />
+    <style>
+        .heatmap-grid {
+            display: grid;
+            grid-template-rows: repeat(7, 15px);
+            grid-auto-flow: column;
+            gap: 4px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+        .heatmap-cell {
+            width: 15px;
+            height: 15px;
+            border-radius: 3px;
+            background-color: #e2e8f0;
+        }
+        .heatmap-cell.lvl-1 { background-color: #bbf7d0; }
+        .heatmap-cell.lvl-2 { background-color: #4ade80; }
+        .heatmap-cell.lvl-3 { background-color: #16a34a; }
+        .heatmap-cell.lvl-4 { background-color: #15803d; }
+    </style>
+</head>
+<body class="bg-light">
+
+    <header th:replace="~{fragments/layout :: header('Life Insights & Analytics', 'Weekly and monthly Four Pillars review, habit heatmap, and cross-domain correlations', 'bi bi-graph-up-arrow', 'theme-sessions', '/', 'Home')}"></header>
+
+    <main class="container my-4 mb-5" th:attr="data-range=${report.rangeKey()}">
+        <!-- Range Selector Bar -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <div>
+                <h5 class="fw-bold mb-0 text-dark" th:text="${report.rangeLabel()}">Last 30 Days</h5>
+                <div class="small text-muted" th:text="${#temporals.format(report.fromDate(), 'dd.MM.yyyy')} + ' – ' + ${#temporals.format(report.toDate(), 'dd.MM.yyyy')}"></div>
+            </div>
+            <div class="btn-group shadow-sm" role="group" aria-label="Time Range">
+                <a th:each="rk : ${ {'7D','30D','90D','YTD','1Y'} }"
+                   th:href="@{/insights(range=${rk})}"
+                   class="btn btn-sm fw-semibold"
+                   th:classappend="${report.rangeKey() == rk ? 'btn-primary' : 'btn-white bg-white border text-dark'}"
+                   th:text="${rk}">30D</a>
+            </div>
+        </div>
+
+        <!-- KPI Cards Row -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Net Focused</div>
+                        <h3 class="fw-bold mb-1 text-primary" th:text="${report.productivityHours()} + ' h'">0.0 h</h3>
+                        <span class="badge"
+                              th:classappend="${report.productivityHoursDelta() >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}"
+                              th:text="${(report.productivityHoursDelta() >= 0 ? '+' : '') + report.productivityHoursDelta() + 'h vs prev'}"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Avg Sleep</div>
+                        <h3 class="fw-bold mb-1 text-dark" th:text="${report.avgSleepHours() != null ? report.avgSleepHours() + ' h' : '—'}">—</h3>
+                        <div class="small text-muted" th:text="${report.avgSleepQuality() != null ? 'Quality ' + report.avgSleepQuality() + '/5' : 'No sleep logs'}"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Sport</div>
+                        <h3 class="fw-bold mb-1 text-success" th:text="${report.sportHours()} + ' h'">0.0 h</h3>
+                        <div class="small text-muted" th:text="${report.sportSessionCount()} + ' workout(s)'">0</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Avg Mood</div>
+                        <h3 class="fw-bold mb-1 text-warning" th:text="${report.avgHappiness() != null ? report.avgHappiness() + '/10' : '—'}">—</h3>
+                        <div class="small text-muted" th:text="${report.avgStress() != null ? 'Stress ' + report.avgStress() + '/10 (' + report.moodEntryCount() + ')' : 'No mood logs'}"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Habits</div>
+                        <h3 class="fw-bold mb-1 text-info" th:text="${report.habitCompletionRatePercent()} + '%'">0%</h3>
+                        <div class="small text-muted" th:text="'Best streak: ' + ${report.longestActiveHabitStreak()} + 'd'">0d</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 col-xl-2">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body p-3">
+                        <div class="small text-uppercase text-muted fw-semibold">Savings Rate</div>
+                        <h3 class="fw-bold mb-1 text-dark"
+                            th:text="${report.finance().available() ? (report.finance().savingsRatePercent() + '%') : '—'}">—</h3>
+                        <div class="small text-muted"
+                             th:text="${report.finance().available() ? ('Net ' + report.finance().netSavings() + ' €') : (report.topicsMasteredInPeriod() + ' topics mastered')}"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3 border-0">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-bar-chart-steps text-primary me-2"></i>Four Pillars Balance (Hours)</h6>
+                    </div>
+                    <div class="card-body">
+                        <div id="pillarsChart" style="min-height: 290px;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3 border-0">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-heart-pulse text-danger me-2"></i>Sleep &amp; Mood Trend</h6>
+                    </div>
+                    <div class="card-body">
+                        <div id="wellnessChart" style="min-height: 290px;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cross-Domain Correlations -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-white py-3 border-0">
+                <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-stars text-warning me-2"></i>Cross-Domain Correlations &amp; Insights</h6>
+            </div>
+            <div class="card-body pt-0">
+                <div class="row g-3">
+                    <div class="col-md-4" th:each="corr : ${report.correlations()}">
+                        <div class="p-3 rounded bg-light border h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold small text-dark" th:text="${corr.title()}">Correlation</span>
+                                <span class="badge"
+                                      th:classappend="${corr.direction() == 'POSITIVE' ? 'bg-success-subtle text-success' : (corr.direction() == 'NEGATIVE' ? 'bg-danger-subtle text-danger' : 'bg-secondary-subtle text-secondary')}"
+                                      th:text="${corr.sufficientData() ? ('n=' + corr.sampleSize()) : 'Low data'}">n=0</span>
+                            </div>
+                            <p class="small text-muted mb-0" th:text="${corr.summary()}"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Habit Heatmap & Streak Leaderboard -->
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-grid-3x3-gap text-success me-2"></i>Habit Consistency (Last 12 Weeks)</h6>
+                        <span class="small text-muted">Less → More</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="heatmap-grid">
+                            <div th:each="cell : ${report.habitHeatmap()}"
+                                 class="heatmap-cell"
+                                 th:classappend="${cell.level() > 0 ? 'lvl-' + cell.level() : ''}"
+                                 th:title="${cell.date() + ': ' + cell.completedCount() + '/' + cell.totalHabits() + ' habits'}"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0 fw-bold text-dark"><i class="bi bi-fire text-danger me-2"></i>Habit Streak Leaderboard</h6>
+                        <a href="/habits" class="small text-decoration-none">Manage Habits &rarr;</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Habit</th>
+                                    <th class="text-end">Streak</th>
+                                    <th class="text-end pe-3">Completion</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr th:each="h : ${report.habitLeaderboard()}">
+                                    <td class="ps-3 fw-semibold" th:text="${h.name()}">Habit</td>
+                                    <td class="text-end"><span class="badge bg-warning-subtle text-dark" th:text="${h.currentStreakDays()} + ' d'">0 d</span></td>
+                                    <td class="text-end pe-3 small text-muted" th:text="${h.completionRatePercent()} + '% (' + ${h.completionsInPeriod()} + ')'">0%</td>
+                                </tr>
+                                <tr th:if="${#lists.isEmpty(report.habitLeaderboard())}">
+                                    <td colspan="3" class="text-center py-3 text-muted small">No habits tracked yet.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const rangeKey = document.querySelector('main[data-range]')?.getAttribute('data-range') || '30D';
+        document.addEventListener('DOMContentLoaded', async function () {
+            if (typeof bb === 'undefined') return;
+            try {
+                const resp = await fetch('/insights/api/summary?range=' + encodeURIComponent(rangeKey));
+                if (!resp.ok) return;
+                const data = await resp.json();
+
+                const pt = data.pillarTrend || [];
+                if (pt.length > 0) {
+                    bb.generate({
+                        bindto: '#pillarsChart',
+                        data: {
+                            x: 'x',
+                            columns: [
+                                ['x', ...pt.map(p => p.label)],
+                                ['Productivity', ...pt.map(p => p.productivityHours)],
+                                ['Sport', ...pt.map(p => p.sportHours)],
+                                ['Wellness', ...pt.map(p => p.wellnessHours)],
+                                ['Leisure', ...pt.map(p => p.leisureHours)]
+                            ],
+                            type: 'bar',
+                            groups: [ ['Productivity', 'Sport', 'Wellness', 'Leisure'] ],
+                            colors: {
+                                Productivity: '#2563eb',
+                                Sport: '#16a34a',
+                                Wellness: '#0d9488',
+                                Leisure: '#9333ea'
+                            }
+                        },
+                        axis: {
+                            x: { type: 'category' },
+                            y: { label: { text: 'Hours', position: 'outer-middle' } }
+                        }
+                    });
+                }
+
+                const dw = data.dailyWellness || [];
+                if (dw.length > 0) {
+                    bb.generate({
+                        bindto: '#wellnessChart',
+                        data: {
+                            x: 'x',
+                            columns: [
+                                ['x', ...dw.map(p => p.date)],
+                                ['Sleep (h)', ...dw.map(p => p.sleepHours)],
+                                ['Happiness', ...dw.map(p => p.happiness)],
+                                ['Stress', ...dw.map(p => p.stress)]
+                            ],
+                            types: { 'Sleep (h)': 'area-spline', Happiness: 'spline', Stress: 'spline' },
+                            colors: { 'Sleep (h)': '#0284c7', Happiness: '#16a34a', Stress: '#dc2626' }
+                        },
+                        axis: {
+                            x: { type: 'timeseries', tick: { format: '%d.%m', count: 6 } },
+                            y: { min: 0, max: 10 }
+                        }
+                    });
+                }
+            } catch (err) {
+                // Keep static cards intact
+            }
+        });
+    </script>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

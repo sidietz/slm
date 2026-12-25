@@ -38,6 +38,9 @@ public abstract class Session {
 	@Column(name = "endtime", columnDefinition = "TIMESTAMPTZ")
 	private @Nullable OffsetDateTime end;
 
+	@Column(name = "paused_at", columnDefinition = "TIMESTAMPTZ")
+	private @Nullable OffsetDateTime pausedAt;
+
 	@Type(PostgreSQLIntervalType.class)
 	@Column(name = "break_duration", columnDefinition = "interval")
 	private Duration breakDuration = Duration.ZERO;
@@ -117,6 +120,18 @@ public abstract class Session {
 		this.end = end;
 	}
 
+	public @Nullable OffsetDateTime getPausedAt() {
+		return pausedAt;
+	}
+
+	public void setPausedAt(@Nullable OffsetDateTime pausedAt) {
+		this.pausedAt = pausedAt;
+	}
+
+	public boolean isPaused() {
+		return this.pausedAt != null && this.end == null;
+	}
+
 	public Duration getBreakDuration() {
 		return breakDuration;
 	}
@@ -166,15 +181,20 @@ public abstract class Session {
 	}
 
 	public boolean isInProgress() {
-		return "IN_PROGRESS".equalsIgnoreCase(this.status) || this.end == null;
+		return "IN_PROGRESS".equalsIgnoreCase(this.status) || "PAUSED".equalsIgnoreCase(this.status) || this.end == null;
 	}
 
 	public void stop(@Nullable OffsetDateTime stopTime, @Nullable Duration breakDuration, @Nullable Integer focusRating, @Nullable String outcomeSummary, @Nullable String comment) {
-		this.end = stopTime != null ? stopTime : OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES);
-		this.status = "COMPLETED";
+		OffsetDateTime effectiveStop = stopTime != null ? stopTime : OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(ChronoUnit.MINUTES);
 		if (breakDuration != null) {
 			this.breakDuration = breakDuration;
+		} else if (this.pausedAt != null && effectiveStop.isAfter(this.pausedAt)) {
+			Duration existing = this.breakDuration != null ? this.breakDuration : Duration.ZERO;
+			this.breakDuration = existing.plus(Duration.between(this.pausedAt, effectiveStop));
 		}
+		this.pausedAt = null;
+		this.end = effectiveStop;
+		this.status = "COMPLETED";
 		if (focusRating != null && focusRating > 0) {
 			this.focusRating = focusRating;
 		}

@@ -1,6 +1,6 @@
 # SLM Improvements, Fixes & Feature Roadmap (Post `v0.0.4`)
 
-Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 2B, Phase 2C Learning Plans & Async Job Queue) and organizing upcoming work into **Part 3 (Daily-Driver UX & Insights)**, **Part 4 (Document Vault, Health/Lab PDF-OCR & Receipt Automation)**, **Part 5 (Additional Domain & Power-User Features)**, **Part 6 (AI Chat Evolution)**, **Part 50 (Platform, Mobility & Data Portability)**, and **Part 99 (Long-Term `v1.0.0` Multi-User Cloud App Horizon)**.
+Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 2B, Phase 2C Learning Plans & Async Job Queue, and Part 3 Daily-Driver UX & Insights) and organizing upcoming work into **Part 4 (Document Vault, Health/Lab & Drug-Level PDF-OCR & Receipt Automation)**, **Part 5 (Additional Domain & Power-User Features)**, **Part 6 (AI Chat Evolution)**, **Part 50 (Platform, Mobility & Data Portability)**, and **Part 99 (Long-Term `v1.0.0` Multi-User Cloud App Horizon)**.
 
 ---
 
@@ -28,17 +28,17 @@ Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 
 
 ---
 
-## Part 3 — Core Daily-Driver UX & Insights
+## Part 3 — Core Daily-Driver UX & Insights *(Completed in `v0.0.4`)*
 
-| # | Feature | Value Proposition | Effort |
-|---|---------|-------------------|--------|
-| **E1** | **Global Live Session Timer (Navbar Stopwatch / Pomodoro)** | Persistent active-session indicator in `fragments/layout.html` allowing 1-click start, pause/resume (auto-accumulating `breakDuration`), and stop across Coding, Working, Learning, Reading, and Meditation—turning SLM from a post-hoc logger into a live daily driver. | Medium |
-| **E2** | **Global Command Palette (`Ctrl+K`) & Universal Search** | Spotlight-style search modal available on every page: jump to any module, or search across Humans, Books, Courses, Lecture Notes, Learning Plans, Accounting Transactions, Contracts, and CalDAV Events/Tasks from one input. | Medium |
-| **E3** | **Life Analytics & Weekly/Monthly Review (`/insights`)** | SLM already captures Mood, Sleep, Sport, Meditation, Focus Time, Habits, and Finances. Build a dedicated review dashboard with habit streak heatmaps, weekly/monthly Four Pillars balance trends, and cross-domain correlations (e.g., *Sleep duration vs. Mood*, *Sport days vs. Net Focused Time*, *Savings Rate vs. Work Hours*). | Medium–Large |
+| # | Feature | Status | Summary |
+|---|---------|--------|---------|
+| **E1** | **Global Live Session Timer (Navbar Stopwatch / Pomodoro)** | ✅ Done (`v0.0.4`, ADR 054) | Reload-proof `session.paused_at` pause/resume break tracking, floating stopwatch/Pomodoro dock across all pages (`slm-global.js`), `/sessions/api/timer/**`, and 5 MCP tools. |
+| **E2** | **Global Command Palette (`Ctrl+K`) & Universal Search** | ✅ Done (`v0.0.4`, ADR 054) | `GlobalSearchService` + `GET /search/api` across 8 live SLM domains + 30+ routes/quick actions in keyboard-navigable `Ctrl+K` modal, and `universalSearch` MCP tool. |
+| **E3** | **Life Analytics & Weekly/Monthly Review (`/insights`)** | ✅ Done (`v0.0.4`, ADR 054) | `LifeInsightsService` + `/insights` dashboard (Four Pillars stacked chart, Sleep & Mood trend, 12-week habit heatmap + streaks, savings rate, cross-domain correlations, and `getLifeInsights` MCP tool). |
 
 ---
 
-## Part 4 — Document Vault, Health/Lab PDF-OCR & Receipt Automation
+## Part 4 — Document Vault, Health/Lab & Drug-Level PDF-OCR & Receipt Automation
 
 Cohesive paperless & OCR/LLM document extraction pillar sharing ADR 007 canonical file storage and the ADR 053 async background job queue:
 
@@ -100,9 +100,8 @@ Additional high-value modules and workflows leveraging SLM's existing PostGIS, G
 
 ## Suggested Next Bundles (Pre-`v1.0.0`)
 
-1. **Daily Driver Bundle (Part 3: `E1` + `E2` + `E3`)**: Persistent navbar Live Session Timer, `Ctrl+K` Global Command Palette & Universal Search, and cross-domain Life Analytics (`/insights`).
-2. **Paperless & Lab-OCR Bundle (Part 4: `P3` + `P5` + `P8`)**: Unified Document Vault + Health/Lab & Drug-Level PDF Upload with Async OCR Extraction + Receipt Vision-OCR → Accounting pipeline.
-3. **Study & Goals Bundle (Part 5: `P1` + `P4`)**: Spaced Repetition Flashcards generated from Lecture Notes/Learning Plans + Measurable Life Goals & OKRs.
-4. **Wealth & Mobility Bundle (Part 5: `P2` + `P7`)**: Investment Portfolio (`Anlage KAP`) + Interactive PostGIS Geo-Map & Travel Log.
-5. **AI Chat Evolution (Part 6: `E4`)**: Persistent PostgreSQL Chat Threads, SSE Streaming & Collapsible Tool-Call Badges.
-6. **Mobile & Resilience Bundle (Part 50: `E5` + `E6`)**: PWA Mobile Quick-Capture + Automated Backup & Data Portability.
+1. **Paperless & Lab/Drug-Level OCR Bundle (Part 4: `P3` + `P5` + `P8`)**: Unified Document Vault + Health/Lab & Drug-Level PDF Upload with Async OCR Extraction + Receipt Vision-OCR → Accounting pipeline.
+2. **Study & Goals Bundle (Part 5: `P1` + `P4`)**: Spaced Repetition Flashcards generated from Lecture Notes/Learning Plans + Measurable Life Goals & OKRs.
+3. **Wealth & Mobility Bundle (Part 5: `P2` + `P7`)**: Investment Portfolio (`Anlage KAP`) + Interactive PostGIS Geo-Map & Travel Log.
+4. **AI Chat Evolution (Part 6: `E4`)**: Persistent PostgreSQL Chat Threads, SSE Streaming & Collapsible Tool-Call Badges.
+5. **Mobile & Resilience Bundle (Part 50: `E5` + `E6`)**: PWA Mobile Quick-Capture + Automated Backup & Data Portability.

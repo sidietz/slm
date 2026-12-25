@@ -43,6 +43,9 @@ import de.oberamsystems.slm.model.MeditationSessionRepository;
 import de.oberamsystems.slm.model.ReadingSession;
 import de.oberamsystems.slm.model.Session;
 import de.oberamsystems.slm.model.SessionRepository;
+import de.oberamsystems.slm.service.SessionTimerService;
+import de.oberamsystems.slm.service.SessionTimerService.ActiveTimerView;
+import de.oberamsystems.slm.service.SessionTimerService.StartTimerRequest;
 import de.oberamsystems.slm.model.SleepSession;
 import de.oberamsystems.slm.model.SleepSessionRepository;
 import de.oberamsystems.slm.model.SportSession;
@@ -68,6 +71,9 @@ public class McpSessionTools {
 
 	@Autowired
 	private SessionRepository sessionRepo;
+
+	@Autowired
+	private SessionTimerService sessionTimerService;
 
 	@Autowired
 	private CodingSessionRepository codingRepo;
@@ -1056,6 +1062,82 @@ public class McpSessionTools {
 		}
 		res.put("sessions", sessionList);
 		return res;
+	}
+
+	@Tool(description = "Get the currently running or paused global live session timer (stopwatch), including net elapsed seconds and break seconds")
+	public Map<String, Object> getActiveSessionTimer() {
+		return toTimerMap(sessionTimerService.getActiveTimer());
+	}
+
+	@Tool(description = "Start a live session timer (stopwatch) for CODING, WORKING, LECTURE, LEARNING, READING, MEDITATION, SPORT, or GAMING")
+	public Map<String, Object> startSessionTimer(
+			@ToolParam(description = "Session type: CODING, WORKING, LECTURE, LEARNING, READING, MEDITATION, SPORT, or GAMING") String sessionType,
+			@ToolParam(description = "Optional project name or topic", required = false) @Nullable String project,
+			@ToolParam(description = "Optional comment or description", required = false) @Nullable String comment,
+			@ToolParam(description = "Optional courseId for LECTURE sessions", required = false) @Nullable Long courseId,
+			@ToolParam(description = "Optional workingContractId UUID for WORKING sessions (defaults to active contract)", required = false) @Nullable String workingContractId,
+			@ToolParam(description = "Optional bookId for READING sessions", required = false) @Nullable Long bookId) {
+		ActiveTimerView view = sessionTimerService.startTimer(new StartTimerRequest(
+				sessionType, comment, project, courseId, workingContractId, null, bookId, null, null, null));
+		Map<String, Object> res = toTimerMap(view);
+		res.put("statusResult", "STARTED");
+		return res;
+	}
+
+	@Tool(description = "Pause the currently active live session timer (accumulates pause time into breakDuration upon resume or stop)")
+	public Map<String, Object> pauseSessionTimer(
+			@ToolParam(description = "Optional session UUID (defaults to currently active session)", required = false) @Nullable String sessionId) {
+		UUID id = resolveActiveTimerId(sessionId);
+		Map<String, Object> res = toTimerMap(sessionTimerService.pauseTimer(id));
+		res.put("statusResult", "PAUSED");
+		return res;
+	}
+
+	@Tool(description = "Resume a paused live session timer, adding elapsed pause duration into breakDuration")
+	public Map<String, Object> resumeSessionTimer(
+			@ToolParam(description = "Optional session UUID (defaults to currently active session)", required = false) @Nullable String sessionId) {
+		UUID id = resolveActiveTimerId(sessionId);
+		Map<String, Object> res = toTimerMap(sessionTimerService.resumeTimer(id));
+		res.put("statusResult", "RESUMED");
+		return res;
+	}
+
+	@Tool(description = "Stop and complete the currently active or paused live session timer with optional focus rating (1-5) and summary")
+	public Map<String, Object> stopSessionTimer(
+			@ToolParam(description = "Optional session UUID (defaults to currently active session)", required = false) @Nullable String sessionId,
+			@ToolParam(description = "Optional focus / quality rating 1..5", required = false) @Nullable Integer focusRating,
+			@ToolParam(description = "Optional outcome summary or note", required = false) @Nullable String outcomeSummary) {
+		UUID id = resolveActiveTimerId(sessionId);
+		Map<String, Object> res = sessionTimerService.stopTimer(id, focusRating, outcomeSummary, outcomeSummary);
+		res.put("statusResult", "COMPLETED");
+		return res;
+	}
+
+	private UUID resolveActiveTimerId(@Nullable String sessionId) {
+		if (sessionId != null && !sessionId.isBlank()) {
+			return UUID.fromString(sessionId.trim());
+		}
+		ActiveTimerView active = sessionTimerService.getActiveTimer();
+		if (!active.active() || active.sessionId() == null) {
+			throw new IllegalStateException("No active live session timer is currently running.");
+		}
+		return active.sessionId();
+	}
+
+	private static Map<String, Object> toTimerMap(ActiveTimerView v) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("active", v.active());
+		m.put("sessionId", v.sessionId() != null ? v.sessionId().toString() : null);
+		m.put("sessionType", v.sessionType());
+		m.put("label", v.label());
+		m.put("status", v.status());
+		m.put("paused", v.paused());
+		m.put("startTime", v.startTime() != null ? v.startTime().toString() : null);
+		m.put("pausedAt", v.pausedAt() != null ? v.pausedAt().toString() : null);
+		m.put("elapsedNetSeconds", v.elapsedNetSeconds());
+		m.put("breakSeconds", v.breakSeconds());
+		m.put("comment", v.comment());
+		return m;
 	}
 
 	private String getSessionTypeName(Session s) {
