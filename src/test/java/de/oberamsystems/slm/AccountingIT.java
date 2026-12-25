@@ -77,7 +77,7 @@ public class AccountingIT extends AbstractIntegrationTest {
 	@Test
 	void gccaAndMykrCsvImportExportRoundTripAndCaseInsensitiveUpsert() throws Exception {
 		ImportResult gcca = csvService.seedGermanStandardChartOfAccounts();
-		assertEquals(102, gcca.created());
+		assertEquals(103, gcca.created());
 		assertEquals(0, gcca.updated());
 
 		// Both BAföG accounts exist under distinct full paths

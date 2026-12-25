@@ -100,7 +100,7 @@ public class SleepSessionUIIT extends AbstractIntegrationTest {
         assertEquals(Duration.ZERO, saved.getRemSleepDuration());
 
         // Verify UI rendering shows Light sleep
-        mockMvc.perform(get("/sessions").param("type", "SLEEP"))
+        mockMvc.perform(get("/sessions").param("type", "SLEEP").param("range", "TOTAL"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Night Sleep")))
                 .andExpect(content().string(containsString("Light:")))
@@ -137,7 +137,7 @@ public class SleepSessionUIIT extends AbstractIntegrationTest {
         assertEquals(Duration.ofMinutes(290), saved.getLightSleepDuration());
         assertEquals(Duration.ofMinutes(100), saved.getRemSleepDuration(), "REM sleep must be calculated as 480 - 90 - 290 = 100m");
 
-        mockMvc.perform(get("/sessions").param("type", "SLEEP"))
+        mockMvc.perform(get("/sessions").param("type", "SLEEP").param("range", "TOTAL"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("REM:")))
                 .andExpect(content().string(containsString("Light:")))

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; background: #f8fafc; margin: 0; padding: 16px; }
+  .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  h2 { margin: 0 0 8px 0; color: #0f172a; font-size: 18px; }
+  h3 { margin: 0 0 10px 0; color: #334155; font-size: 15px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f1f5f9; }
+  th { background: #f8fafc; color: #475569; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge-danger { background: #fee2e2; color: #991b1b; }
+  .badge-info { background: #e0f2fe; color: #075985; }
+  .badge-warn { background: #fef3c7; color: #92400e; }
+  .muted { color: #64748b; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2>📅 SLM Daily Briefing — <span th:text="${#temporals.format(briefing.date(), 'EEEE, dd.MM.yyyy')}">Friday, 25.12.2026</span></h2>
+    <p class="muted" style="margin:0;">Automated morning summary from Simon's Life Manager.</p>
+  </div>
+
+  <!-- Today's Schedule -->
+  <div class="card" th:if="${!#lists.isEmpty(briefing.todayCalDavEvents()) or !#lists.isEmpty(briefing.todayLegacyEvents())}">
+    <h3>Today's Schedule</h3>
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Event</th><th>Calendar / Location</th></tr>
+      </thead>
+      <tbody>
+        <tr th:each="ev : ${briefing.todayCalDavEvents()}">
+          <td th:text="${ev.allDay() ? 'All day' : (#temporals.format(ev.startTime(), 'HH:mm') + ' – ' + #temporals.format(ev.endTime(), 'HH:mm'))}">09:00</td>
+          <td><strong th:text="${ev.summary()}">Event</strong></td>
+          <td class="muted" th:text="${ev.calendarName() + (ev.location() != null ? ' · ' + ev.location() : '')}">Personal</td>
+        </tr>
+        <tr th:each="e : ${briefing.todayLegacyEvents()}">
+          <td th:text="${#temporals.format(e.start, 'HH:mm') + (e.end != null ? ' – ' + #temporals.format(e.end, 'HH:mm') : '')}">10:00</td>
+          <td><strong th:text="${e.title}">Legacy Event</strong></td>
+          <td class="muted" th:text="${e.description != null ? e.description : 'SLM Local'}">SLM</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Overdue & Due-Today Tasks -->
+  <div class="card" th:if="${!#lists.isEmpty(briefing.overdueTasks()) or !#lists.isEmpty(briefing.dueTodayTasks())}">
+    <h3>Tasks Needing Attention</h3>
+    <table>
+      <thead>
+        <tr><th>Status</th><th>Task</th><th>List</th><th>Due</th></tr>
+      </thead>
+      <tbody>
+        <tr th:each="t : ${briefing.overdueTasks()}">
+          <td><span class="badge badge-danger">Overdue</span></td>
+          <td><strong th:text="${t.summary}">Task</strong></td>
+          <td class="muted" th:text="${t.calendar.displayName}">Tasks</td>
+          <td class="muted" th:text="${t.dueDate != null ? #temporals.format(t.dueDate, 'dd.MM.yyyy') : '—'}"></td>
+        </tr>
+        <tr th:each="t : ${briefing.dueTodayTasks()}">
+          <td><span class="badge badge-warn">Due Today</span></td>
+          <td><strong th:text="${t.summary}">Task</strong></td>
+          <td class="muted" th:text="${t.calendar.displayName}">Tasks</td>
+          <td class="muted" th:text="${t.dueDate != null ? #temporals.format(t.dueDate, 'dd.MM.yyyy') : '—'}"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Upcoming Milestones, Appointments & Exams -->
+  <div class="card" th:if="${!#lists.isEmpty(briefing.upcomingMilestones()) or !#lists.isEmpty(briefing.upcomingAppointments()) or !#lists.isEmpty(briefing.upcomingExams())}">
+    <h3>Upcoming Milestones, Medical Appointments &amp; Exams</h3>
+    <table>
+      <tbody>
+        <tr th:each="m : ${briefing.upcomingMilestones()}">
+          <td><span class="badge badge-info">Milestone</span></td>
+          <td><strong th:text="${m.title}">Birthday</strong></td>
+          <td class="muted" th:text="${m.daysUntilNext == 0 ? 'Today!' : ('in ' + m.daysUntilNext + ' day(s)')}">in 2 days</td>
+        </tr>
+        <tr th:each="a : ${briefing.upcomingAppointments()}">
+          <td><span class="badge badge-info">Doctor</span></td>
+          <td><strong th:text="${a.doctor != null ? (a.doctor.firstname + ' ' + a.doctor.lastname) : 'Appointment'}">Dr.</strong></td>
+          <td class="muted" th:text="${a.start != null ? #temporals.format(a.start, 'dd.MM.yyyy HH:mm') : ''}"></td>
+        </tr>
+        <tr th:each="c : ${briefing.upcomingExams()}">
+          <td><span class="badge badge-warn">Exam</span></td>
+          <td><strong th:text="${c.title}">Course</strong></td>
+          <td class="muted" th:text="${c.examDate != null ? #temporals.format(c.examDate, 'dd.MM.yyyy HH:mm') : ''}"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Finance & Habits -->
+  <div class="card" th:if="${briefing.autoPostedBillsCount() > 0 or !#lists.isEmpty(briefing.dueBills()) or !#lists.isEmpty(briefing.habitsPendingToday())}">
+    <h3>Finance &amp; Daily Habits</h3>
+    <p th:if="${briefing.autoPostedBillsCount() > 0}" style="margin:0 0 8px 0;">
+      <strong>Auto-Posted:</strong> <span th:text="${briefing.autoPostedBillsCount()}">0</span> scheduled transaction(s) were automatically booked in Accounting this morning.
+    </p>
+    <p th:if="${!#lists.isEmpty(briefing.dueBills())}" style="margin:0 0 8px 0;">
+      <strong>Manual Bills Due:</strong> <span th:text="${#lists.size(briefing.dueBills())}">0</span> scheduled transaction(s) waiting in <code>/accounting/scheduled</code>.
+    </p>
+    <p th:if="${!#lists.isEmpty(briefing.habitsPendingToday())}" class="muted" style="margin:0;">
+      <strong>Habits pending today (<span th:text="${#lists.size(briefing.habitsPendingToday())}">0</span>/<span th:text="${briefing.totalHabitCount()}">0</span>):</strong>
+      <span th:each="h, stat : ${briefing.habitsPendingToday()}" th:text="${h.name + (stat.last ? '' : ', ')}">Habit</span>
+    </p>
+  </div>
+</body>
+</html>

@@ -58,6 +58,9 @@ public class AccountingScheduledTx {
 	@Column(name = "active", nullable = false)
 	private boolean active = true;
 
+	@Column(name = "auto_post", nullable = false)
+	private boolean autoPost = false;
+
 	public AccountingScheduledTx() {
 	}
 
@@ -131,5 +134,13 @@ public class AccountingScheduledTx {
 
 	public void setActive(boolean active) {
 		this.active = active;
+	}
+
+	public boolean isAutoPost() {
+		return autoPost;
+	}
+
+	public void setAutoPost(boolean autoPost) {
+		this.autoPost = autoPost;
 	}
 }

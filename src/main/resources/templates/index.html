@@ -13,6 +13,12 @@
                     <p class="mb-0 text-white-50">Unified personal operating system for productivity, health, library &amp; finances</p>
                 </div>
                 <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-light" onclick="if(window.slmOpenCommandPalette) window.slmOpenCommandPalette();" title="Universal Search (Ctrl+K)">
+                        <i class="bi bi-search me-1"></i> Ctrl+K
+                    </button>
+                    <a th:href="@{/insights}" class="btn btn-light fw-semibold text-primary shadow-sm" title="Life Insights &amp; Analytics">
+                        <i class="bi bi-graph-up-arrow me-1"></i> Insights
+                    </a>
                     <a th:href="@{/calendar}" class="btn btn-light fw-semibold text-primary shadow-sm" title="Calendar &amp; Tasks">
                         <i class="bi bi-calendar3 me-1"></i> Calendar
                     </a>
@@ -52,6 +58,125 @@
                 </div>
             </div>
         </div>
+
+        <!-- Today at a Glance Command Strip -->
+        <section class="mb-4" th:if="${briefing != null}">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="text-uppercase text-muted fw-bold small mb-0">
+                    <i class="bi bi-sun-fill text-warning me-1"></i>Today at a Glance
+                    <span class="fw-normal ms-1" th:text="${#temporals.format(briefing.date(), 'EEEE, dd.MM.yyyy')}"></span>
+                </h6>
+            </div>
+            <div class="row g-3">
+                <!-- Card 1: Today's Schedule -->
+                <div class="col-md-6 col-xl-3">
+                    <div class="card h-100 border-0 shadow-sm border-start border-4" style="border-left-color: #6366f1 !important;">
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-uppercase text-muted"><i class="bi bi-calendar-event me-1 text-primary"></i>Today's Schedule</span>
+                                <span class="badge rounded-pill text-bg-primary" th:text="${briefing.totalTodayEventsCount()}">0</span>
+                            </div>
+                            <div class="small flex-grow-1">
+                                <div th:each="ev, stat : ${briefing.todayCalDavEvents()}" th:if="${stat.index < 3}" class="text-truncate mb-1">
+                                    <span class="text-muted font-monospace me-1" th:text="${ev.allDay() ? 'All day' : #temporals.format(ev.startTime(), 'HH:mm')}">09:00</span>
+                                    <span class="fw-semibold text-dark" th:text="${ev.summary()}">Event</span>
+                                </div>
+                                <div th:if="${briefing.totalTodayEventsCount() == 0}" class="text-muted">No scheduled events today.</div>
+                            </div>
+                            <a th:href="@{/calendar}" class="small fw-semibold text-decoration-none mt-2">Open Calendar &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 2: Tasks Due & Overdue -->
+                <div class="col-md-6 col-xl-3">
+                    <div class="card h-100 border-0 shadow-sm border-start border-4"
+                         th:classappend="${!#lists.isEmpty(briefing.overdueTasks())} ? 'border-danger' : 'border-success'">
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-uppercase text-muted"><i class="bi bi-list-check me-1 text-success"></i>Tasks Attention</span>
+                                <div class="d-flex gap-1">
+                                    <span th:if="${!#lists.isEmpty(briefing.overdueTasks())}" class="badge rounded-pill text-bg-danger"
+                                          th:text="${#lists.size(briefing.overdueTasks()) + ' overdue'}">0</span>
+                                    <span class="badge rounded-pill text-bg-warning text-dark"
+                                          th:text="${#lists.size(briefing.dueTodayTasks()) + ' today'}">0</span>
+                                </div>
+                            </div>
+                            <div class="small flex-grow-1">
+                                <div th:each="t, stat : ${briefing.overdueTasks()}" th:if="${stat.index < 2}" class="text-truncate text-danger mb-1">
+                                    <i class="bi bi-exclamation-circle me-1"></i><span th:text="${t.summary}">Overdue</span>
+                                </div>
+                                <div th:each="t, stat : ${briefing.dueTodayTasks()}" th:if="${stat.index < 2}" class="text-truncate text-dark mb-1">
+                                    <i class="bi bi-circle me-1 text-warning"></i><span th:text="${t.summary}">Due</span>
+                                </div>
+                                <div th:if="${#lists.isEmpty(briefing.overdueTasks()) and #lists.isEmpty(briefing.dueTodayTasks())}" class="text-muted">All due tasks caught up.</div>
+                            </div>
+                            <a th:href="@{/calendar(tab='TASKS')}" class="small fw-semibold text-decoration-none mt-2">Manage Tasks &rarr;</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 3: Milestones, Appointments & Exams -->
+                <div class="col-md-6 col-xl-3">
+                    <div class="card h-100 border-0 shadow-sm border-start border-4 border-info">
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-uppercase text-muted"><i class="bi bi-stars me-1 text-info"></i>Upcoming (7–14d)</span>
+                                <span class="badge rounded-pill text-bg-info text-white"
+                                      th:text="${#lists.size(briefing.upcomingMilestones()) + #lists.size(briefing.upcomingAppointments()) + #lists.size(briefing.upcomingExams())}">0</span>
+                            </div>
+                            <div class="small flex-grow-1">
+                                <div th:each="m, stat : ${briefing.upcomingMilestones()}" th:if="${stat.index < 2}" class="text-truncate mb-1">
+                                    <i class="bi bi-cake2 text-danger me-1"></i><span th:text="${m.title}">Birthday</span>
+                                    <span class="text-muted" th:text="${m.daysUntilNext == 0 ? '(today)' : '(in ' + m.daysUntilNext + 'd)'}"></span>
+                                </div>
+                                <div th:each="a, stat : ${briefing.upcomingAppointments()}" th:if="${stat.index < 1}" class="text-truncate mb-1">
+                                    <i class="bi bi-heart-pulse text-success me-1"></i><span th:text="${a.doctor != null ? (a.doctor.firstname + ' ' + a.doctor.lastname) : 'Doctor'}"></span>
+                                </div>
+                                <div th:each="c, stat : ${briefing.upcomingExams()}" th:if="${stat.index < 1}" class="text-truncate mb-1">
+                                    <i class="bi bi-mortarboard text-primary me-1"></i><span th:text="${c.title}">Exam</span>
+                                </div>
+                                <div th:if="${#lists.isEmpty(briefing.upcomingMilestones()) and #lists.isEmpty(briefing.upcomingAppointments()) and #lists.isEmpty(briefing.upcomingExams())}" class="text-muted">No upcoming milestones or exams.</div>
+                            </div>
+                            <div class="d-flex gap-3 mt-2 small">
+                                <a th:href="@{/human-events}" class="fw-semibold text-decoration-none">Events</a>
+                                <a th:href="@{/appointments}" class="fw-semibold text-decoration-none">Doctors</a>
+                                <a th:href="@{/courses}" class="fw-semibold text-decoration-none">Courses</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card 4: Finance & Habits -->
+                <div class="col-md-6 col-xl-3">
+                    <div class="card h-100 border-0 shadow-sm border-start border-4 border-warning">
+                        <div class="card-body p-3 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="small fw-bold text-uppercase text-muted"><i class="bi bi-check2-circle me-1 text-warning"></i>Finance &amp; Habits</span>
+                                <span class="badge rounded-pill text-bg-light border text-dark"
+                                      th:text="${briefing.habitsCompletedTodayCount() + '/' + briefing.totalHabitCount() + ' habits'}">0/0</span>
+                            </div>
+                            <div class="small flex-grow-1">
+                                <div class="mb-1" th:if="${!#lists.isEmpty(briefing.dueBills())}">
+                                    <i class="bi bi-bell-fill text-warning me-1"></i>
+                                    <strong th:text="${#lists.size(briefing.dueBills())}">0</strong> scheduled bill(s) due
+                                </div>
+                                <div class="mb-1 text-muted" th:if="${#lists.isEmpty(briefing.dueBills())}">
+                                    <i class="bi bi-check2 text-success me-1"></i>No manual bills due today
+                                </div>
+                                <div class="text-truncate text-muted" th:if="${!#lists.isEmpty(briefing.habitsPendingToday())}">
+                                    Pending: <span th:text="${briefing.habitsPendingToday().get(0).name}">Habit</span><span th:if="${#lists.size(briefing.habitsPendingToday()) > 1}" th:text="${' +' + (#lists.size(briefing.habitsPendingToday()) - 1) + ' more'}"></span>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-3 mt-2 small">
+                                <a th:href="@{/accounting/scheduled}" class="fw-semibold text-decoration-none">Bills</a>
+                                <a th:href="@{/last-done-habit-entries}" class="fw-semibold text-decoration-none">Log Habits</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
 
         <!-- Management Modules Grid -->
         <div class="row g-4 justify-content-center">
@@ -159,10 +284,15 @@
                             <i class="bi bi-mortarboard"></i>
                         </div>
                         <h4 class="card-title fw-bold text-dark mb-2">Academics &amp; University</h4>
-                        <p class="text-muted small mb-4">Track university courses, modules, lecture notes in Markdown, exams, and syllabus.</p>
-                        <a th:href="@{/courses}" class="btn w-100 fw-semibold stretched-link text-white" style="background-color: #0284c7;">
-                            Open Courses &rarr;
-                        </a>
+                        <p class="text-muted small mb-3">Track university courses, modules, lecture notes in Markdown, learning plans, exams, and syllabus.</p>
+                        <div class="d-grid gap-2">
+                            <a th:href="@{/courses}" class="btn fw-semibold text-white" style="background-color: #0284c7;">
+                                Open Courses &rarr;
+                            </a>
+                            <a th:href="@{/learning-plans}" class="btn btn-sm btn-outline-primary fw-semibold">
+                                <i class="bi bi-card-checklist me-1"></i>Learning Plans (Lernpläne)
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>

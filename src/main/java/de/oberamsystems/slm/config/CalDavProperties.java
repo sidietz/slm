@@ -19,6 +19,8 @@ public class CalDavProperties {
 
 	private long syncIntervalMs = 900_000L;
 
+	private boolean calendarReadOnly = true;
+
 	public boolean isEnabled() {
 		return enabled;
 	}
@@ -59,8 +61,20 @@ public class CalDavProperties {
 		this.syncIntervalMs = syncIntervalMs;
 	}
 
+	public boolean isCalendarReadOnly() {
+		return calendarReadOnly;
+	}
+
+	public void setCalendarReadOnly(boolean calendarReadOnly) {
+		this.calendarReadOnly = calendarReadOnly;
+	}
+
 	public boolean isConfigured() {
 		return enabled && !baseUrl.isBlank() && !username.isBlank() && !password.isBlank();
+	}
+
+	public boolean isCalendarWritable() {
+		return isConfigured() && !calendarReadOnly;
 	}
 
 	/**

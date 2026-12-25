@@ -30,6 +30,8 @@ import de.oberamsystems.slm.model.HabitEntryRepository;
 import de.oberamsystems.slm.model.HabitRepository;
 import de.oberamsystems.slm.model.Mood;
 import de.oberamsystems.slm.model.MoodRepository;
+import de.oberamsystems.slm.service.LifeInsightsService;
+import de.oberamsystems.slm.service.LifeInsightsService.LifeInsightsReport;
 
 @Service
 public class McpWellnessTools {
@@ -42,6 +44,9 @@ public class McpWellnessTools {
 
 	@Autowired
 	private MoodRepository moodRepo;
+
+	@Autowired
+	private LifeInsightsService lifeInsightsService;
 
 	@Autowired
 	private GratitudeRepository gratitudeRepo;
@@ -278,5 +283,43 @@ public class McpWellnessTools {
 		res.put("description", entry.getDescription());
 		res.put("status", "SUCCESS");
 		return res;
+	}
+
+	@Tool(description = "Retrieve cross-domain Life Insights & Weekly/Monthly Review (Four Pillars hours, Net Focused Time delta, average sleep & mood, habit completion rate & streaks, savings rate, and statistical cross-domain correlations)")
+	public Map<String, Object> getLifeInsights(
+			@ToolParam(description = "Time range: 7D, 30D (default), 90D, YTD, or 1Y", required = false) @Nullable String range) {
+		LifeInsightsReport rep = lifeInsightsService.buildInsights(range);
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("rangeKey", rep.rangeKey());
+		out.put("rangeLabel", rep.rangeLabel());
+		out.put("fromDate", rep.fromDate().toString());
+		out.put("toDate", rep.toDate().toString());
+		out.put("productivityHours", rep.productivityHours());
+		out.put("productivityHoursDelta", rep.productivityHoursDelta());
+		out.put("sportHours", rep.sportHours());
+		out.put("sportSessionCount", rep.sportSessionCount());
+		out.put("avgSleepHours", rep.avgSleepHours());
+		out.put("avgSleepQuality", rep.avgSleepQuality());
+		out.put("meditationHours", rep.meditationHours());
+		out.put("gamingHours", rep.gamingHours());
+		out.put("avgHappiness", rep.avgHappiness());
+		out.put("avgImpetus", rep.avgImpetus());
+		out.put("avgStress", rep.avgStress());
+		out.put("habitCompletionRatePercent", rep.habitCompletionRatePercent());
+		out.put("longestActiveHabitStreak", rep.longestActiveHabitStreak());
+		out.put("topicsMasteredInPeriod", rep.topicsMasteredInPeriod());
+		out.put("financeAvailable", rep.finance().available());
+		if (rep.finance().available()) {
+			out.put("savingsRatePercent", rep.finance().savingsRatePercent());
+			out.put("netSavingsEur", rep.finance().netSavings());
+		}
+		out.put("correlations", rep.correlations().stream().map(c -> Map.of(
+				"key", c.key(),
+				"title", c.title(),
+				"summary", c.summary(),
+				"sampleSize", c.sampleSize(),
+				"sufficientData", c.sufficientData(),
+				"direction", c.direction())).toList());
+		return out;
 	}
 }

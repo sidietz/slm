@@ -453,7 +453,7 @@
                                 <a href="/courses" class="btn btn-sm btn-outline-info rounded-pill">
                                         <i class="bi bi-mortarboard me-1"></i> Academics
                                 </a>
-                                <a href="/sleeptime-bb" class="btn btn-sm btn-outline-success rounded-pill">
+                                <a href="/sleep-chart" class="btn btn-sm btn-outline-success rounded-pill">
                                         <i class="bi bi-graph-up me-1"></i> Sleep Chart
                                 </a>
                                 <a href="/coding-sessions" class="btn btn-sm btn-outline-primary rounded-pill">
@@ -2081,6 +2081,23 @@
                                                 endTimeInput.value = formatLocalDateTime(new Date());
                                         }
                                 });
+                        }
+
+                        // Support 1-click "Track Session" prefill links from /calendar
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const prefillComment = urlParams.get('prefillComment');
+                        const prefillType = (urlParams.get('prefillType') || 'coding').toLowerCase();
+                        if (prefillComment && newSessionModal) {
+                                const tabBtn = document.querySelector('#newSessionModal [data-bs-target*="' + prefillType + '"]');
+                                if (tabBtn && typeof bootstrap !== 'undefined') {
+                                        new bootstrap.Tab(tabBtn).show();
+                                }
+                                const targetForm = document.getElementById('form-' + prefillType) || newSessionModal;
+                                const commentInput = targetForm.querySelector('textarea[name="comment"], input[name="comment"]');
+                                if (commentInput) {
+                                        commentInput.value = prefillComment;
+                                }
+                                new bootstrap.Modal(newSessionModal).show();
                         }
                 });
         </script>

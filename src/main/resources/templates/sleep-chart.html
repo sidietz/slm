@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sleep Analytics | SLM</title>
+    <link th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link th:href="@{/css/slm.css}" rel="stylesheet" />
+    <script th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"
+        integrity="sha512-vc58qvvBdrDR4etbxMdlTt4GBQk1qjvyORR2nrsPsFPyrs+/u5c3+1Ct6upOgdZoIl7eq6k3a1UPDSNAQi/32A=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.js"
+        integrity="sha512-HPcVm27xXkAoXgeg7jiK4Y9kIbXbwk2GiOxAzQ+EwdA3TNYtFAK0tYHoFS7KAK9zNRf89Oa5Qtnkw5gDpDR7Ww=="
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.css"
+        integrity="sha512-njOj5MWC/MCTRlxjIsftPrGL3nuexguTsEN1qE8eLU6LZW1ZyccshJ1a2QneVxsyeDjbEqXl9TJNfCFUj8pDDg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer" />
+</head>
+
+<body>
+    <header th:replace="~{fragments/layout :: header('Sleep Analytics', 'Visual trend charts and recorded sleep session durations', 'bi bi-graph-up', 'theme-wellness', '/sessions?type=SLEEP', 'Sleep Sessions')}"></header>
+
+    <main class="container mb-5">
+        <section class="card slm-card mb-4 p-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h2 class="h5 fw-bold text-dark mb-0"><i class="bi bi-bar-chart-line me-2 text-success"></i>Sleep Duration History (Hours)</h2>
+                <a th:href="@{/sessions(type='SLEEP')}" class="btn btn-sm btn-outline-success fw-semibold">
+                    <i class="bi bi-moon-stars me-1"></i> Log Sleep Session
+                </a>
+            </div>
+            <div id="chart" style="min-height: 320px;"></div>
+        </section>
+
+        <section class="card slm-table-card" th:unless="${#lists.isEmpty(sleepSessions)}">
+            <h2 class="h5 fw-bold text-dark mb-3"><i class="bi bi-moon-stars me-2 text-success"></i>Recorded Sleep Sessions</h2>
+            <div class="table-responsive">
+                <table class="table slm-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Bedtime</th>
+                            <th>Wake Up</th>
+                            <th>Duration</th>
+                            <th>Type</th>
+                            <th>Comment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="s : ${sleepSessions}">
+                            <td class="small" th:text="${s.start != null ? #temporals.format(s.start, 'dd.MM.yyyy HH:mm') : '-'}">01.01.2026 23:00</td>
+                            <td class="small" th:text="${s.end != null ? #temporals.format(s.end, 'dd.MM.yyyy HH:mm') : 'In progress'}">02.01.2026 07:30</td>
+                            <td>
+                                <span class="badge bg-success text-white" th:text="${s.netDuration != null ? {{s.netDuration}} : (s.duration != null ? {{s.duration}} : '-')}">7h 30m</span>
+                            </td>
+                            <td>
+                                <span th:if="${s.isNap}" class="badge text-bg-info">Nap</span>
+                                <span th:unless="${s.isNap}" class="badge text-bg-light border text-secondary">Night</span>
+                            </td>
+                            <td class="small text-muted" th:text="${s.comment != null ? s.comment : ''}"></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script th:inline="none">
+    function loadSleepSessions() {
+        fetch("/api/sleep-sessions")
+            .then((response) => response.json())
+            .then((data) => renderChart(data))
+            .catch((error) => console.error('Error fetching sleep session data:', error));
+    }
+
+    function renderChart(rawData) {
+        if (!rawData || rawData.length === 0) {
+            return;
+        }
+
+        const x = ["x"];
+        const result = ["Sleep Duration (h)"];
+
+        for (const e of rawData) {
+            if (!e.start || typeof e.durationSeconds !== "number") {
+                continue;
+            }
+            const datePart = e.start.split("T")[0];
+            const hours = +(e.durationSeconds / 3600).toFixed(2);
+            x.push(datePart);
+            result.push(hours);
+        }
+
+        if (x.length <= 1) {
+            return;
+        }
+
+        chart.load({
+            columns: [x, result]
+        });
+
+        chart.axis.max(14);
+        chart.axis.min(0);
+    }
+
+    const chart = bb.generate({
+        bindto: "#chart",
+        axis: {
+            x: {
+                type: "timeseries",
+                tick: {
+                    format: "%Y-%m-%d"
+                }
+            },
+            y: {
+                label: "Hours of Sleep"
+            }
+        },
+        data: {
+            x: "x",
+            type: "spline",
+            colors: {
+                "Sleep Duration (h)": "#10b981"
+            },
+            columns: []
+        }
+    });
+
+    loadSleepSessions();
+    </script>
+</body>
+</html>

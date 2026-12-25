@@ -18,16 +18,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import de.oberamsystems.slm.config.CalDavProperties;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
 import de.oberamsystems.slm.model.CalDavCalendar;
 import de.oberamsystems.slm.model.CalDavCalendarRepository;
+import de.oberamsystems.slm.model.CalDavEvent;
 import de.oberamsystems.slm.model.CalDavTask;
 import de.oberamsystems.slm.model.CalendarEvent;
 import de.oberamsystems.slm.model.CalendarEventRepository;
 import de.oberamsystems.slm.service.CalDavSyncService;
 import de.oberamsystems.slm.service.CalDavSyncService.CalendarEventView;
 import de.oberamsystems.slm.service.CalDavSyncService.SyncSummary;
+import de.oberamsystems.slm.service.DailyBriefingService;
+import de.oberamsystems.slm.service.DailyBriefingService.DailyBriefing;
 
 @Service
 public class McpCalendarTools {
@@ -40,6 +44,12 @@ public class McpCalendarTools {
 
 	@Autowired
 	private CalDavSyncService calDavSyncService;
+
+	@Autowired
+	private DailyBriefingService dailyBriefingService;
+
+	@Autowired
+	private CalDavProperties calDavProperties;
 
 	@Tool(description = "Retrieve calendar events ordered by start time descending, optionally restricted to upcoming events within the next N days")
 	public List<Map<String, Object>> getCalendarEvents(
@@ -102,6 +112,7 @@ public class McpCalendarTools {
 					m.put("color", c.getEffectiveColor());
 					m.put("supportsEvents", c.isSupportsEvents());
 					m.put("supportsTasks", c.isSupportsTasks());
+					m.put("eventsReadOnly", calDavProperties.isCalendarReadOnly());
 					m.put("enabled", c.isEnabled());
 					m.put("lastSyncedAt", c.getLastSyncedAt() != null ? c.getLastSyncedAt().toString() : null);
 					m.put("lastSyncError", c.getLastSyncError());
@@ -243,6 +254,153 @@ public class McpCalendarTools {
 		res.put("errors", summary.errors());
 		res.put("status", summary.errors().isEmpty() ? "SUCCESS" : "PARTIAL");
 		return res;
+	}
+
+	@Tool(description = "Get the unified SLM Daily Briefing (today's Nextcloud & local events, overdue & due-today tasks, 7-day milestones & medical appointments, 14-day university exams, due scheduled bills, and pending habits)")
+	public Map<String, Object> getDailyBriefing(
+			@ToolParam(description = "Optional target date in YYYY-MM-DD format (defaults to today)", required = false) @Nullable String dateStr) {
+		LocalDate date = (dateStr != null && !dateStr.isBlank())
+				? LocalDate.parse(dateStr.trim())
+				: LocalDate.now(TimeZoneConfig.getZoneId());
+		DailyBriefing b = dailyBriefingService.buildForDate(date, 0);
+
+		Map<String, Object> res = new LinkedHashMap<>();
+		res.put("date", b.date().toString());
+		res.put("todayEventCount", b.totalTodayEventsCount());
+		res.put("todayCalDavEvents", b.todayCalDavEvents().stream().map(ev -> Map.of(
+				"summary", ev.summary(),
+				"calendar", ev.calendarName(),
+				"start", ev.startTime().toString(),
+				"end", ev.endTime().toString(),
+				"allDay", ev.allDay())).toList());
+		res.put("overdueTaskCount", b.overdueTasks().size());
+		res.put("overdueTasks", b.overdueTasks().stream().map(McpCalendarTools::toTaskMap).toList());
+		res.put("dueTodayTaskCount", b.dueTodayTasks().size());
+		res.put("dueTodayTasks", b.dueTodayTasks().stream().map(McpCalendarTools::toTaskMap).toList());
+		res.put("upcomingMilestones7d", b.upcomingMilestones().stream().map(m -> Map.of(
+				"title", m.getTitle(),
+				"daysUntilNext", m.getDaysUntilNext() != null ? m.getDaysUntilNext() : 0)).toList());
+		res.put("upcomingAppointments7dCount", b.upcomingAppointments().size());
+		res.put("upcomingExams14dCount", b.upcomingExams().size());
+		res.put("dueBillsCount", b.dueBills().size());
+		res.put("habitsCompletedToday", b.habitsCompletedTodayCount());
+		res.put("totalHabits", b.totalHabitCount());
+		res.put("habitsPendingToday", b.habitsPendingToday().stream().map(h -> h.getName()).toList());
+		return res;
+	}
+
+	@Tool(description = "Create a new VEVENT on Nextcloud CalDAV and cache it locally in SLM (requires slm.caldav.calendar-read-only=false)")
+	public Map<String, Object> createNextcloudEvent(
+			@ToolParam(description = "Event summary / title") String summary,
+			@ToolParam(description = "Start time in YYYY-MM-DDTHH:mm (or YYYY-MM-DD if allDay=true)") String startStr,
+			@ToolParam(description = "End time in YYYY-MM-DDTHH:mm (or YYYY-MM-DD if allDay=true)") String endStr,
+			@ToolParam(description = "Whether this is an all-day event (default false)", required = false) @Nullable Boolean allDay,
+			@ToolParam(description = "Optional calendar display name (defaults to first enabled VEVENT calendar)", required = false) @Nullable String calendarName,
+			@ToolParam(description = "Optional event location", required = false) @Nullable String location,
+			@ToolParam(description = "Optional event description", required = false) @Nullable String description) {
+		UUID calId = resolveEventCalendarId(calendarName);
+		boolean isAllDay = Boolean.TRUE.equals(allDay);
+		OffsetDateTime start = parseFlexibleDateTime(startStr, isAllDay);
+		OffsetDateTime end = parseFlexibleDateTime(endStr, isAllDay);
+		CalDavEvent saved = calDavSyncService.createEvent(calId, summary, description, location, start, end, isAllDay);
+		Map<String, Object> res = toCalDavEventMap(saved);
+		res.put("statusResult", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Update an existing Nextcloud CalDAV event (summary, start/end, location, description) and push via PUT (requires slm.caldav.calendar-read-only=false)")
+	public Map<String, Object> updateNextcloudEvent(
+			@ToolParam(description = "UUID of the CalDavEvent (from getNextcloudEvents)") String eventId,
+			@ToolParam(description = "Updated event summary / title") String summary,
+			@ToolParam(description = "Updated start time in YYYY-MM-DDTHH:mm (or YYYY-MM-DD if allDay=true)") String startStr,
+			@ToolParam(description = "Updated end time in YYYY-MM-DDTHH:mm (or YYYY-MM-DD if allDay=true)") String endStr,
+			@ToolParam(description = "Whether this is an all-day event (default false)", required = false) @Nullable Boolean allDay,
+			@ToolParam(description = "Optional updated location (blank clears location)", required = false) @Nullable String location,
+			@ToolParam(description = "Optional updated description (blank clears description)", required = false) @Nullable String description) {
+		boolean isAllDay = Boolean.TRUE.equals(allDay);
+		OffsetDateTime start = parseFlexibleDateTime(startStr, isAllDay);
+		OffsetDateTime end = parseFlexibleDateTime(endStr, isAllDay);
+		CalDavEvent updated = calDavSyncService.updateEvent(
+				UUID.fromString(eventId.trim()), summary, description, location, start, end, isAllDay);
+		Map<String, Object> res = toCalDavEventMap(updated);
+		res.put("statusResult", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Delete a Nextcloud CalDAV event by UUID (sends HTTP DELETE to Nextcloud and removes local cache; requires slm.caldav.calendar-read-only=false)")
+	public Map<String, Object> deleteNextcloudEvent(
+			@ToolParam(description = "UUID of the CalDavEvent to delete") String eventId) {
+		UUID id = UUID.fromString(eventId.trim());
+		calDavSyncService.deleteEvent(id);
+		return Map.of("eventId", id.toString(), "status", "DELETED");
+	}
+
+	@Tool(description = "Update a Nextcloud CalDAV VTODO task's summary, description, due date, priority, or 1-level parent task")
+	public Map<String, Object> updateNextcloudTask(
+			@ToolParam(description = "UUID of the CalDavTask (from listNextcloudTasks)") String taskId,
+			@ToolParam(description = "Updated task summary / title") String summary,
+			@ToolParam(description = "Optional updated description", required = false) @Nullable String description,
+			@ToolParam(description = "Optional due date in YYYY-MM-DD format (omit to clear due date)", required = false) @Nullable String dueDateStr,
+			@ToolParam(description = "Priority 0=none, 1=high, 5=medium, 9=low (default 0)", required = false) @Nullable Integer priority,
+			@ToolParam(description = "Optional UUID of a top-level parent task to nest under (omit to make top-level)", required = false) @Nullable String parentTaskId) {
+		LocalDate dueDate = (dueDateStr != null && !dueDateStr.isBlank()) ? LocalDate.parse(dueDateStr.trim()) : null;
+		int prio = priority != null ? priority : 0;
+		UUID parentUuid = (parentTaskId != null && !parentTaskId.isBlank()) ? UUID.fromString(parentTaskId.trim()) : null;
+		CalDavTask updated = calDavSyncService.updateTask(
+				UUID.fromString(taskId.trim()), summary, description, dueDate, prio, parentUuid);
+		Map<String, Object> res = toTaskMap(updated);
+		res.put("statusResult", "SUCCESS");
+		return res;
+	}
+
+	@Tool(description = "Delete a Nextcloud CalDAV VTODO task by UUID (sends HTTP DELETE to Nextcloud and removes local cache)")
+	public Map<String, Object> deleteNextcloudTask(
+			@ToolParam(description = "UUID of the CalDavTask to delete") String taskId) {
+		UUID id = UUID.fromString(taskId.trim());
+		calDavSyncService.deleteTask(id);
+		return Map.of("taskId", id.toString(), "status", "DELETED");
+	}
+
+	private UUID resolveEventCalendarId(@Nullable String calendarName) {
+		if (calendarName != null && !calendarName.isBlank()) {
+			UUID found = resolveCalendarIdByName(calendarName);
+			if (found == null) {
+				throw new IllegalArgumentException("Calendar not found with name: " + calendarName);
+			}
+			return found;
+		}
+		return calDavCalendarRepo.findAllByOrderByDisplayNameAsc().stream()
+				.filter(c -> c.isEnabled() && c.isSupportsEvents())
+				.findFirst()
+				.map(c -> Objects.requireNonNull(c.getId()))
+				.orElseThrow(() -> new IllegalStateException("No enabled Nextcloud event calendar found. Run syncCalDavNow first."));
+	}
+
+	private static OffsetDateTime parseFlexibleDateTime(String raw, boolean allDay) {
+		String trimmed = raw.trim();
+		if (allDay || trimmed.length() == 10) {
+			return LocalDate.parse(trimmed.substring(0, 10))
+					.atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+		}
+		OffsetDateTime parsed = StringToOffsetDateTimeConverter.parse(trimmed);
+		if (parsed == null) {
+			throw new IllegalArgumentException("Invalid datetime: " + raw);
+		}
+		return parsed;
+	}
+
+	private static Map<String, Object> toCalDavEventMap(CalDavEvent e) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("id", String.valueOf(e.getId()));
+		m.put("uid", e.getUid());
+		m.put("calendarName", e.getCalendar().getDisplayName());
+		m.put("summary", e.getSummary());
+		m.put("description", e.getDescription());
+		m.put("location", e.getLocation());
+		m.put("start", e.getStartTime().toString());
+		m.put("end", e.getEndTime().toString());
+		m.put("allDay", e.isAllDay());
+		return m;
 	}
 
 	private @Nullable UUID resolveCalendarIdByName(@Nullable String calendarName) {

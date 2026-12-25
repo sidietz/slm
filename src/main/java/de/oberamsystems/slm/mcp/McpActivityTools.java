@@ -20,6 +20,8 @@ import de.oberamsystems.slm.model.Activity;
 import de.oberamsystems.slm.model.ActivityRepository;
 import de.oberamsystems.slm.model.ActivityType;
 import de.oberamsystems.slm.model.ActivityTypeRepository;
+import de.oberamsystems.slm.service.GlobalSearchService;
+import de.oberamsystems.slm.service.GlobalSearchService.SearchResponse;
 
 @Service
 public class McpActivityTools {
@@ -29,6 +31,9 @@ public class McpActivityTools {
 
 	@Autowired
 	private ActivityTypeRepository activityTypeRepo;
+
+	@Autowired
+	private GlobalSearchService globalSearchService;
 
 	@Tool(description = "List all registered general activity types sorted alphabetically by name")
 	public List<Map<String, Object>> listActivityTypes() {
@@ -110,5 +115,27 @@ public class McpActivityTools {
 					.orElseThrow(() -> new IllegalArgumentException("ActivityType not found with name: " + activityTypeName));
 		}
 		throw new IllegalArgumentException("Either activityTypeId or activityTypeName must be provided");
+	}
+
+	@Tool(description = "Universal cross-domain search across SLM: Humans, University Courses, Lecture Notes, Learning Plans & Topics, Books, Contracts, Accounting Transactions, and Nextcloud CalDAV Events/Tasks")
+	public Map<String, Object> universalSearch(
+			@ToolParam(description = "Search query string (at least 2 characters)") String query,
+			@ToolParam(description = "Maximum hits per domain category (default 5)", required = false) @Nullable Integer limitPerCategory) {
+		int limit = (limitPerCategory != null && limitPerCategory > 0) ? limitPerCategory : 5;
+		SearchResponse resp = globalSearchService.search(query, limit);
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("query", resp.query());
+		out.put("totalCount", resp.totalCount());
+		out.put("groups", resp.groups().stream().map(g -> Map.of(
+				"category", g.category(),
+				"items", g.items().stream().map(i -> {
+					Map<String, Object> m = new LinkedHashMap<>();
+					m.put("title", i.title());
+					m.put("subtitle", i.subtitle());
+					m.put("url", i.url());
+					m.put("badge", i.badge());
+					return m;
+				}).toList())).toList());
+		return out;
 	}
 }

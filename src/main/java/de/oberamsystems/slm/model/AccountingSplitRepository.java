@@ -39,6 +39,8 @@ public interface AccountingSplitRepository extends JpaRepository<AccountingSplit
 
 	boolean existsByAccountId(UUID accountId);
 
+	List<AccountingSplit> findByTransactionId(UUID transactionId);
+
 	@Query("SELECT s FROM AccountingSplit s "
 			+ "JOIN FETCH s.transaction t "
 			+ "JOIN FETCH t.book b "

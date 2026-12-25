@@ -1825,3 +1825,131 @@ Users managing schedules and to-dos in Nextcloud needed visibility into their Ca
 ### Consequences & Trade-offs
 - **Benefits**: Sub-second `/calendar` loading, instant AI Chat access to Nextcloud schedules & tasks, lossless task write-back, and automatic discovery of new Nextcloud calendars.
 - **Constraints**: Existing databases must apply [`migration_2026-12-25.sql`](src/main/resources/migration_2026-12-25.sql). Calendar event write-back (`VEVENT` `PUT`/`DELETE`) is deferred to a future phase.
+
+---
+
+## ADR 050: Finance & Bookkeeping Automation (Refueling & Payroll ↔ Accounting, Auto-Post Schedules & Bank CSV Rules)
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+Following the integration of `/contracts`, `/purchases`, `/car-expenses`, and `/gifts` into Double-Entry Accounting (ADRs 046–048), three recurring bookkeeping workflows still required manual double entry:
+1. Vehicle refuelings logged in `/refuelings` (or imported from Spritmonitor CSV) were disconnected from `Aufwendungen:Fahrtkosten:Auto:Benzin`.
+2. Monthly German Brutto-Netto payroll calculations in `/tax` had to be manually re-typed as multi-split journal entries and flagged for `/tax-items`.
+3. Due recurring schedules (`accounting_scheduled_tx`) only posted on manual click, and Bank CSV import relied solely on exact historical descriptions rather than merchant rules.
+
+### Decision
+1. **Refuelings ↔ Accounting (`I1`)**:
+   - Added `refueling.accounting_transaction_id` (`ON DELETE SET NULL`) and fiscal-year-agnostic `refueling_account_mapping` (pre-seeded `DEFAULT` → `Aufwendungen:Fahrtkosten:Auto:Benzin` / `Aktiva:Barvermögen:Girokonto`, with optional per-`FuelType` overrides) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_3.sql`](src/main/resources/migration_2026-12-25_3.sql).
+   - Built [`RefuelingAccountingService.java`](src/main/java/de/oberamsystems/slm/service/RefuelingAccountingService.java), updated [`RefuelingController.java`](src/main/java/de/oberamsystems/slm/controller/RefuelingController.java) & [`refuelings.html`](src/main/resources/templates/refuelings.html) (Account Mapping modal, Import from Accounting modal, 1-click Book / Booked badge, *"Also book in Accounting"* checkbox on both create and Spritmonitor CSV import), and added 3 MCP tools to [`McpVehicleTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpVehicleTools.java).
+2. **Payroll ↔ Accounting & `/tax-items` (`I2`)**:
+   - Added `payroll_account_mapping` pre-seeded with exact `GCCA.csv` paths for all 11 payroll components (`NET_PAY`, `REGULAR_GROSS`, `SPECIAL_GROSS`, `LOHNSTEUER`, `SOLI`, `KIRCHENSTEUER`, `KV`, `PV`, `RV`, `AV`, `STUDENT_KV_PV`).
+   - Built [`PayrollAccountingService.java`](src/main/java/de/oberamsystems/slm/service/PayrollAccountingService.java) posting balanced multi-split payslips (`num = PAYROLL-YYYY-MM-<shortContractId>` duplicate guard), automatically flagging gross/tax/SV splits with `taxRelevant = true` for `/tax-items`, and posting `Werkstudent` `selfPaidStudentKvPv` as a separate 2-split transaction (`*-STUKV`). Added UI modals on [`tax.html`](src/main/resources/templates/tax.html) / [`TaxController.java`](src/main/java/de/oberamsystems/slm/controller/TaxController.java) and 3 MCP tools to [`McpTaxTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java).
+3. **Auto-Post Scheduled Transactions & Bank CSV Categorization Rules (`I5`)**:
+   - Added `accounting_scheduled_tx.auto_post` (preserved across fiscal-year rollover in [`AccountingBookService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBookService.java)) and `AccountingScheduledService.postDueAutoSchedules()` invoked daily at 06:00 AM by [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java).
+   - Added `accounting_bank_import_rule` (`CONTAINS`/`REGEX`, `ANY`/`EXPENSE`/`INCOME`, priority-ordered) and [`AccountingBankImportRuleService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBankImportRuleService.java) evaluated first in [`AccountingTransactionCsvService.java`](src/main/java/de/oberamsystems/slm/service/AccountingTransactionCsvService.java), manageable on [`accounting-import.html`](src/main/resources/templates/accounting-import.html) and via 3 new MCP tools in [`McpAccountingTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAccountingTools.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Eliminates manual double entry for fuel, monthly payslips, recurring bills, and recurring bank merchants while keeping `/tax-items` and vehicle TCO automatically synchronized.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_3.sql`](src/main/resources/migration_2026-12-25_3.sql) before deploying.
+
+---
+
+## ADR 051: Unified Daily Briefing (`DailyBriefingService`), SLM Native `/calendar` Overlays & Full CalDAV Write-Back
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+1. [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java) previously emailed only legacy local `CalendarEvent` rows at 06:00 AM, and [`index.html`](src/main/resources/templates/index.html) lacked a consolidated daily overview of Nextcloud schedules, due tasks, milestones, medical appointments, exams, due bills, and pending habits.
+2. [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) (`/calendar`) displayed Nextcloud CalDAV events read-only and lacked visibility into SLM-native calendar items (birthdays, doctor appointments, university exams, and scheduled accounting bills), as well as event creation/editing/deletion, drag-and-drop rescheduling, and task editing/deletion.
+
+### Decision
+1. **Unified Daily Briefing (`I3`)**:
+   - Built [`DailyBriefingService.java`](src/main/java/de/oberamsystems/slm/service/DailyBriefingService.java) aggregating today's Nextcloud CalDAV + legacy events, overdue & due-today `CalDavTask`s, 7-day `HumanEvent` milestones, 7-day medical `Appointment`s, 14-day `Course` exams, due/auto-posted `AccountingScheduledTx` bills, and uncompleted daily `Habit`s.
+   - Added [`mail/briefing.html`](src/main/resources/templates/mail/briefing.html) and `EmailService.sendDailyBriefingEmail(...)`, wired into [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java) (preserving legacy `sendHtmlEmail` fallback), and rendered a compact 4-card **"Today at a Glance"** command strip on [`index.html`](src/main/resources/templates/index.html).
+2. **SLM Native Overlays & Full CalDAV Write-Back (`I4`)**:
+   - Extended `/calendar/api/events` in [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) with toggleable overlays (`includeBirthdays`, `includeAppointments`, `includeExams`, `includeBills`) color-coded distinctly and linked directly to their SLM hubs.
+   - Added HTTP `DELETE` (`deleteCalendarObject`) to [`CalDavClient.java`](src/main/java/de/oberamsystems/slm/service/CalDavClient.java), lossless `VEVENT` create/update and `VTODO` detail/reparenting mutations to [`CalDavIcalService.java`](src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java), and `createEvent`/`updateEvent`/`deleteEvent`/`updateTask`/`deleteTask` to [`CalDavSyncService.java`](src/main/java/de/oberamsystems/slm/service/CalDavSyncService.java) (enforcing the 0/1-level subtask invariant).
+   - Upgraded [`calendar.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/calendar.html) with overlay toggle pills, Create/Edit/Delete modals for events & tasks, FullCalendar drag-and-drop/resize (`POST /calendar/api/events/{id}/move` for non-recurring Nextcloud events), and 1-click **"Track Session"** links pre-filling `#newSessionModal` on [`sessions.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sessions.html).
+   - Added opt-in calendar write protection via `slm.caldav.calendar-read-only` (`SLM_CALDAV_CALENDAR_READ_ONLY`, **default `true`**) in [`CalDavProperties.java`](src/main/java/de/oberamsystems/slm/config/CalDavProperties.java) so Nextcloud `VEVENT` calendars remain read-only by default (disabling UI create/edit/delete/drag controls and rejecting `VEVENT` mutations across REST, service, and MCP layers) while keeping `VTODO` tasks fully mutable.
+   - Extended [`McpCalendarTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpCalendarTools.java) with `getDailyBriefing`, `createNextcloudEvent`, `updateNextcloudEvent`, `deleteNextcloudEvent`, `updateNextcloudTask`, and `deleteNextcloudTask`.
+
+### Consequences & Trade-offs
+- **Benefits**: Zero schema migrations; turns `/` into an actionable morning dashboard and `/calendar` into a unified calendar/task hub with native SLM overlays, safe read-only calendar defaults, and direct session tracking.
+- **Constraints**: Calendar `VEVENT` mutations require explicitly setting `slm.caldav.calendar-read-only=false` (`SLM_CALDAV_CALENDAR_READ_ONLY=false`). Drag-and-drop rescheduling is intentionally restricted to non-recurring CalDAV events (recurring series require explicit modal editing to avoid unintended `RRULE` overrides).
+
+---
+
+## ADR 052: Learning Plans (*Lernpläne*) & Hybrid AI/Structured Generation from Lecture Notes
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+SLM tracked university [`Course`](src/main/java/de/oberamsystems/slm/model/Course.java) entities, [`LectureSession`](src/main/java/de/oberamsystems/slm/model/LectureSession.java) study logs, and Markdown [`LectureNote`](src/main/java/de/oberamsystems/slm/model/LectureNote.java) records, but lacked a dedicated *Lernplan* (Learning Plan) structure to break down exam subject matter into prioritized, trackable topics—and lacked an automated way (including via MCP) to synthesize a learning plan directly from recorded lecture notes.
+
+### Decision
+1. **Schema & Mutable Entities (`migration_2026-12-25_4.sql`)**:
+   - Added UUIDv7 tables `learning_plan` (optionally linked to `course(id) ON DELETE SET NULL` to support both university courses and standalone self-study plans, reusing `status_type`) and `learning_plan_topic` (`CHECK`-constrained `VARCHAR(20)` status `TODO`/`IN_PROGRESS`/`REVIEW`/`MASTERED`, `priority 1..5`, `estimated_minutes`, `target_date`, `sort_order`, Markdown `details`, and traceability FK `lecture_note_id REFERENCES lecture_note(id) ON DELETE SET NULL`) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_4.sql`](src/main/resources/migration_2026-12-25_4.sql).
+2. **Hybrid Generation Engine (`LearningPlanGeneratorService`)**:
+   - Supports generating a learning plan for an entire `Course` or filtering to a single lecture (`lectureNumber` or `lectureNoteId`), as well as appending topics into an `existingPlanId`.
+   - Uses Spring AI's configured `ChatModel` (`useAi = true`, with `spring.ai.openai.timeout=15m` and `spring.ai.openai.max-retries=0` configured for local reasoning LLMs like `Qwen4-35B-A3B`) to synthesize structured JSON study topics in the notes' language, automatically falling back to deterministic Markdown heading (`##`/`###`) + key-concept + homework extraction whenever the LLM is unavailable, disabled (`useAi = false`), or returns invalid JSON.
+   - Automatically distributes per-topic `target_date` pacing across the remaining days before the plan/exam target date.
+3. **Web Hub & MCP Tools**:
+   - Built [`LearningPlanController.java`](src/main/java/de/oberamsystems/slm/controller/LearningPlanController.java), [`learning-plans.html`](src/main/resources/templates/learning-plans.html), and [`learning-plan-detail.html`](src/main/resources/templates/learning-plan-detail.html) (1-click status cycle, reordering, Markdown details rendering, source-note chips, and **Track Study Session** pre-fill), plus a **Learning Plans** card & 1-click **Generate** button in [`course-detail.html`](src/main/resources/templates/course-detail.html).
+   - Extended [`McpAcademicTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAcademicTools.java) with `generateLearningPlanFromLectureNotes`, `listLearningPlans`, `getLearningPlan`, `createLearningPlan`, `addLearningPlanTopic`, `updateLearningPlanTopicStatus`, `deleteLearningPlan`, and `getLectureNote`.
+
+### Consequences & Trade-offs
+- **Benefits**: Turns recorded lecture notes into an actionable, paced exam study checklist with full traceability back to source notes, works both offline (deterministic extraction) and with local/remote LLMs, and supports standalone non-university learning plans.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_4.sql`](src/main/resources/migration_2026-12-25_4.sql) before deploying.
+
+---
+
+## ADR 053: Asynchronous Learning Plan Generation Job Queue (Single Active LLM Worker & FIFO Queue)
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+Synthesizing a full-detail *Lernplan* from multiple lecture notes using a local reasoning LLM (`Qwen4-35B-A3B`) legitimately takes ~2+ minutes. Running `POST /learning-plans/generate` synchronously blocked the browser modal and HTTP request thread for the entire duration, and concurrent clicks could overload the local GPU/LLM server.
+
+### Decision
+1. **Persistent Job Queue Schema (`migration_2026-12-25_5.sql`)**:
+   - Added UUIDv7 table `learning_plan_generation_job` (`QUEUED`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`) across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_5.sql`](src/main/resources/migration_2026-12-25_5.sql) alongside [`LearningPlanGenerationJob.java`](src/main/java/de/oberamsystems/slm/model/LearningPlanGenerationJob.java) and [`LearningPlanJobStatus.java`](src/main/java/de/oberamsystems/slm/model/LearningPlanJobStatus.java).
+2. **Configurable Single-Worker FIFO Executor (`LearningPlanJobService`)**:
+   - Added `slm.learning-plan.generation-concurrency` (`SLM_LEARNING_PLAN_CONCURRENCY`, **default `1`**) backed by a dedicated fixed-size FIFO `ThreadPoolExecutor` (`LinkedBlockingQueue`), ensuring at most 1 learning plan is actively generated by the LLM while additional jobs wait in FIFO order.
+   - Dispatches jobs strictly `afterCommit()`, deduplicates identical active targets (`courseId`, `lectureNumber`, `lectureNoteId`, `existingPlanId`), supports cancelling `QUEUED` jobs, recovers pending jobs on startup (marking interrupted `RUNNING` jobs `FAILED` and re-queuing `QUEUED` jobs), and executes the LLM HTTP call outside an open DB transaction in [`LearningPlanGeneratorService.java`](src/main/java/de/oberamsystems/slm/service/LearningPlanGeneratorService.java) to keep HikariCP connections free.
+3. **Instant UI Dispatch, Live Polling & MCP Tools**:
+   - Updated `POST /learning-plans/generate` to enqueue and redirect immediately; added `POST /learning-plans/jobs/{jobId}/cancel` and `GET /learning-plans/api/jobs` polled every 3 seconds by [`learning-plans.html`](src/main/resources/templates/learning-plans.html) and [`course-detail.html`](src/main/resources/templates/course-detail.html) while active jobs exist.
+   - Added `enqueueLearningPlanGeneration`, `listLearningPlanJobs`, `getLearningPlanJob`, and `cancelLearningPlanJob` to [`McpAcademicTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpAcademicTools.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Sub-50 ms UI response on **Generate**, zero GPU contention from parallel LLM calls by default, live progress visibility with direct **Open Plan →** links, and durable queue state across browser refreshes/restarts.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_5.sql`](src/main/resources/migration_2026-12-25_5.sql) before deploying.
+
+---
+
+## ADR 054: Global Live Session Timer (`paused_at`), `Ctrl+K` Universal Search & Cross-Domain Life Insights (`/insights`)
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+SLM's modules operated primarily as post-hoc loggers without a cross-page live stopwatch, quick keyboard navigation/search, or a unified cross-domain analytics view synthesizing Productivity, Sport, Sleep, Mood, Habits, Learning Plans, and Finances.
+
+### Decision
+1. **Reload-Proof Live Session Timer (`E1`, `migration_2026-12-25_6.sql`)**:
+   - Added nullable `session.paused_at TIMESTAMPTZ` across `tables.sql`, `init.sql`, `schema-init.sql`, and transactional [`migration_2026-12-25_6.sql`](src/main/resources/migration_2026-12-25_6.sql). Pausing persists `paused_at` (`status = 'PAUSED'`); resuming or stopping folds `Duration.between(paused_at, now)` automatically into `break_duration`.
+   - Built [`SessionTimerService.java`](src/main/java/de/oberamsystems/slm/service/SessionTimerService.java), [`SessionTimerController.java`](src/main/java/de/oberamsystems/slm/controller/SessionTimerController.java) (`/sessions/api/timer/**`), and a floating global timer/Pomodoro dock in [`slm-global.js`](src/main/resources/static/js/slm-global.js) injected across pages via [`fragments/layout.html`](src/main/resources/templates/fragments/layout.html).
+2. **Global Command Palette (`Ctrl+K`) & Universal Search (`E2`)**:
+   - Built [`GlobalSearchService.java`](src/main/java/de/oberamsystems/slm/service/GlobalSearchService.java) & [`GlobalSearchController.java`](src/main/java/de/oberamsystems/slm/controller/GlobalSearchController.java) (`GET /search/api`) searching 8 live SLM domains (Humans, Courses, Lecture Notes, Learning Plans & Topics, Books, Contracts, Accounting Transactions, CalDAV Events & Tasks), paired with a keyboard-navigable `Ctrl+K`/`Cmd+K` palette and 30+ static routes/actions in [`slm-global.js`](src/main/resources/static/js/slm-global.js).
+3. **Life Analytics & Weekly/Monthly Review (`E3`, `/insights`)**:
+   - Built [`LifeInsightsService.java`](src/main/java/de/oberamsystems/slm/service/LifeInsightsService.java), [`InsightsController.java`](src/main/java/de/oberamsystems/slm/controller/InsightsController.java), and [`insights.html`](src/main/resources/templates/insights.html) (D3 + Billboard.js) preserving ADR 011 (Four Pillars) and ADR 012 (Net Focused Time purity), computing period-over-period KPIs, Four Pillars balance trends, 12-week habit consistency heatmap + streaks, optional savings rate, and sample-guarded (`n >= 5`) cross-domain correlations.
+4. **MCP Tools**:
+   - Added `getActiveSessionTimer`, `startSessionTimer`, `pauseSessionTimer`, `resumeSessionTimer`, `stopSessionTimer` to [`McpSessionTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpSessionTools.java), `universalSearch` to [`McpActivityTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpActivityTools.java), and `getLifeInsights` to [`McpWellnessTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Turns SLM into a live daily driver with instant `Ctrl+K` navigation, reload-proof pause/resume break tracking across every page, and transparent cross-domain analytics.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_6.sql`](src/main/resources/migration_2026-12-25_6.sql) before deploying.

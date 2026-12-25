@@ -116,9 +116,22 @@
                         tokens
                     </span>
                 </div>
-                <button type="button" id="reset-chat-btn" class="btn btn-sm btn-outline-secondary">
-                    <i class="bi bi-trash3 me-1"></i> Clear Chat
-                </button>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm" style="width: auto;">
+                        <label class="input-group-text bg-light text-secondary" for="tool-domain-select" title="Restrict MCP tools sent to the LLM for faster, more accurate responses">
+                            <i class="bi bi-tools me-1"></i> Scope
+                        </label>
+                        <select id="tool-domain-select" class="form-select form-select-sm">
+                            <option th:each="dom : ${toolDomains}"
+                                    th:value="${dom.name()}"
+                                    th:selected="${dom == selectedToolDomain}"
+                                    th:text="${dom.displayName + ' (' + toolDomainCounts[dom] + ')'}">All Tools (142)</option>
+                        </select>
+                    </div>
+                    <button type="button" id="reset-chat-btn" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-trash3 me-1"></i> Clear Chat
+                    </button>
+                </div>
             </div>
 
             <!-- Chat Shell -->
@@ -131,20 +144,24 @@
                         </div>
                         <h5 class="fw-bold text-dark mb-1">Ask SLM to log or inspect your life data</h5>
                         <p class="text-muted small mb-4">
-                            Connected to all SLM MCP tools (sessions, working sessions, wellness, medical, academics, vehicles, gifts &amp; dates).
+                            Connected to SLM MCP tools (calendar &amp; tasks, accounting &amp; tax, working/freelance sessions, wellness, medical, academics, vehicles &amp; gifts). Pick a narrower <strong>Scope</strong> above for faster local LLM responses.
                         </p>
                         <div class="d-flex flex-wrap justify-content-center gap-2">
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="What's on my Nextcloud calendar and open tasks this week?">
+                                <i class="bi bi-calendar3 me-1"></i> Nextcloud events &amp; open tasks
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
                                     data-prompt="Record a working session from 8.15 am to 4.45 pm">
-                                <i class="bi bi-briefcase me-1"></i> Record a working session from 8.15 am to 4.45 pm
+                                <i class="bi bi-briefcase me-1"></i> Log working session (8:15–16:45)
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
+                                    data-prompt="Show my accounting summary and net worth">
+                                <i class="bi bi-wallet2 me-1"></i> Accounting summary &amp; net worth
                             </button>
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
                                     data-prompt="Show my daily life balance for today">
-                                <i class="bi bi-pie-chart me-1"></i> Show my daily life balance for today
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
-                                    data-prompt="List my recent working sessions">
-                                <i class="bi bi-clock-history me-1"></i> List my recent working sessions
+                                <i class="bi bi-pie-chart me-1"></i> Daily life balance for today
                             </button>
                             <button type="button" class="btn btn-sm btn-outline-primary rounded-pill prompt-chip"
                                     data-prompt="What are my upcoming birthdays and gifts?">
@@ -192,6 +209,7 @@
             const inputEl = document.getElementById('chat-input');
             const sendBtn = document.getElementById('send-btn');
             const resetBtn = document.getElementById('reset-chat-btn');
+            const toolDomainSelect = document.getElementById('tool-domain-select');
             const tokenCountEl = document.getElementById('chat-token-count');
             const modelName = /*[[${modelName}]]*/ 'Qwen4-35B-A3B';
 
@@ -293,6 +311,9 @@
                 inputEl.disabled = busy;
                 sendBtn.disabled = busy;
                 resetBtn.disabled = busy;
+                if (toolDomainSelect) {
+                    toolDomainSelect.disabled = busy;
+                }
             }
 
             async function sendMessage(text) {
@@ -305,10 +326,11 @@
                 const thinking = appendThinkingIndicator();
 
                 try {
+                    const selectedDomain = toolDomainSelect ? toolDomainSelect.value : 'ALL';
                     const response = await fetch('/chat/message', {
                         method: 'POST',
                         headers: buildHeaders(),
-                        body: JSON.stringify({ message: trimmed })
+                        body: JSON.stringify({ message: trimmed, toolDomain: selectedDomain })
                     });
                     const data = await response.json();
                     thinking.remove();
