@@ -1,6 +1,6 @@
 # SLM Improvements, Fixes & Feature Roadmap (Post `v0.0.4`)
 
-Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 2B, Phase 2C Learning Plans & Async Job Queue) and reorganizing upcoming work into **Part 3 (Daily-Driver UX & Intelligence)**, **Part 4 (Platform, Mobility & Data Portability)**, **Part 5 (Additional Domain & Power-User Features)**, and **Part 99 (Long-Term `v1.0.0` Multi-User Cloud App Horizon)**.
+Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 2B, Phase 2C Learning Plans & Async Job Queue) and organizing upcoming work into **Part 3 (Daily-Driver UX & Insights)**, **Part 4 (Document Vault, Health/Lab PDF-OCR & Receipt Automation)**, **Part 5 (Additional Domain & Power-User Features)**, **Part 6 (AI Chat Evolution)**, **Part 50 (Platform, Mobility & Data Portability)**, and **Part 99 (Long-Term `v1.0.0` Multi-User Cloud App Horizon)**.
 
 ---
 
@@ -28,18 +28,53 @@ Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 
 
 ---
 
-## Part 3 — Core Daily-Driver UX & Intelligence Extensions
+## Part 3 — Core Daily-Driver UX & Insights
 
 | # | Feature | Value Proposition | Effort |
 |---|---------|-------------------|--------|
 | **E1** | **Global Live Session Timer (Navbar Stopwatch / Pomodoro)** | Persistent active-session indicator in `fragments/layout.html` allowing 1-click start, pause/resume (auto-accumulating `breakDuration`), and stop across Coding, Working, Learning, Reading, and Meditation—turning SLM from a post-hoc logger into a live daily driver. | Medium |
 | **E2** | **Global Command Palette (`Ctrl+K`) & Universal Search** | Spotlight-style search modal available on every page: jump to any module, or search across Humans, Books, Courses, Lecture Notes, Learning Plans, Accounting Transactions, Contracts, and CalDAV Events/Tasks from one input. | Medium |
 | **E3** | **Life Analytics & Weekly/Monthly Review (`/insights`)** | SLM already captures Mood, Sleep, Sport, Meditation, Focus Time, Habits, and Finances. Build a dedicated review dashboard with habit streak heatmaps, weekly/monthly Four Pillars balance trends, and cross-domain correlations (e.g., *Sleep duration vs. Mood*, *Sport days vs. Net Focused Time*, *Savings Rate vs. Work Hours*). | Medium–Large |
+
+---
+
+## Part 4 — Document Vault, Health/Lab PDF-OCR & Receipt Automation
+
+Cohesive paperless & OCR/LLM document extraction pillar sharing ADR 007 canonical file storage and the ADR 053 async background job queue:
+
+| # | Feature | Value Proposition & SLM Integration | Effort |
+|---|---------|-------------------------------------|--------|
+| **P3** | **Personal Document Vault & Expiry Tracker (`/documents`)** | Generalize ADR 007 storage beyond accounting/tax PDFs into a unified vault for warranties, insurance policies, university certificates, vehicle papers (TÜV/Kaufvertrag), medical lab PDFs, and IDs/passports—with expiry date alerts in the Daily Briefing, tag/entity linking (`Contract`, `Car`, `Doctor`, `Course`), and optional async OCR/LLM metadata auto-tagging. | Medium |
+| **P5** | **Health Biometrics, Vaccinations, Fitness Import & Lab / Drug-Level PDF-OCR (`/health`)** | Extend Medical (`Doctor`, `Appointment`) and Wellness (`SleepSession`, `SportSession`, `Mood`) with:<br>1. **Lab Results & Drug Levels (*Medikamentenspiegel* / TDM) PDF Upload & OCR Extraction**: Upload German/English lab report PDFs (e.g., *Großes Blutbild*, *Laborbefund*, *Medikamentenspiegel*), persist the original PDF safely via ADR 007 storage (linked to `Doctor`/`Appointment`), and run an async PDF-text/OCR + local LLM extraction job (ADR 053 queue) to parse both general biomarkers (Vitamin D, Ferritin, HbA1c, TSH, Cholesterol, etc.) and **therapeutic drug levels** (`analyte`/`drug_name`, `category` such as `BLOOD_PANEL`/`DRUG_LEVEL`, `value`, `unit`, `reference_min`/`reference_max` or therapeutic target window, `trough`/`peak` timing relative to last dose, `flag`, `sample_date`) with a review/confirm UI and longitudinal trend charts correlated against medication dosage changes.<br>2. **Biometrics, Vaccinations & Workouts**: Track weight/body-fat, blood pressure, vaccination log (*Impfpass* with booster reminders in Daily Briefing), medications/supplements & dosage history, and GPX/FIT/Apple Health/Garmin workout import into `SportSession`. | Medium–Large |
+| **P8** | **Receipt / Invoice Vision-OCR → Accounting Pipeline** | Upload a photo or PDF receipt (fuel, restaurant, hardware, doctor invoice) into the ADR 053 async job queue: extract merchant, date, line items, VAT, and total via local vision LLM / OCR, auto-match Bank CSV categorization rules, and create a pre-filled draft booking in `/accounting` (or `/refuelings` / `/car-expenses`) with the file already attached. | Medium–Large |
+
+---
+
+## Part 5 — Additional Domain Features & Power-User Extensions
+
+Additional high-value modules and workflows leveraging SLM's existing PostGIS, German Finance/Tax, Academic, Nextcloud, and local-LLM foundation:
+
+| # | Feature | Value Proposition & SLM Integration | Effort |
+|---|---------|-------------------------------------|--------|
+| **P1** | **Spaced Repetition Flashcards & Active Recall (`/flashcards`)** | Natural companion to Phase 2C Learning Plans: auto-generate Q&A and Cloze flashcards from recorded `LectureNote`s or `LearningPlanTopic`s via the async LLM job queue (ADR 053), schedule reviews using SM-2 / FSRS spaced repetition, surface due card counts in the Daily Briefing (`index.html`), and optionally log review streaks as `LectureSession` / `LearningSession` time. | Medium–Large |
+| **P2** | **Investment Portfolio, ETF *Sparpläne* & Net-Worth Tracker (`/investments`)** | Complements `/accounting` (`Aktiva:Investments:*`) and `/tax-declaration` (`Anlage KAP`): track ETF/stock/bond holdings, buy/sell/dividend lots, live or manual price snapshots, XIRR / TTWROR return charts, asset-allocation donuts, and German *Vorabpauschale* & *Teilfreistellung* (30% equity ETF) estimates feeding directly into `Anlage KAP` and Net Worth reports. | Large |
+| **P4** | **Goals, OKRs & Life Projects (`/goals`)** | Connect high-level quarterly/annual objectives to live SLM metrics: define measurable targets (e.g., *"Log 500 km sport"*, *"Save €12,000"*, *"Read 20 books"*, *"Master 100% of WS 2026/27 Learning Plans"*) whose progress bars auto-update from `Session`, `Habit`, `Accounting`, `Book`, and `LearningPlan` tables, with milestone check-ins and MCP tools. | Medium |
+| **P6** | **Personal CRM Cadence & Relationship Timeline (`/humans` v2)** | Enhance `Human`, `HumanEvent`, `Gift`, and `RomanticDate` with optional per-contact keep-in-touch intervals (e.g., every 30 days for Close Friends/Family), quick interaction logs (call/coffee/message), *"Overdue to reconnect"* nudges in the Daily Briefing, and a unified per-person timeline showing every date, gift, milestone, and note. | Small–Medium |
+| **P7** | **Interactive PostGIS Geo-Map & Travel Log (`/map` & `/trips`)** | Leverage SLM's existing PostGIS (`point.geom`), `CarTrip`, `TrainTrip`, `DroneFlight`, `Station`, and `Doctor` tables: render an interactive Leaflet/OpenStreetMap explorer of visited places, train corridors, car routes, and drone flight zones, plus multi-day Trip itineraries bundling transport, lodging expenses (`/accounting`), and diary entries. | Medium–Large |
+| **P9** | **Home Inventory, Warranties & Maintenance Reminders (`/inventory`)** | Track durable assets (linked to `/purchases` / Accounting splits above threshold), serial numbers, warranty expiration alerts in the Daily Briefing, replacement/depreciation values, and recurring maintenance schedules (e.g., drone battery cycles, bike service, car TÜV/oil, smoke detector checks). | Small–Medium |
+| **P10** | **Public ICS Calendar Feeds & Nextcloud CardDAV Sync** | Complement Nextcloud CalDAV (`/calendar`) with read-only external `.ics` subscriptions (university timetable feeds, German public holidays by *Bundesland*, municipal waste pickup) and optional Nextcloud **CardDAV** contact sync to keep `Human` birthdays, addresses, and phone numbers synchronized automatically. | Medium |
+
+---
+
+## Part 6 — AI Chat Evolution
+
+| # | Feature | Value Proposition | Effort |
+|---|---------|-------------------|--------|
 | **E4** | **AI Chat (`/chat`) v2 — Persistent Threads, SSE Streaming & Tool-Call Visibility** | Store chat conversations in PostgreSQL (`chat_conversation` / `chat_message`) instead of transient HTTP sessions, stream LLM responses via SSE, and render collapsible tool-invocation badges (e.g. `✓ getNextcloudEvents (4 results)`) so you can verify what the assistant read or mutated. | Medium–Large |
 
 ---
 
-## Part 4 — Platform, Mobility & Data Portability *(Moved from Part 3)*
+## Part 50 — Platform, Mobility & Data Portability *(Deferred Pre-`v1.0.0`)*
 
 | # | Feature | Value Proposition | Effort |
 |---|---------|-------------------|--------|
@@ -48,26 +83,7 @@ Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 
 
 ---
 
-## Part 5 — Additional Domain Features & Power-User Extensions
-
-New high-value modules and workflows leveraging SLM's existing PostGIS, German Finance/Tax, Academic, Health, Nextcloud, and local-LLM foundation:
-
-| # | Feature | Value Proposition & SLM Integration | Effort |
-|---|---------|-------------------------------------|--------|
-| **P1** | **Spaced Repetition Flashcards & Active Recall (`/flashcards`)** | Natural companion to Phase 2C Learning Plans: auto-generate Q&A and Cloze flashcards from recorded `LectureNote`s or `LearningPlanTopic`s via the async LLM job queue (ADR 053), schedule reviews using SM-2 / FSRS spaced repetition, surface due card counts in the Daily Briefing (`index.html`), and optionally log review streaks as `LectureSession` / `LearningSession` time. | Medium–Large |
-| **P2** | **Investment Portfolio, ETF *Sparpläne* & Net-Worth Tracker (`/investments`)** | Complements `/accounting` (`Aktiva:Investments:*`) and `/tax-declaration` (`Anlage KAP`): track ETF/stock/bond holdings, buy/sell/dividend lots, live or manual price snapshots, XIRR / TTWROR return charts, asset-allocation donuts, and German *Vorabpauschale* & *Teilfreistellung* (30% equity ETF) estimates feeding directly into `Anlage KAP` and Net Worth reports. | Large |
-| **P3** | **Personal Document Vault & Expiry Tracker (`/documents`)** | Generalize ADR 007 storage beyond accounting/tax PDFs into a unified vault for warranties, insurance policies, university certificates, vehicle papers (TÜV/Kaufvertrag), medical lab PDFs, and IDs/passports—with expiry date alerts in the Daily Briefing, tag/entity linking (`Contract`, `Car`, `Doctor`, `Course`), and optional async OCR/LLM metadata auto-tagging. | Medium |
-| **P4** | **Goals, OKRs & Life Projects (`/goals`)** | Connect high-level quarterly/annual objectives to live SLM metrics: define measurable targets (e.g., *"Log 500 km sport"*, *"Save €12,000"*, *"Read 20 books"*, *"Master 100% of WS 2026/27 Learning Plans"*) whose progress bars auto-update from `Session`, `Habit`, `Accounting`, `Book`, and `LearningPlan` tables, with milestone check-ins and MCP tools. | Medium |
-| **P5** | **Health Biometrics, Vaccinations & Fitness Import (`/health`)** | Extend Medical (`Doctor`, `Appointment`) and Wellness (`SleepSession`, `SportSession`, `Mood`) with weight/body-fat, blood pressure, vaccination log (*Impfpass* with booster reminders in Daily Briefing), medications/supplements, lab biomarker trends (e.g., Vitamin D, Ferritin, HbA1c), and GPX/FIT/Apple Health/Garmin workout import into `SportSession`. | Medium–Large |
-| **P6** | **Personal CRM Cadence & Relationship Timeline (`/humans` v2)** | Enhance `Human`, `HumanEvent`, `Gift`, and `RomanticDate` with optional per-contact keep-in-touch intervals (e.g., every 30 days for Close Friends/Family), quick interaction logs (call/coffee/message), *"Overdue to reconnect"* nudges in the Daily Briefing, and a unified per-person timeline showing every date, gift, milestone, and note. | Small–Medium |
-| **P7** | **Interactive PostGIS Geo-Map & Travel Log (`/map` & `/trips`)** | Leverage SLM's existing PostGIS (`point.geom`), `CarTrip`, `TrainTrip`, `DroneFlight`, `Station`, and `Doctor` tables: render an interactive Leaflet/OpenStreetMap explorer of visited places, train corridors, car routes, and drone flight zones, plus multi-day Trip itineraries bundling transport, lodging expenses (`/accounting`), and diary entries. | Medium–Large |
-| **P8** | **Receipt / Invoice Vision-OCR → Accounting Pipeline** | Upload a photo or PDF receipt (fuel, restaurant, hardware, doctor invoice) into the ADR 053 async job queue: extract merchant, date, line items, VAT, and total via local vision LLM / OCR, auto-match Bank CSV categorization rules, and create a pre-filled draft booking in `/accounting` (or `/refuelings` / `/car-expenses`) with the file already attached. | Medium–Large |
-| **P9** | **Home Inventory, Warranties & Maintenance Reminders (`/inventory`)** | Track durable assets (linked to `/purchases` / Accounting splits above threshold), serial numbers, warranty expiration alerts in the Daily Briefing, replacement/depreciation values, and recurring maintenance schedules (e.g., drone battery cycles, bike service, car TÜV/oil, smoke detector checks). | Small–Medium |
-| **P10** | **Public ICS Calendar Feeds & Nextcloud CardDAV Sync** | Complement Nextcloud CalDAV (`/calendar`) with read-only external `.ics` subscriptions (university timetable feeds, German public holidays by *Bundesland*, municipal waste pickup) and optional Nextcloud **CardDAV** contact sync to keep `Human` birthdays, addresses, and phone numbers synchronized automatically. | Medium |
-
----
-
-## Part 99 — Long-Term Horizon (`v1.0.0`): Multi-User Cloud App Transformation *(Renamed from Part 4)*
+## Part 99 — Long-Term Horizon (`v1.0.0`): Multi-User Cloud App Transformation
 
 > [!IMPORTANT]
 > This is a foundational architectural transformation targeted for **`v1.0.0`** (far future), converting SLM from a trusted single-user personal instance into a secure, cloud-hosted multi-tenant application.
@@ -84,8 +100,9 @@ New high-value modules and workflows leveraging SLM's existing PostGIS, German F
 
 ## Suggested Next Bundles (Pre-`v1.0.0`)
 
-1. **Daily Driver Bundle (Part 3: `E1` + `E2`)**: Persistent navbar Live Session Timer + `Ctrl+K` Global Command Palette & Universal Search.
-2. **Intelligence & AI Bundle (Part 3: `E3` + `E4`)**: Cross-domain Life Analytics (`/insights`) + Persistent Streaming AI Chat v2 with tool-call badges.
-3. **Study Power-Up (Part 5: `P1` + `P4`)**: Spaced Repetition Flashcards generated from Lecture Notes/Learning Plans + Measurable Life Goals & OKRs.
-4. **Mobile & Resilience Bundle (Part 4: `E5` + `E6`)**: PWA Mobile Quick-Capture + Automated Backup & Data Portability.
-5. **Wealth & Paperless Bundle (Part 5: `P2` + `P3` + `P8`)**: Investment Portfolio (`Anlage KAP`) + Personal Document Vault + Receipt Vision-OCR → Accounting pipeline.
+1. **Daily Driver Bundle (Part 3: `E1` + `E2` + `E3`)**: Persistent navbar Live Session Timer, `Ctrl+K` Global Command Palette & Universal Search, and cross-domain Life Analytics (`/insights`).
+2. **Paperless & Lab-OCR Bundle (Part 4: `P3` + `P5` + `P8`)**: Unified Document Vault + Health/Lab & Drug-Level PDF Upload with Async OCR Extraction + Receipt Vision-OCR → Accounting pipeline.
+3. **Study & Goals Bundle (Part 5: `P1` + `P4`)**: Spaced Repetition Flashcards generated from Lecture Notes/Learning Plans + Measurable Life Goals & OKRs.
+4. **Wealth & Mobility Bundle (Part 5: `P2` + `P7`)**: Investment Portfolio (`Anlage KAP`) + Interactive PostGIS Geo-Map & Travel Log.
+5. **AI Chat Evolution (Part 6: `E4`)**: Persistent PostgreSQL Chat Threads, SSE Streaming & Collapsible Tool-Call Badges.
+6. **Mobile & Resilience Bundle (Part 50: `E5` + `E6`)**: PWA Mobile Quick-Capture + Automated Backup & Data Portability.
