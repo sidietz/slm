@@ -203,7 +203,7 @@
                                 <i class="bi bi-funnel me-1"></i>Filter
                             </button>
                             <button type="button" class="btn btn-sm btn-success fw-semibold"
-                                    data-bs-toggle="modal" data-bs-target="#addTaskModal"
+                                    onclick="openAddTaskModal()"
                                     th:disabled="${!caldavConfigured or #lists.isEmpty(taskCalendars)}">
                                 <i class="bi bi-plus-circle me-1"></i>Add Task
                             </button>
@@ -221,53 +221,114 @@
                                 <th>Task</th>
                                 <th>List</th>
                                 <th>Priority</th>
-                                <th class="pe-3">Due Date</th>
+                                <th>Due Date</th>
+                                <th class="text-end pe-3" style="width: 90px;">Subtask</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <tr th:each="t : ${tasks}" th:classappend="${t.completed ? 'table-light text-muted' : ''}">
-                                <td class="ps-3">
-                                    <form th:action="@{/calendar/tasks/{id}/toggle(id=${t.id})}" method="post" class="d-inline">
-                                        <input type="hidden" name="taskStatus" th:value="${selectedTaskStatus}">
-                                        <input type="hidden" name="calendarId" th:if="${selectedCalendarId != null}" th:value="${selectedCalendarId}">
-                                        <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent"
-                                                th:disabled="${!caldavConfigured}"
-                                                th:title="${t.completed ? 'Reopen task on Nextcloud' : 'Complete task on Nextcloud'}">
-                                            <i class="bi fs-5"
-                                               th:classappend="${t.completed ? 'bi-check-circle-fill text-success' : 'bi-circle text-secondary'}"></i>
+                            <th:block th:each="grp : ${taskGroups}">
+                                <!-- Top-Level Task Row -->
+                                <tr th:with="t=${grp.task()}" th:classappend="${t.completed ? 'table-light text-muted' : ''}">
+                                    <td class="ps-3">
+                                        <form th:action="@{/calendar/tasks/{id}/toggle(id=${t.id})}" method="post" class="d-inline">
+                                            <input type="hidden" name="taskStatus" th:value="${selectedTaskStatus}">
+                                            <input type="hidden" name="calendarId" th:if="${selectedCalendarId != null}" th:value="${selectedCalendarId}">
+                                            <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent"
+                                                    th:disabled="${!caldavConfigured}"
+                                                    th:title="${t.completed ? 'Reopen task on Nextcloud' : 'Complete task on Nextcloud'}">
+                                                <i class="bi fs-5"
+                                                   th:classappend="${t.completed ? 'bi-check-circle-fill text-success' : 'bi-circle text-secondary'}"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold d-flex align-items-center flex-wrap gap-2"
+                                             th:classappend="${t.completed ? 'text-decoration-line-through text-muted' : 'text-dark'}">
+                                            <span th:text="${t.summary}">Task</span>
+                                            <span th:if="${grp.totalSubtasks() > 0}"
+                                                  class="badge bg-secondary-subtle text-secondary rounded-pill fw-normal small"
+                                                  th:title="'Subtasks completed: ' + ${grp.completedSubtasks()} + ' of ' + ${grp.totalSubtasks()}"
+                                                  th:text="${grp.completedSubtasks()} + '/' + ${grp.totalSubtasks()} + ' subtasks'">0/2 subtasks</span>
+                                        </div>
+                                        <div th:if="${t.description != null}" class="small text-muted" th:text="${t.description}"></div>
+                                        <div th:if="${t.categories != null}" class="mt-1">
+                                            <span class="badge bg-light text-secondary border small" th:text="${t.categories}"></span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge rounded-pill text-white px-2 py-1"
+                                              th:style="'background-color:' + ${t.calendar.effectiveColor}"
+                                              th:text="${t.calendar.displayName}">List</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${t.priority >= 1 and t.priority <= 4}" class="badge bg-danger-subtle text-danger">High</span>
+                                        <span th:if="${t.priority == 5}" class="badge bg-warning-subtle text-warning-emphasis">Medium</span>
+                                        <span th:if="${t.priority >= 6 and t.priority <= 9}" class="badge bg-info-subtle text-info-emphasis">Low</span>
+                                        <span th:if="${t.priority == 0}" class="text-muted small">—</span>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        <span th:if="${t.dueDate != null}"
+                                              th:classappend="${t.overdue ? 'badge bg-danger text-white' : 'text-muted small'}"
+                                              th:text="${#temporals.format(t.dueDate, 'dd.MM.yyyy')}"></span>
+                                        <span th:if="${t.dueDate == null}" class="text-muted small">—</span>
+                                    </td>
+                                    <td class="text-end pe-3">
+                                        <button type="button"
+                                                th:if="${caldavConfigured and (t.parentUid == null or t.parentUid.isBlank()) and !t.completed}"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                th:data-parent-id="${t.id}"
+                                                th:data-parent-summary="${t.summary}"
+                                                th:data-calendar-id="${t.calendar.id}"
+                                                onclick="openAddSubtaskModal(this)"
+                                                title="Add subtask under this task">
+                                            <i class="bi bi-node-plus"></i>
                                         </button>
-                                    </form>
-                                </td>
-                                <td>
-                                    <div class="fw-semibold" th:classappend="${t.completed ? 'text-decoration-line-through text-muted' : 'text-dark'}">
-                                        <i th:if="${t.parentUid != null}" class="bi bi-arrow-return-right text-muted me-1" title="Subtask"></i>
-                                        <span th:text="${t.summary}">Task</span>
-                                    </div>
-                                    <div th:if="${t.description != null}" class="small text-muted" th:text="${t.description}"></div>
-                                    <div th:if="${t.categories != null}" class="mt-1">
-                                        <span class="badge bg-light text-secondary border small" th:text="${t.categories}"></span>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="badge rounded-pill text-white px-2 py-1"
-                                          th:style="'background-color:' + ${t.calendar.effectiveColor}"
-                                          th:text="${t.calendar.displayName}">List</span>
-                                </td>
-                                <td>
-                                    <span th:if="${t.priority >= 1 and t.priority <= 4}" class="badge bg-danger-subtle text-danger">High</span>
-                                    <span th:if="${t.priority == 5}" class="badge bg-warning-subtle text-warning-emphasis">Medium</span>
-                                    <span th:if="${t.priority >= 6 and t.priority <= 9}" class="badge bg-info-subtle text-info-emphasis">Low</span>
-                                    <span th:if="${t.priority == 0}" class="text-muted small">—</span>
-                                </td>
-                                <td class="pe-3 text-nowrap">
-                                    <span th:if="${t.dueDate != null}"
-                                          th:classappend="${t.overdue ? 'badge bg-danger text-white' : 'text-muted small'}"
-                                          th:text="${#temporals.format(t.dueDate, 'dd.MM.yyyy')}"></span>
-                                    <span th:if="${t.dueDate == null}" class="text-muted small">—</span>
-                                </td>
-                            </tr>
-                            <tr th:if="${#lists.isEmpty(tasks)}">
-                                <td colspan="5" class="text-center py-4 text-muted">
+                                    </td>
+                                </tr>
+                                <!-- 1-Level Subtask Rows -->
+                                <tr th:each="sub : ${grp.subtasks()}"
+                                    class="table-light"
+                                    th:classappend="${sub.completed ? 'text-muted' : ''}">
+                                    <td class="ps-4">
+                                        <form th:action="@{/calendar/tasks/{id}/toggle(id=${sub.id})}" method="post" class="d-inline">
+                                            <input type="hidden" name="taskStatus" th:value="${selectedTaskStatus}">
+                                            <input type="hidden" name="calendarId" th:if="${selectedCalendarId != null}" th:value="${selectedCalendarId}">
+                                            <button type="submit" class="btn btn-sm p-0 border-0 bg-transparent"
+                                                    th:disabled="${!caldavConfigured}"
+                                                    th:title="${sub.completed ? 'Reopen subtask on Nextcloud' : 'Complete subtask on Nextcloud'}">
+                                                <i class="bi fs-6"
+                                                   th:classappend="${sub.completed ? 'bi-check-circle-fill text-success' : 'bi-circle text-secondary'}"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                    <td class="ps-4">
+                                        <div class="d-flex align-items-center gap-1"
+                                             th:classappend="${sub.completed ? 'text-decoration-line-through text-muted' : 'text-dark'}">
+                                            <i class="bi bi-arrow-return-right text-muted me-1"></i>
+                                            <span th:text="${sub.summary}">Subtask</span>
+                                        </div>
+                                        <div th:if="${sub.description != null}" class="small text-muted ps-4" th:text="${sub.description}"></div>
+                                    </td>
+                                    <td>
+                                        <span class="small text-muted" th:text="${sub.calendar.displayName}">List</span>
+                                    </td>
+                                    <td>
+                                        <span th:if="${sub.priority >= 1 and sub.priority <= 4}" class="badge bg-danger-subtle text-danger">High</span>
+                                        <span th:if="${sub.priority == 5}" class="badge bg-warning-subtle text-warning-emphasis">Medium</span>
+                                        <span th:if="${sub.priority >= 6 and sub.priority <= 9}" class="badge bg-info-subtle text-info-emphasis">Low</span>
+                                        <span th:if="${sub.priority == 0}" class="text-muted small">—</span>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        <span th:if="${sub.dueDate != null}"
+                                              th:classappend="${sub.overdue ? 'badge bg-danger text-white' : 'text-muted small'}"
+                                              th:text="${#temporals.format(sub.dueDate, 'dd.MM.yyyy')}"></span>
+                                        <span th:if="${sub.dueDate == null}" class="text-muted small">—</span>
+                                    </td>
+                                    <td class="text-end pe-3"></td>
+                                </tr>
+                            </th:block>
+                            <tr th:if="${#lists.isEmpty(taskGroups)}">
+                                <td colspan="6" class="text-center py-4 text-muted">
                                     No tasks match the current filter.
                                 </td>
                             </tr>
@@ -400,19 +461,32 @@
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <form th:action="@{/calendar/tasks}" method="post">
+                <form id="addTaskForm" th:action="@{/calendar/tasks}" method="post">
                     <div class="modal-body p-4">
+                        <div id="subtaskContextBanner" class="alert alert-info py-2 px-3 small d-none mb-3">
+                            <i class="bi bi-arrow-return-right me-1"></i>Adding subtask under <strong id="subtaskParentName"></strong>
+                        </div>
                         <div class="row g-3">
                             <div class="col-12">
                                 <label for="taskCalendarSelect" class="form-label fw-semibold">Task List <span class="text-danger">*</span></label>
-                                <select id="taskCalendarSelect" name="calendarId" class="form-select" required>
+                                <select id="taskCalendarSelect" name="calendarId" class="form-select" required onchange="filterParentTaskOptions()">
                                     <option th:each="cal : ${taskCalendars}" th:value="${cal.id}" th:text="${cal.displayName}"
                                             th:selected="${selectedCalendarId != null and selectedCalendarId.equals(cal.id)}"></option>
                                 </select>
                             </div>
                             <div class="col-12">
+                                <label for="taskParentSelect" class="form-label fw-semibold">Parent Task <span class="text-muted fw-normal small">(optional — 1-level subtask)</span></label>
+                                <select id="taskParentSelect" name="parentTaskId" class="form-select">
+                                    <option value="">— None (Top-level task) —</option>
+                                    <option th:each="pt : ${topLevelParentCandidates}"
+                                            th:value="${pt.id}"
+                                            th:data-calendar-id="${pt.calendar.id}"
+                                            th:text="${pt.summary + ' (' + pt.calendar.displayName + ')'}"></option>
+                                </select>
+                            </div>
+                            <div class="col-12">
                                 <label for="taskSummaryInput" class="form-label fw-semibold">Summary <span class="text-danger">*</span></label>
-                                <input type="text" id="taskSummaryInput" name="summary" class="form-control" placeholder="e.g. Submit tax declaration" required>
+                                <input type="text" id="taskSummaryInput" name="summary" class="form-control" placeholder="e.g. ABC Nord anrufen" required>
                             </div>
                             <div class="col-md-6">
                                 <label for="taskDueDateInput" class="form-label fw-semibold">Due Date</label>
@@ -445,6 +519,56 @@
     </div>
 
     <footer th:replace="~{fragments/layout :: footer}"></footer>
+
+    <script>
+        function filterParentTaskOptions() {
+            const calSelect = document.getElementById('taskCalendarSelect');
+            const parentSelect = document.getElementById('taskParentSelect');
+            if (!calSelect || !parentSelect) return;
+            const calId = calSelect.value;
+            let currentValid = true;
+            Array.from(parentSelect.options).forEach(opt => {
+                if (!opt.value) {
+                    opt.hidden = false;
+                    return;
+                }
+                const matches = !calId || opt.dataset.calendarId === calId;
+                opt.hidden = !matches;
+                if (!matches && opt.selected) {
+                    currentValid = false;
+                }
+            });
+            if (!currentValid) {
+                parentSelect.value = '';
+            }
+        }
+
+        function openAddTaskModal() {
+            const form = document.getElementById('addTaskForm');
+            if (form) form.reset();
+            document.getElementById('addTaskModalLabel').innerHTML = '<i class="bi bi-plus-circle me-2 text-success"></i>New Nextcloud Task';
+            document.getElementById('subtaskContextBanner').classList.add('d-none');
+            document.getElementById('taskParentSelect').value = '';
+            filterParentTaskOptions();
+            new bootstrap.Modal(document.getElementById('addTaskModal')).show();
+        }
+
+        function openAddSubtaskModal(btn) {
+            const form = document.getElementById('addTaskForm');
+            if (form) form.reset();
+            const ds = btn.dataset;
+            const calSelect = document.getElementById('taskCalendarSelect');
+            if (calSelect && ds.calendarId) {
+                calSelect.value = ds.calendarId;
+            }
+            filterParentTaskOptions();
+            document.getElementById('taskParentSelect').value = ds.parentId || '';
+            document.getElementById('addTaskModalLabel').innerHTML = '<i class="bi bi-node-plus me-2 text-success"></i>New Nextcloud Subtask';
+            document.getElementById('subtaskParentName').textContent = ds.parentSummary || '';
+            document.getElementById('subtaskContextBanner').classList.remove('d-none');
+            new bootstrap.Modal(document.getElementById('addTaskModal')).show();
+        }
+    </script>
 
     <script th:if="${activeTab == 'CALENDAR'}" src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
     <script th:if="${activeTab == 'CALENDAR'}" th:inline="javascript">

@@ -68,6 +68,13 @@ public class CalDavSyncService {
 			@Nullable String categories) {
 	}
 
+	public record TaskGroup(
+			CalDavTask task,
+			List<CalDavTask> subtasks,
+			int totalSubtasks,
+			int completedSubtasks) {
+	}
+
 	private final CalDavProperties properties;
 	private final CalDavClient client;
 	private final CalDavIcalService icalService;
@@ -298,6 +305,17 @@ public class CalDavSyncService {
 			@Nullable String description,
 			@Nullable LocalDate dueDate,
 			int priority) {
+		return createTask(calendarId, summary, description, dueDate, priority, null);
+	}
+
+	@Transactional
+	public CalDavTask createTask(
+			UUID calendarId,
+			String summary,
+			@Nullable String description,
+			@Nullable LocalDate dueDate,
+			int priority,
+			@Nullable UUID parentTaskId) {
 		if (!properties.isConfigured()) {
 			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
 		}
@@ -305,15 +323,31 @@ public class CalDavSyncService {
 		if (cleanSummary.isEmpty()) {
 			throw new IllegalArgumentException("Task summary is required.");
 		}
-		CalDavCalendar cal = calendarRepo.findById(calendarId)
-				.orElseThrow(() -> new IllegalArgumentException("Task calendar not found: " + calendarId));
+
+		CalDavCalendar cal;
+		String parentUid = null;
+		if (parentTaskId != null) {
+			CalDavTask parentTask = taskRepo.findById(parentTaskId)
+					.orElseThrow(() -> new IllegalArgumentException("Parent task not found: " + parentTaskId));
+			if (parentTask.getParentUid() != null && !parentTask.getParentUid().isBlank()) {
+				throw new IllegalArgumentException(
+						"Subtasks can only be 1 level deep (cannot add a subtask under '" + parentTask.getSummary() + "').");
+			}
+			// Subtasks must live in the same Nextcloud task list as their parent
+			cal = parentTask.getCalendar();
+			parentUid = parentTask.getUid();
+		} else {
+			cal = calendarRepo.findById(calendarId)
+					.orElseThrow(() -> new IllegalArgumentException("Task calendar not found: " + calendarId));
+		}
+
 		if (!cal.isSupportsTasks()) {
 			throw new IllegalArgumentException("Calendar '" + cal.getDisplayName() + "' does not support VTODO tasks.");
 		}
 
 		String uid = UUID.randomUUID().toString();
 		String objectHref = (cal.getHref().endsWith("/") ? cal.getHref() : cal.getHref() + "/") + uid + ".ics";
-		String rawIcal = icalService.buildNewTaskIcal(uid, cleanSummary, description, dueDate, priority);
+		String rawIcal = icalService.buildNewTaskIcal(uid, cleanSummary, description, dueDate, priority, parentUid);
 
 		PutResult putResult = client.putCalendarObject(objectHref, rawIcal, null, true);
 
@@ -327,6 +361,7 @@ public class CalDavSyncService {
 		task.setStatus("NEEDS-ACTION");
 		task.setPriority((short) Math.max(0, Math.min(9, priority)));
 		task.setPercentComplete((short) 0);
+		task.setParentUid(parentUid);
 		if (dueDate != null) {
 			task.setDueDate(dueDate.atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime());
 		}
@@ -433,15 +468,133 @@ public class CalDavSyncService {
 
 		return taskRepo.findAllFromEnabledCalendarsOrdered().stream()
 				.filter(t -> calendarId == null || calendarId.equals(t.getCalendar().getId()))
-				.filter(t -> switch (normalizedStatus) {
-					case "OPEN" -> !t.isCompleted() && !"CANCELLED".equalsIgnoreCase(t.getStatus());
-					case "COMPLETED" -> t.isCompleted();
-					default -> true;
-				})
-				.filter(t -> needle == null
-						|| t.getSummary().toLowerCase(Locale.ROOT).contains(needle)
-						|| (t.getDescription() != null && t.getDescription().toLowerCase(Locale.ROOT).contains(needle)))
+				.filter(t -> matchesStatus(t, normalizedStatus))
+				.filter(t -> matchesSearch(t, needle))
 				.toList();
+	}
+
+	/**
+	 * Groups tasks into a flat 0- or 1-level hierarchy (top-level tasks with direct subtasks underneath).
+	 * Any external 2+ level ancestor chain is flattened under its root top-level task, and orphan subtasks
+	 * whose parent is absent or excluded by the active status filter are promoted so no matching task is hidden.
+	 */
+	public List<TaskGroup> listTaskGroups(
+			@Nullable UUID calendarId,
+			@Nullable String statusFilter,
+			@Nullable String search) {
+		String normalizedStatus = (statusFilter != null && !statusFilter.isBlank())
+				? statusFilter.trim().toUpperCase(Locale.ROOT)
+				: "OPEN";
+		String needle = (search != null && !search.isBlank()) ? search.trim().toLowerCase(Locale.ROOT) : null;
+
+		List<CalDavTask> allInScope = taskRepo.findAllFromEnabledCalendarsOrdered().stream()
+				.filter(t -> calendarId == null || calendarId.equals(t.getCalendar().getId()))
+				.toList();
+
+		Map<String, CalDavTask> byCalAndUid = new HashMap<>();
+		for (CalDavTask t : allInScope) {
+			byCalAndUid.put(taskKey(t.getCalendar().getId(), t.getUid()), t);
+		}
+
+		// Map each task to its top-level root parent (if it is a subtask in the same calendar)
+		Map<UUID, List<CalDavTask>> allSubtasksByRootId = new HashMap<>();
+		List<CalDavTask> topLevelTasks = new ArrayList<>();
+		Set<UUID> attachedChildIds = new HashSet<>();
+
+		for (CalDavTask t : allInScope) {
+			CalDavTask root = resolveRootParent(t, byCalAndUid);
+			if (root != null && root.getId() != null && !root.getId().equals(t.getId())) {
+				allSubtasksByRootId.computeIfAbsent(root.getId(), k -> new ArrayList<>()).add(t);
+				if (t.getId() != null) {
+					attachedChildIds.add(t.getId());
+				}
+			}
+		}
+		for (CalDavTask t : allInScope) {
+			if (t.getId() == null || !attachedChildIds.contains(t.getId())) {
+				topLevelTasks.add(t);
+			}
+		}
+
+		List<TaskGroup> groups = new ArrayList<>();
+		for (CalDavTask parent : topLevelTasks) {
+			List<CalDavTask> allChildren = parent.getId() != null
+					? allSubtasksByRootId.getOrDefault(parent.getId(), List.of())
+					: List.of();
+			int totalSub = allChildren.size();
+			int completedSub = (int) allChildren.stream().filter(CalDavTask::isCompleted).count();
+
+			boolean parentMatchesStatus = matchesStatus(parent, normalizedStatus);
+			boolean parentMatchesSearch = matchesSearch(parent, needle);
+
+			List<CalDavTask> visibleChildren = allChildren.stream()
+					.filter(c -> matchesStatus(c, normalizedStatus))
+					.filter(c -> needle == null || parentMatchesSearch || matchesSearch(c, needle))
+					.toList();
+
+			if (parentMatchesStatus && (parentMatchesSearch || !visibleChildren.isEmpty())) {
+				groups.add(new TaskGroup(parent, visibleChildren, totalSub, completedSub));
+			} else if (!parentMatchesStatus && !visibleChildren.isEmpty()) {
+				// Parent excluded by status filter (e.g. completed parent with open subtask): promote matching subtasks
+				for (CalDavTask orphanChild : visibleChildren) {
+					groups.add(new TaskGroup(orphanChild, List.of(), 0, 0));
+				}
+			}
+		}
+		return groups;
+	}
+
+	public List<CalDavTask> listTopLevelParentCandidates() {
+		return taskRepo.findAllFromEnabledCalendarsOrdered().stream()
+				.filter(t -> t.getCalendar().isSupportsTasks())
+				.filter(t -> t.getParentUid() == null || t.getParentUid().isBlank())
+				.filter(t -> !t.isCompleted() && !"CANCELLED".equalsIgnoreCase(t.getStatus()))
+				.toList();
+	}
+
+	private static @Nullable CalDavTask resolveRootParent(CalDavTask task, Map<String, CalDavTask> byCalAndUid) {
+		String pUid = task.getParentUid();
+		if (pUid == null || pUid.isBlank()) {
+			return null;
+		}
+		UUID calId = task.getCalendar().getId();
+		CalDavTask current = byCalAndUid.get(taskKey(calId, pUid));
+		if (current == null) {
+			return null;
+		}
+		Set<String> visited = new HashSet<>();
+		visited.add(task.getUid());
+		while (current.getParentUid() != null && !current.getParentUid().isBlank()) {
+			if (!visited.add(current.getUid())) {
+				break;
+			}
+			CalDavTask next = byCalAndUid.get(taskKey(calId, current.getParentUid()));
+			if (next == null) {
+				break;
+			}
+			current = next;
+		}
+		return current;
+	}
+
+	private static String taskKey(@Nullable UUID calId, String uid) {
+		return String.valueOf(calId) + "::" + uid;
+	}
+
+	private static boolean matchesStatus(CalDavTask t, String normalizedStatus) {
+		return switch (normalizedStatus) {
+			case "OPEN" -> !t.isCompleted() && !"CANCELLED".equalsIgnoreCase(t.getStatus());
+			case "COMPLETED" -> t.isCompleted();
+			default -> true;
+		};
+	}
+
+	private static boolean matchesSearch(CalDavTask t, @Nullable String needle) {
+		if (needle == null) {
+			return true;
+		}
+		return t.getSummary().toLowerCase(Locale.ROOT).contains(needle)
+				|| (t.getDescription() != null && t.getDescription().toLowerCase(Locale.ROOT).contains(needle));
 	}
 
 	private static CalendarEventView toEventView(

@@ -127,13 +127,31 @@ class CalDavIcalServiceTest {
 		assertEquals((short) 0, reopened.percentComplete());
 		assertNull(reopened.completedAt());
 
-		// Build brand-new VTODO
-		String created = service.buildNewTaskIcal("new-uid-1", "Buy Milk", "Oat milk", LocalDate.of(2026, 12, 26), 5);
-		ParsedTask createdParsed = service.parseTask(created).orElseThrow();
-		assertEquals("new-uid-1", createdParsed.uid());
-		assertEquals("Buy Milk", createdParsed.summary());
-		assertEquals((short) 5, createdParsed.priority());
-		assertEquals("NEEDS-ACTION", createdParsed.status());
+		// Build brand-new VTODO with parentUid (1-level subtask)
+		String createdSub = service.buildNewTaskIcal(
+				"sub-uid-1", "ABC Nord anrufen", null, LocalDate.of(2026, 12, 26), 1, "anrufe-parent-uid");
+		assertTrue(createdSub.contains("RELATED-TO:anrufe-parent-uid"));
+		ParsedTask createdSubParsed = service.parseTask(createdSub).orElseThrow();
+		assertEquals("sub-uid-1", createdSubParsed.uid());
+		assertEquals("ABC Nord anrufen", createdSubParsed.summary());
+		assertEquals("anrufe-parent-uid", createdSubParsed.parentUid());
+
+		// Ignore RELTYPE=SIBLING when extracting parentUid, pick RELTYPE=PARENT
+		String multiRelIcal = """
+				BEGIN:VCALENDAR
+				VERSION:2.0
+				PRODID:-//Nextcloud//EN
+				BEGIN:VTODO
+				UID:multi-rel-1
+				SUMMARY:Waßer anrufen
+				STATUS:NEEDS-ACTION
+				RELATED-TO;RELTYPE=SIBLING:other-sibling-uid
+				RELATED-TO;RELTYPE=PARENT:anrufe-parent-uid
+				END:VTODO
+				END:VCALENDAR
+				""";
+		ParsedTask multiRel = service.parseTask(multiRelIcal).orElseThrow();
+		assertEquals("anrufe-parent-uid", multiRel.parentUid());
 	}
 
 	@Test

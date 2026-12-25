@@ -25,6 +25,7 @@ import de.oberamsystems.slm.config.TimeZoneConfig;
 import net.fortuna.ical4j.data.CalendarBuilder;
 import net.fortuna.ical4j.model.Calendar;
 import net.fortuna.ical4j.model.Component;
+import net.fortuna.ical4j.model.Parameter;
 import net.fortuna.ical4j.model.Period;
 import net.fortuna.ical4j.model.Property;
 import net.fortuna.ical4j.model.component.VEvent;
@@ -39,6 +40,7 @@ import net.fortuna.ical4j.model.property.LastModified;
 import net.fortuna.ical4j.model.property.PercentComplete;
 import net.fortuna.ical4j.model.property.Priority;
 import net.fortuna.ical4j.model.property.ProdId;
+import net.fortuna.ical4j.model.property.RelatedTo;
 import net.fortuna.ical4j.model.property.Status;
 import net.fortuna.ical4j.model.property.Summary;
 import net.fortuna.ical4j.model.property.Uid;
@@ -224,10 +226,7 @@ public class CalDavIcalService {
 					.map(c -> c.getDate() != null ? toOffsetDateTime(c.getDate(), zone) : null)
 					.orElse(null);
 			String categories = extractCategories(todo.getCategories());
-			String parentUid = todo.getProperty(Property.RELATED_TO)
-					.map(Property::getValue)
-					.map(CalDavIcalService::trimToNull)
-					.orElse(null);
+			String parentUid = extractParentUid(todo);
 
 			return Optional.of(new ParsedTask(
 					uid, summary, description, status, priority, percentComplete,
@@ -244,6 +243,16 @@ public class CalDavIcalService {
 			@Nullable String description,
 			@Nullable LocalDate dueDate,
 			int priority) {
+		return buildNewTaskIcal(uid, summary, description, dueDate, priority, null);
+	}
+
+	public String buildNewTaskIcal(
+			String uid,
+			String summary,
+			@Nullable String description,
+			@Nullable LocalDate dueDate,
+			int priority,
+			@Nullable String parentUid) {
 		Instant now = Instant.now();
 		VToDo todo = new VToDo();
 		todo.replace(new Uid(uid));
@@ -262,6 +271,9 @@ public class CalDavIcalService {
 		}
 		if (dueDate != null) {
 			todo.replace(new Due<>(dueDate));
+		}
+		if (parentUid != null && !parentUid.isBlank()) {
+			todo.replace(new RelatedTo(parentUid.trim()));
 		}
 
 		Calendar cal = new Calendar();
@@ -352,6 +364,22 @@ public class CalDavIcalService {
 			return ld.atStartOfDay(defaultZone).toOffsetDateTime();
 		}
 		return Instant.from(temporal).atOffset(ZoneOffset.UTC).atZoneSameInstant(defaultZone).toOffsetDateTime();
+	}
+
+	private static @Nullable String extractParentUid(VToDo todo) {
+		List<Property> relatedProps = todo.getProperties(Property.RELATED_TO);
+		for (Property prop : relatedProps) {
+			String reltype = prop.getParameter(Parameter.RELTYPE)
+					.map(Parameter::getValue)
+					.orElse("PARENT");
+			if ("PARENT".equalsIgnoreCase(reltype.trim())) {
+				String val = trimToNull(prop.getValue());
+				if (val != null) {
+					return val;
+				}
+			}
+		}
+		return null;
 	}
 
 	private static @Nullable String extractCategories(List<Categories> categoriesList) {

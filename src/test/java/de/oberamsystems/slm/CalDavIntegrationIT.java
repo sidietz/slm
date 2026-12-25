@@ -3,6 +3,7 @@ package de.oberamsystems.slm;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -376,5 +377,158 @@ public class CalDavIntegrationIT extends AbstractIntegrationTest {
 		assertEquals(1, summary.calendarsDiscovered());
 		assertEquals(1, summary.calendarsSynced());
 		assertTrue(calendarRepo.findByHref("/nextcloud/remote.php/dav/calendars/simon/work/").isPresent());
+	}
+
+	@Test
+	void testOneLevelSubtasksGroupingCreationAndDepthEnforcement() throws Exception {
+		Map<String, String> storedTasks = new ConcurrentHashMap<>();
+		storedTasks.put("/remote.php/dav/calendars/simon/tasks/anrufe.ics", """
+				BEGIN:VCALENDAR
+				VERSION:2.0
+				PRODID:-//Nextcloud//EN
+				BEGIN:VTODO
+				UID:anrufe-uid
+				DTSTAMP:20261225T100000Z
+				SUMMARY:Anrufe
+				STATUS:NEEDS-ACTION
+				END:VTODO
+				END:VCALENDAR
+				""");
+		storedTasks.put("/remote.php/dav/calendars/simon/tasks/abc-nord.ics", """
+				BEGIN:VCALENDAR
+				VERSION:2.0
+				PRODID:-//Nextcloud//EN
+				BEGIN:VTODO
+				UID:abc-nord-uid
+				DTSTAMP:20261225T100100Z
+				SUMMARY:ABC Nord anrufen
+				STATUS:NEEDS-ACTION
+				RELATED-TO:anrufe-uid
+				END:VTODO
+				END:VCALENDAR
+				""");
+
+		mockServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		mockServer.createContext("/remote.php/dav/calendars/simon/", exchange -> {
+			String method = exchange.getRequestMethod();
+			String path = exchange.getRequestURI().getPath();
+			String reqBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+
+			if ("PROPFIND".equals(method)) {
+				String xml = """
+						<?xml version="1.0" encoding="utf-8"?>
+						<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/">
+						  <d:response>
+						    <d:href>/remote.php/dav/calendars/simon/</d:href>
+						    <d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat>
+						  </d:response>
+						  <d:response>
+						    <d:href>/remote.php/dav/calendars/simon/tasks/</d:href>
+						    <d:propstat><d:prop>
+						      <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+						      <d:displayname>Tasks</d:displayname>
+						      <cs:getctag>ctag-tasks-1</cs:getctag>
+						      <c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>
+						    </d:prop></d:propstat>
+						  </d:response>
+						</d:multistatus>
+						""";
+				byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/xml; charset=utf-8");
+				exchange.sendResponseHeaders(207, bytes.length);
+				exchange.getResponseBody().write(bytes);
+				exchange.close();
+				return;
+			}
+
+			if ("REPORT".equals(method)) {
+				StringBuilder sb = new StringBuilder();
+				sb.append("<?xml version=\"1.0\" encoding=\"utf-8\"?>")
+						.append("<d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\">");
+				for (var entry : storedTasks.entrySet()) {
+					sb.append("<d:response>")
+							.append("<d:href>").append(entry.getKey()).append("</d:href>")
+							.append("<d:propstat><d:prop>")
+							.append("<d:getetag>\"etag-").append(entry.getKey().hashCode()).append("\"</d:getetag>")
+							.append("<c:calendar-data><![CDATA[").append(entry.getValue()).append("]]></c:calendar-data>")
+							.append("</d:prop></d:propstat></d:response>");
+				}
+				sb.append("</d:multistatus>");
+				byte[] bytes = sb.toString().getBytes(StandardCharsets.UTF_8);
+				exchange.getResponseHeaders().add("Content-Type", "application/xml; charset=utf-8");
+				exchange.sendResponseHeaders(207, bytes.length);
+				exchange.getResponseBody().write(bytes);
+				exchange.close();
+				return;
+			}
+
+			if ("PUT".equals(method)) {
+				storedTasks.put(path, reqBody);
+				exchange.getResponseHeaders().add("ETag", "\"etag-put-" + reqBody.hashCode() + "\"");
+				exchange.sendResponseHeaders(201, -1);
+				exchange.close();
+				return;
+			}
+			exchange.sendResponseHeaders(405, -1);
+			exchange.close();
+		});
+		mockServer.start();
+
+		int port = mockServer.getAddress().getPort();
+		properties.setEnabled(true);
+		properties.setBaseUrl("http://127.0.0.1:" + port + "/remote.php/dav/calendars/simon/");
+		properties.setUsername("simon");
+		properties.setPassword("app-password");
+
+		syncService.syncAll(false);
+
+		CalDavCalendar tasksCal = calendarRepo.findByHref("/remote.php/dav/calendars/simon/tasks/").orElseThrow();
+		CalDavTask anrufe = taskRepo.findByCalendarIdAndHref(
+				Objects.requireNonNull(tasksCal.getId()), "/remote.php/dav/calendars/simon/tasks/anrufe.ics").orElseThrow();
+		CalDavTask abcNord = taskRepo.findByCalendarIdAndHref(
+				tasksCal.getId(), "/remote.php/dav/calendars/simon/tasks/abc-nord.ics").orElseThrow();
+
+		// 1. Create second subtask "Waßer anrufen" under "Anrufe" via POST /calendar/tasks
+		mockMvc.perform(post("/calendar/tasks")
+						.with(user("simon"))
+						.with(csrf())
+						.param("calendarId", tasksCal.getId().toString())
+						.param("parentTaskId", Objects.requireNonNull(anrufe.getId()).toString())
+						.param("summary", "Waßer anrufen"))
+				.andExpect(status().is3xxRedirection());
+
+		assertEquals(3, storedTasks.size());
+		assertTrue(storedTasks.values().stream()
+				.anyMatch(v -> v.contains("Waßer anrufen") && v.contains("RELATED-TO:anrufe-uid")));
+
+		// 2. Grouped view shows 1 top-level group "Anrufe" with 2 subtasks ("ABC Nord anrufen", "Waßer anrufen")
+		var groups = syncService.listTaskGroups(tasksCal.getId(), "OPEN", null);
+		assertEquals(1, groups.size());
+		assertEquals("Anrufe", groups.getFirst().task().getSummary());
+		assertEquals(2, groups.getFirst().totalSubtasks());
+		assertEquals(0, groups.getFirst().completedSubtasks());
+		assertEquals(2, groups.getFirst().subtasks().size());
+
+		// 3. UI renders grouped parent + subtask progress pill + both subtasks
+		mockMvc.perform(get("/calendar").with(user("simon")).param("tab", "TASKS"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Anrufe")))
+				.andExpect(content().string(containsString("0/2 subtasks")))
+				.andExpect(content().string(containsString("ABC Nord anrufen")))
+				.andExpect(content().string(containsString("Waßer anrufen")));
+
+		// 4. Attempting to add a level-2 subtask under "ABC Nord anrufen" is rejected
+		assertThrows(IllegalArgumentException.class, () -> syncService.createTask(
+				tasksCal.getId(), "Too Deep", null, null, 0, abcNord.getId()));
+
+		// 5. Completing "ABC Nord anrufen" updates progress badge to 1/2 and preserves RELATED-TO on Nextcloud
+		syncService.toggleTaskCompleted(Objects.requireNonNull(abcNord.getId()));
+		assertTrue(storedTasks.get("/remote.php/dav/calendars/simon/tasks/abc-nord.ics").contains("RELATED-TO:anrufe-uid"));
+		assertTrue(storedTasks.get("/remote.php/dav/calendars/simon/tasks/abc-nord.ics").contains("STATUS:COMPLETED"));
+
+		var afterToggle = syncService.listTaskGroups(tasksCal.getId(), "OPEN", null);
+		assertEquals(1, afterToggle.getFirst().completedSubtasks());
+		assertEquals(1, afterToggle.getFirst().subtasks().size());
+		assertEquals("Waßer anrufen", afterToggle.getFirst().subtasks().getFirst().getSummary());
 	}
 }

@@ -33,6 +33,7 @@ import de.oberamsystems.slm.model.CalDavTaskRepository;
 import de.oberamsystems.slm.service.CalDavSyncService;
 import de.oberamsystems.slm.service.CalDavSyncService.CalendarEventView;
 import de.oberamsystems.slm.service.CalDavSyncService.SyncSummary;
+import de.oberamsystems.slm.service.CalDavSyncService.TaskGroup;
 
 @Controller
 public class CalendarController {
@@ -93,6 +94,8 @@ public class CalendarController {
 				.count();
 
 		List<CalDavTask> filteredTasks = syncService.listTasks(calendarId, taskStatus, q);
+		List<TaskGroup> taskGroups = syncService.listTaskGroups(calendarId, taskStatus, q);
+		List<CalDavTask> topLevelParentCandidates = syncService.listTopLevelParentCandidates();
 
 		model.addAttribute("caldavConfigured", properties.isConfigured());
 		model.addAttribute("caldavHomeUrl", properties.resolveCalendarHomeUrl());
@@ -108,6 +111,8 @@ public class CalendarController {
 		model.addAttribute("taskCounts", taskCounts);
 		model.addAttribute("upcoming7d", upcoming7d);
 		model.addAttribute("tasks", filteredTasks);
+		model.addAttribute("taskGroups", taskGroups);
+		model.addAttribute("topLevelParentCandidates", topLevelParentCandidates);
 		model.addAttribute("upcoming7dCount", upcoming7d.size());
 		model.addAttribute("openTaskCount", openTaskCount);
 		model.addAttribute("overdueTaskCount", overdueTaskCount);
@@ -202,11 +207,13 @@ public class CalendarController {
 			@RequestParam(required = false) @Nullable String description,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate dueDate,
 			@RequestParam(defaultValue = "0") int priority,
+			@RequestParam(required = false) @Nullable UUID parentTaskId,
 			RedirectAttributes redirectAttributes) {
 		try {
-			CalDavTask task = syncService.createTask(calendarId, summary, description, dueDate, priority);
+			CalDavTask task = syncService.createTask(calendarId, summary, description, dueDate, priority, parentTaskId);
 			redirectAttributes.addFlashAttribute("successMessage",
-					"Created task '" + task.getSummary() + "' on Nextcloud.");
+					"Created " + (parentTaskId != null ? "subtask" : "task")
+							+ " '" + task.getSummary() + "' on Nextcloud.");
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Failed to create task: " + ex.getMessage());
 		}

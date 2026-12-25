@@ -2,6 +2,7 @@ package de.oberamsystems.slm.mcp;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -139,7 +140,7 @@ public class McpCalendarTools {
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "List Nextcloud CalDAV VTODO tasks filtered by open/completed status, task list name, or search keyword")
+	@Tool(description = "List Nextcloud CalDAV VTODO tasks (including 1-level subtasks with parentUid/parentSummary) filtered by open/completed status, task list name, or search keyword")
 	public List<Map<String, Object>> listNextcloudTasks(
 			@ToolParam(description = "If true (default), return only open tasks; if false, return all tasks", required = false) @Nullable Boolean openOnly,
 			@ToolParam(description = "Optional task list display name (matched case-insensitively)", required = false) @Nullable String calendarName,
@@ -150,20 +151,51 @@ public class McpCalendarTools {
 		String statusFilter = (openOnly == null || openOnly) ? "OPEN" : "ALL";
 		UUID calId = resolveCalendarIdByName(calendarName);
 
-		return calDavSyncService.listTasks(calId, statusFilter, search).stream()
+		List<CalDavTask> tasks = calDavSyncService.listTasks(calId, statusFilter, search);
+		Map<String, String> summaryByUid = new HashMap<>();
+		for (CalDavTask p : calDavSyncService.listTopLevelParentCandidates()) {
+			summaryByUid.put(p.getUid(), p.getSummary());
+		}
+
+		return tasks.stream()
 				.limit(max)
-				.map(McpCalendarTools::toTaskMap)
+				.map(t -> {
+					Map<String, Object> m = toTaskMap(t);
+					if (t.getParentUid() != null) {
+						m.put("parentSummary", summaryByUid.get(t.getParentUid()));
+					}
+					return m;
+				})
 				.collect(Collectors.toList());
 	}
 
-	@Tool(description = "Create a new VTODO task on Nextcloud CalDAV and cache it locally in SLM")
+	@Tool(description = "Create a new VTODO task (or 1-level subtask under an existing top-level task) on Nextcloud CalDAV and cache it locally in SLM")
 	public Map<String, Object> createNextcloudTask(
 			@ToolParam(description = "Task summary / title") String summary,
 			@ToolParam(description = "Optional task list UUID (use listCalDavCalendars to look up)", required = false) @Nullable String calendarId,
 			@ToolParam(description = "Optional task list display name if calendarId is omitted", required = false) @Nullable String calendarName,
 			@ToolParam(description = "Optional due date in format YYYY-MM-DD", required = false) @Nullable String dueDateStr,
 			@ToolParam(description = "Optional RFC 5545 priority (0=none, 1=high, 5=medium, 9=low)", required = false) @Nullable Integer priority,
-			@ToolParam(description = "Optional task description / notes", required = false) @Nullable String description) {
+			@ToolParam(description = "Optional task description / notes", required = false) @Nullable String description,
+			@ToolParam(description = "Optional parent task UUID to create a 1-level subtask (must be a top-level task)", required = false) @Nullable String parentTaskId,
+			@ToolParam(description = "Optional parent task summary matched case-insensitively among open top-level tasks (e.g. 'Anrufe')", required = false) @Nullable String parentTaskSummary) {
+
+		UUID resolvedParentId = null;
+		if (parentTaskId != null && !parentTaskId.isBlank()) {
+			resolvedParentId = UUID.fromString(parentTaskId.trim());
+		} else if (parentTaskSummary != null && !parentTaskSummary.isBlank()) {
+			String needle = parentTaskSummary.trim().toLowerCase(Locale.ROOT);
+			List<CalDavTask> candidates = calDavSyncService.listTopLevelParentCandidates();
+			resolvedParentId = candidates.stream()
+					.filter(t -> t.getSummary().equalsIgnoreCase(needle))
+					.findFirst()
+					.or(() -> candidates.stream()
+							.filter(t -> t.getSummary().toLowerCase(Locale.ROOT).contains(needle))
+							.findFirst())
+					.map(t -> Objects.requireNonNull(t.getId()))
+					.orElseThrow(() -> new IllegalArgumentException(
+							"Top-level parent task not found with summary: " + parentTaskSummary));
+		}
 
 		UUID resolvedCalId;
 		if (calendarId != null && !calendarId.isBlank()) {
@@ -182,7 +214,7 @@ public class McpCalendarTools {
 
 		LocalDate dueDate = (dueDateStr != null && !dueDateStr.isBlank()) ? LocalDate.parse(dueDateStr.trim()) : null;
 		int prio = priority != null ? priority : 0;
-		CalDavTask saved = calDavSyncService.createTask(resolvedCalId, summary, description, dueDate, prio);
+		CalDavTask saved = calDavSyncService.createTask(resolvedCalId, summary, description, dueDate, prio, resolvedParentId);
 		Map<String, Object> res = toTaskMap(saved);
 		res.put("statusResult", "SUCCESS");
 		return res;
