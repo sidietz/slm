@@ -134,14 +134,16 @@ class LearningPlanGeneratorServiceTest {
 		assertEquals("Multi-Level Page Tables", aiRes.generatedTopics().get(0).getTitle());
 		assertEquals(note.getId(), aiRes.generatedTopics().get(0).getLectureNote().getId());
 
-		// 2. Mock AI throwing -> clean deterministic fallback
+		// 2. Mock AI throwing wrapped SocketTimeoutException -> clean deterministic fallback with root-cause diagnostics
 		ChatModel failingModel = mock(ChatModel.class);
-		when(failingModel.call(any(Prompt.class))).thenThrow(new RuntimeException("LLM offline"));
+		when(failingModel.call(any(Prompt.class)))
+				.thenThrow(new RuntimeException("Request failed", new java.net.SocketTimeoutException("timeout")));
 		svc.setChatModelForTest(failingModel);
 
 		GenerationResult fallbackRes = svc.generateFromLectureNotes(7L, null, null, null, null, null, true);
 		assertEquals(GenerationMode.STRUCTURED_FALLBACK, fallbackRes.mode());
 		assertNotNull(fallbackRes.fallbackReason());
+		assertTrue(fallbackRes.fallbackReason().contains("SocketTimeoutException"));
 		assertFalse(fallbackRes.generatedTopics().isEmpty());
 		assertEquals("VL 6: Page Tables", fallbackRes.generatedTopics().getFirst().getTitle());
 	}

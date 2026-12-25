@@ -141,18 +141,23 @@ public class LearningPlanGeneratorService {
 		ChatModel activeModel = resolveChatModel();
 
 		if (useAi && activeModel != null) {
+			long startNanos = System.nanoTime();
 			try {
 				List<DraftTopic> aiDrafts = generateWithAi(activeModel, course, notes);
 				if (!aiDrafts.isEmpty()) {
 					drafts = aiDrafts;
 					mode = GenerationMode.AI;
+					double elapsedSec = (System.nanoTime() - startNanos) / 1_000_000_000.0;
+					log.info("Generated {} AI learning plan topic(s) for course '{}' from {} note(s) in {}s",
+							aiDrafts.size(), course.getTitle(), notes.size(), String.format(Locale.US, "%.1f", elapsedSec));
 				} else {
 					fallbackReason = "LLM returned no structured topics; used deterministic note extraction.";
 				}
 			} catch (Exception ex) {
+				String causeSummary = describeException(ex);
 				log.warn("AI learning plan generation failed for course '{}'; falling back to structured extraction: {}",
-						course.getTitle(), ex.getMessage());
-				fallbackReason = "LLM unavailable (" + ex.getMessage() + "); used deterministic note extraction.";
+						course.getTitle(), causeSummary, ex);
+				fallbackReason = "LLM call failed (" + causeSummary + "); used deterministic note extraction.";
 			}
 		} else if (!useAi) {
 			fallbackReason = "Structured extraction requested (useAi=false).";
@@ -534,5 +539,20 @@ public class LearningPlanGeneratorService {
 			return s;
 		}
 		return s.substring(0, Math.max(0, maxLen - 3)).trim() + "...";
+	}
+
+	static String describeException(Throwable ex) {
+		String top = ex.getClass().getSimpleName() + (ex.getMessage() != null ? ": " + ex.getMessage() : "");
+		Throwable root = ex;
+		int depth = 0;
+		while (root.getCause() != null && !Objects.equals(root.getCause(), root) && depth < 16) {
+			root = root.getCause();
+			depth++;
+		}
+		if (Objects.equals(root, ex)) {
+			return top;
+		}
+		String rootMsg = root.getClass().getSimpleName() + (root.getMessage() != null ? ": " + root.getMessage() : "");
+		return top + " (cause: " + rootMsg + ")";
 	}
 }

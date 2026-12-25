@@ -122,9 +122,13 @@ public class LearningPlanController {
 			String modeLabel = res.mode() == LearningPlanGeneratorService.GenerationMode.AI
 					? "AI synthesis"
 					: "structured note extraction";
-			redirectAttributes.addFlashAttribute("successMessage",
-					String.format("Generated %d topic(s) from %d lecture note(s) via %s.",
-							res.generatedTopics().size(), res.sourceNotesCount(), modeLabel));
+			String msg = String.format("Generated %d topic(s) from %d lecture note(s) via %s.",
+					res.generatedTopics().size(), res.sourceNotesCount(), modeLabel);
+			if (useAi && res.mode() == LearningPlanGeneratorService.GenerationMode.STRUCTURED_FALLBACK
+					&& res.fallbackReason() != null && !res.fallbackReason().isBlank()) {
+				msg += " Note: " + res.fallbackReason();
+			}
+			redirectAttributes.addFlashAttribute("successMessage", msg);
 			return "redirect:/learning-plans/" + Objects.requireNonNull(res.plan().getId());
 		} catch (Exception ex) {
 			redirectAttributes.addFlashAttribute("errorMessage", "Could not generate learning plan: " + ex.getMessage());
