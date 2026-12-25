@@ -34,7 +34,7 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers("/imprint", "/imprint.html").permitAll()
 						.requestMatchers("/activity", "/add-activity").permitAll()
-						.requestMatchers("/sleeptime", "/sleeptime-bb", "/add-sleeptime").permitAll()
+						.requestMatchers("/sleep-chart", "/sleeptime-bb", "/sleep-times").permitAll()
 						.requestMatchers("/event", "/event.html", "/add-event", "/add-event.html").permitAll()
 						.requestMatchers("/sport", "/add-sport").permitAll()
 						.requestMatchers("/human", "/human.html", "/add-human", "/add-human.html").permitAll()
@@ -74,7 +74,7 @@ public class SecurityConfig {
 						.requestMatchers("/learning-session", "/learning-session.html", "/learningitem",
 								"/learningitem.html", "/add-learning-session", "/add-learningitem")
 						.permitAll()
-						.requestMatchers("/api/sleeptimes", "/api/moods", "/api/refuelings").permitAll()
+						.requestMatchers("/api/sleep-sessions", "/api/moods", "/api/refuelings").permitAll()
 						.requestMatchers("/doctor", "/doctor.html", "/add-doctor", "/appointment", "/add-appointment",
 								"/speciality", "/speciality.html", "/add-speciality")
 						.permitAll()
@@ -83,7 +83,7 @@ public class SecurityConfig {
 						.permitAll()
 						.requestMatchers("/devices", "/games", "/sport-types", "/activity-types").permitAll()
 						.requestMatchers("/publishers", "/studios", "/vendors", "/manufacturers").permitAll()
-						.requestMatchers("/activities", "/sports", "/sleep-times", "/gaming-sessions").permitAll()
+						.requestMatchers("/activities", "/sports", "/gaming-sessions").permitAll()
 						.requestMatchers("/books", "/authors", "/reading-sessions").permitAll()
 						.requestMatchers("/humans", "/human-events", "/human-events/**", "/events", "/events/**", "/gifts", "/gifts/**", "/dates", "/dates/**").permitAll()
 						.requestMatchers("/selfies").permitAll()

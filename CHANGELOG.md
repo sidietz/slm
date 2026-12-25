@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.0.4] - 2026-12-25
+
+### Added
+- **Global Error Handling (`@ControllerAdvice` + Styled `error.html`)**: Added [`GlobalExceptionHandler.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/GlobalExceptionHandler.java), [`SlmErrorController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/SlmErrorController.java), and Bootstrap-styled [`error.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/error.html) with automatic HTML vs. structured JSON (`{ timestamp, status, error, message, path }`) content negotiation across web pages and `/api/**` endpoints, verified by [`GlobalExceptionHandlerTest.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/controller/GlobalExceptionHandlerTest.java).
+- **Per-Domain Tool Presets in AI Chat (`/chat`)**: Added [`ChatToolDomain.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/ChatToolDomain.java) (`ALL`, `CALENDAR_TASKS`, `FINANCE_TAX`, `SESSIONS_WELLNESS`, `PEOPLE_MOBILITY`) with grouped `ToolCallback[]` beans in [`McpServerConfig.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java) and a session-persisted **Scope** selector in [`ChatController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/ChatController.java) / [`chat.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/chat.html) to reduce tool schema overhead on local LLMs while keeping all 142 MCP tools active for external `/mcp/**` clients.
+
+### Changed
+- **Upgraded Sleep Analytics Chart to `SleepSession`**: Replaced the legacy `/sleeptime-bb` + `/api/sleeptimes` chart with [`sleep-chart.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/sleep-chart.html) (`/sleep-chart`, keeping `/sleeptime-bb` alias and `/api/sleep-sessions`) inside [`SessionController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/SessionController.java), plotting live `SleepSession` records directly; `/sleep-times` now redirects cleanly to `/sessions?type=SLEEP`.
+- **Synchronized `SlmChatService` System Prompt**: Updated [`SlmChatService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/SlmChatService.java) to accurately distinguish contract-backed `WorkingSession` (`listWorkingContracts` / `logWorkingSession`) from `FreelanceSession` (`getRecentFreelanceSessions` / `logFreelanceSession`) and added guidance for Nextcloud CalDAV and Accounting/Finance tools.
+- **Migrated `CalDavIcalService` off Deprecated `ical4j` Accessors**: Replaced deprecated `VEvent`/`VToDo` date accessors in [`CalDavIcalService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java) with `DateTimePropertyAccessor` methods (`getDateTimeStart`, `getDateTimeEnd`, `getDateTimeDue`, `getDateTimeCompleted`) plus `DURATION` fallback.
+
+### Deprecated
+- **Legacy Local Calendar View (`/event`)**: Added a deprecation notice banner on [`event.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/event.html) directing users to `/calendar` (Nextcloud CalDAV) while retaining `CalendarEvent` for the daily email scheduler until its upcoming CalDAV migration.
+
+### Removed
+- **Retired Deprecated Legacy `SleepTime` Stack**: Removed `SleepTime`, `SleepTimeRepository`, `SleepTimeController`, `SleepTimeRestController`, `sleep-times.html`, and obsolete `SleepTime` tests (deprecated since `v0.0.3-rc9`, eliminating 28 compiler removal warnings), removed `sleeptime` from [`tables.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/tables.sql), [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql), and [`schema-init.sql`](file:///home/simon/code/eclipse/slm/src/test/resources/schema-init.sql), and added transactional drop migration [`migration_2026-12-25_2.sql`](file:///home/simon/code/eclipse/slm/src/main/resources/migration_2026-12-25_2.sql).
+
+### Fixed
+- **CalDAV `RECURRENCE-ID` Single-Instance Overrides**: Updated [`CalDavIcalService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java) and [`CalDavSyncService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/CalDavSyncService.java) to process sibling `RECURRENCE-ID` `VEVENT` components when expanding recurring events—correctly reflecting resized, moved, renamed, or `STATUS:CANCELLED` single instances.
+
 ## [0.0.3-rc25] - 2026-12-25
 
 ### Added
@@ -784,7 +804,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Thymeleaf web interface with Bootstrap components.
 - PostgreSQL database schema and Spring Data JPA repositories.
 
-[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.3-rc25...HEAD
+[Unreleased]: https://github.com/sidietz/slm/compare/v0.0.4...HEAD
+[0.0.4]: https://github.com/sidietz/slm/compare/v0.0.3-rc25...v0.0.4
 [0.0.3-rc25]: https://github.com/sidietz/slm/compare/v0.0.3-rc24...v0.0.3-rc25
 [0.0.3-rc24]: https://github.com/sidietz/slm/compare/v0.0.3-rc23...v0.0.3-rc24
 [0.0.3-rc23]: https://github.com/sidietz/slm/compare/v0.0.3-rc22...v0.0.3-rc23

@@ -25,7 +25,6 @@ CREATE INDEX IF NOT EXISTS idx_human_event_type ON human_event(event_type);
 CREATE TABLE address(id BIGSERIAL PRIMARY KEY, human_id BIGSERIAL NOT NULL REFERENCES human(id), street TEXT, streetnumber INTEGER, plz CHAR(5), place TEXT, country TEXT);
 
 CREATE TABLE calendar_event(id BIGSERIAL PRIMARY KEY, title TEXT, description TEXT, starttime TIMESTAMPTZ, endtime TIMESTAMPTZ, duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED);
-CREATE TABLE sleeptime(id BIGSERIAL PRIMARY KEY, gotobed TIMESTAMPTZ, standup TIMESTAMPTZ, sleeptime INTERVAL GENERATED ALWAYS AS (standup - gotobed) STORED);
 
 CREATE TABLE train_station(id BIGSERIAL PRIMARY KEY, ds100 TEXT, name TEXT);
 CREATE TABLE train_trip(id BIGSERIAL PRIMARY KEY, line TEXT, origin_id BIGSERIAL NOT NULL REFERENCES train_station(id), destination_id BIGSERIAL NOT NULL REFERENCES train_station(id), starttime TIMESTAMPTZ, endtime TIMESTAMPTZ, duration INTERVAL GENERATED ALWAYS AS (endtime - starttime) STORED);

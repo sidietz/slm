@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
@@ -39,7 +40,7 @@ public class WellnessAndHabitsIT extends AbstractIntegrationTest {
     private MoodRepository moodRepository;
 
     @Autowired
-    private SleepTimeRepository sleepTimeRepository;
+    private SleepSessionRepository sleepSessionRepository;
 
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
@@ -140,41 +141,42 @@ public class WellnessAndHabitsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void testSleepTimeWebAndRestFlow() throws Exception {
-        // 1. GET /sleep-times (read-only view with deprecation banner and disabled form)
+    void testSleepChartAndLegacySleepTimesRedirectFlow() throws Exception {
+        // 1. Legacy GET /sleep-times redirects to /sessions?type=SLEEP
         mockMvc.perform(get("/sleep-times"))
-                .andExpect(status().isOk())
-                .andExpect(view().name("sleep-times"))
-                .andExpect(model().attributeExists("sleeptimes", "sleeptime"));
-
-        // 2. POST /sleep-times (blocked write attempt)
-        mockMvc.perform(post("/sleep-times")
-                        .with(csrf())
-                        .param("gotobed", "2026-10-18T23:00")
-                        .param("getup", "2026-10-19T07:15"))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sleep-times"))
-                .andExpect(flash().attribute("errorMessage", "Logging legacy sleep times is disabled. Please log sleep sessions via the Sessions Hub."));
-        assertEquals(0, sleepTimeRepository.count(), "Legacy writes must be rejected without inserting new records");
+                .andExpect(redirectedUrl("/sessions?type=SLEEP"));
 
-        // Seed historical record directly to verify read-only chart and REST query
-        SleepTime historicalSt = new SleepTime();
-        historicalSt.setGotobed(toOffset(2026, 10, 18, 23, 0));
-        historicalSt.setGetup(toOffset(2026, 10, 19, 7, 15));
-        sleepTimeRepository.saveAndFlush(historicalSt);
+        // Seed a SleepSession to verify chart view and JSON API
+        SleepSession sleep = new SleepSession();
+        sleep.setStart(toOffset(2026, 10, 18, 23, 0));
+        sleep.setEnd(toOffset(2026, 10, 19, 7, 15));
+        sleep.setBreakDuration(Duration.ZERO);
+        sleep.setDeepSleepDuration(Duration.ZERO);
+        sleep.setRemSleepDuration(Duration.ZERO);
+        sleep.setLightSleepDuration(Duration.ofHours(8).plusMinutes(15));
+        sleep.setStatus("COMPLETED");
+        sleep.setIsNap(false);
+        sleepSessionRepository.saveAndFlush(sleep);
 
-        // 3. GET /sleeptime-bb
+        // 2. GET /sleep-chart and legacy alias /sleeptime-bb
+        mockMvc.perform(get("/sleep-chart"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("sleep-chart"))
+                .andExpect(model().attributeExists("sleepSessions"));
+
         mockMvc.perform(get("/sleeptime-bb"))
                 .andExpect(status().isOk())
-                .andExpect(view().name("sleeptime-bb"))
-                .andExpect(model().attributeExists("sleeptimes"));
+                .andExpect(view().name("sleep-chart"))
+                .andExpect(model().attributeExists("sleepSessions"));
 
-        // 4. GET /api/sleeptimes (REST endpoint)
-        mockMvc.perform(get("/api/sleeptimes")
+        // 3. GET /api/sleep-sessions (REST endpoint)
+        mockMvc.perform(get("/api/sleep-sessions")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$", hasSize(1)));
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].durationSeconds").value(29700));
     }
 
     @Test
@@ -251,30 +253,6 @@ public class WellnessAndHabitsIT extends AbstractIntegrationTest {
     }
 
     @Test
-    void testUpdateSleepTimeFlow() throws Exception {
-        SleepTime st = new SleepTime();
-        st.setGotobed(toOffset(2026, 10, 19, 22, 30));
-        st.setGetup(toOffset(2026, 10, 20, 6, 30));
-        st = sleepTimeRepository.saveAndFlush(st);
-        long stId = st.getId();
-
-        mockMvc.perform(post("/sleep-times")
-                        .with(csrf())
-                        .param("id", String.valueOf(stId))
-                        .param("gotobed", "2026-10-19T23:00")
-                        .param("getup", "2026-10-20T07:30"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sleep-times"))
-                .andExpect(flash().attribute("errorMessage", "Logging legacy sleep times is disabled. Please log sleep sessions via the Sessions Hub."));
-
-        assertEquals(1, sleepTimeRepository.count());
-        entityManager.clear();
-        SleepTime unchangedSt = sleepTimeRepository.findById(stId).orElseThrow();
-        assertTrue(toOffset(2026, 10, 19, 22, 30).isEqual(unchangedSt.getGotobed()),
-                "Legacy sleep time must remain unchanged when write operations are disabled");
-    }
-
-    @Test
     void testModalCreateWellnessAndHabitsWithEmptyIdParam() throws Exception {
         // 1. Habit via modal with empty id
         mockMvc.perform(post("/habits")
@@ -318,16 +296,5 @@ public class WellnessAndHabitsIT extends AbstractIntegrationTest {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/moods"));
         assertEquals(1, moodRepository.count());
-
-        // 5. SleepTime via modal with empty id (confirms write rejection)
-        mockMvc.perform(post("/sleep-times")
-                        .with(csrf())
-                        .param("id", "")
-                        .param("gotobed", "2026-10-20T23:30")
-                        .param("getup", "2026-10-21T07:15"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/sleep-times"))
-                .andExpect(flash().attribute("errorMessage", "Logging legacy sleep times is disabled. Please log sleep sessions via the Sessions Hub."));
-        assertEquals(0, sleepTimeRepository.count(), "No SleepTime record should be created");
     }
 }

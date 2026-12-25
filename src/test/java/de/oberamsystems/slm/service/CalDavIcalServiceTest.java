@@ -248,4 +248,79 @@ class CalDavIcalServiceTest {
 		assertTrue(raw.contains("\r\n"), "Expected CRLF line endings to be restored");
 		assertTrue(raw.contains("20260514T141500,2\r\n 0260423T141500\r\n"));
 	}
+
+	@Test
+	void appliesRecurrenceIdOverridesForResizedMovedAndCancelledInstances() {
+		String icalWithOverrides = """
+				BEGIN:VCALENDAR
+				VERSION:2.0
+				PRODID:DAVx5/4.5.12-ose ical4j/4.2.5
+				BEGIN:VEVENT
+				DTSTAMP:20260614T101118Z
+				UID:a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407
+				SUMMARY:Systemplanung und IT-Sicherheit
+				LOCATION:9.1.11
+				DTSTART;TZID=Europe/Berlin:20260430T141500
+				DTEND;TZID=Europe/Berlin:20260430T154500
+				RRULE:FREQ=WEEKLY;WKST=MO;COUNT=4;BYDAY=TH
+				END:VEVENT
+				BEGIN:VEVENT
+				DTSTAMP:20260614T101118Z
+				UID:a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407
+				RECURRENCE-ID;TZID=Europe/Berlin:20260507T141500
+				SUMMARY:Systemplanung Extended Lab
+				LOCATION:Lab 2.04
+				DTSTART;TZID=Europe/Berlin:20260507T141500
+				DTEND;TZID=Europe/Berlin:20260507T173000
+				END:VEVENT
+				BEGIN:VEVENT
+				DTSTAMP:20260614T101118Z
+				UID:a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407
+				RECURRENCE-ID;TZID=Europe/Berlin:20260514T141500
+				SUMMARY:Systemplanung Moved to Friday
+				DTSTART;TZID=Europe/Berlin:20260515T100000
+				DTEND;TZID=Europe/Berlin:20260515T113000
+				END:VEVENT
+				BEGIN:VEVENT
+				DTSTAMP:20260614T101118Z
+				UID:a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407
+				RECURRENCE-ID;TZID=Europe/Berlin:20260521T141500
+				SUMMARY:Cancelled Lecture
+				STATUS:CANCELLED
+				DTSTART;TZID=Europe/Berlin:20260521T141500
+				DTEND;TZID=Europe/Berlin:20260521T154500
+				END:VEVENT
+				END:VCALENDAR
+				""";
+
+		// Master occurrences: Apr 30 (normal), May 7 (resized+renamed), May 14 (moved to May 15), May 21 (cancelled)
+		List<ExpandedOccurrence> occurrences = service.expandEventOccurrences(
+				icalWithOverrides,
+				OffsetDateTime.of(2026, 4, 29, 0, 0, 0, 0, ZoneOffset.UTC),
+				OffsetDateTime.of(2026, 5, 25, 23, 59, 0, 0, ZoneOffset.UTC));
+
+		assertEquals(3, occurrences.size());
+
+		// 1. Apr 30 — untouched master occurrence (14:15–15:45)
+		ExpandedOccurrence occ1 = occurrences.get(0);
+		assertEquals(LocalDate.of(2026, 4, 30), occ1.startTime().toLocalDate());
+		assertEquals(15, occ1.endTime().getHour());
+		assertEquals(45, occ1.endTime().getMinute());
+		assertNull(occ1.summaryOverride());
+
+		// 2. May 7 — resized to 14:15–17:30 with overridden summary & location
+		ExpandedOccurrence occ2 = occurrences.get(1);
+		assertEquals(LocalDate.of(2026, 5, 7), occ2.startTime().toLocalDate());
+		assertEquals(17, occ2.endTime().getHour());
+		assertEquals(30, occ2.endTime().getMinute());
+		assertEquals("Systemplanung Extended Lab", occ2.summaryOverride());
+		assertEquals("Lab 2.04", occ2.locationOverride());
+
+		// 3. May 14 moved to Friday May 15 10:00–11:30 (May 21 cancelled -> absent)
+		ExpandedOccurrence occ3 = occurrences.get(2);
+		assertEquals(LocalDate.of(2026, 5, 15), occ3.startTime().toLocalDate());
+		assertEquals(10, occ3.startTime().getHour());
+		assertEquals(11, occ3.endTime().getHour());
+		assertEquals("Systemplanung Moved to Friday", occ3.summaryOverride());
+	}
 }

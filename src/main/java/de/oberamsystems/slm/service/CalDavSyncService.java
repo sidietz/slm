@@ -445,7 +445,7 @@ public class CalDavSyncService {
 			if (ev.getRawIcal() != null && !ev.getRawIcal().isBlank()) {
 				List<ExpandedOccurrence> occurrences = icalService.expandEventOccurrences(ev.getRawIcal(), from, to);
 				for (ExpandedOccurrence occ : occurrences) {
-					views.add(toEventView(ev, occ.startTime(), occ.endTime(), true));
+					views.add(toEventView(ev, occ.startTime(), occ.endTime(), true, occ));
 				}
 			} else if (!ev.getEndTime().isBefore(from) && !ev.getStartTime().isAfter(to)) {
 				views.add(toEventView(ev, ev.getStartTime(), ev.getEndTime(), true));
@@ -602,22 +602,43 @@ public class CalDavSyncService {
 			OffsetDateTime start,
 			OffsetDateTime end,
 			boolean recurring) {
+		return toEventView(ev, start, end, recurring, null);
+	}
+
+	private static CalendarEventView toEventView(
+			CalDavEvent ev,
+			OffsetDateTime start,
+			OffsetDateTime end,
+			boolean recurring,
+			@Nullable ExpandedOccurrence occurrence) {
 		CalDavCalendar cal = ev.getCalendar();
+		String summary = (occurrence != null && occurrence.summaryOverride() != null)
+				? occurrence.summaryOverride()
+				: ev.getSummary();
+		@Nullable String description = (occurrence != null && occurrence.descriptionOverride() != null)
+				? occurrence.descriptionOverride()
+				: ev.getDescription();
+		@Nullable String location = (occurrence != null && occurrence.locationOverride() != null)
+				? occurrence.locationOverride()
+				: ev.getLocation();
+		@Nullable String status = (occurrence != null && occurrence.statusOverride() != null)
+				? occurrence.statusOverride()
+				: ev.getStatus();
 		return new CalendarEventView(
 				Objects.requireNonNull(ev.getId()),
 				Objects.requireNonNull(cal.getId()),
 				cal.getDisplayName(),
 				cal.getEffectiveColor(),
 				ev.getUid(),
-				ev.getSummary(),
-				ev.getDescription(),
-				ev.getLocation(),
+				summary,
+				description,
+				location,
 				start,
 				end,
 				ev.isAllDay(),
 				recurring,
 				ev.getRrule(),
-				ev.getStatus(),
+				status,
 				ev.getCategories());
 	}
 }

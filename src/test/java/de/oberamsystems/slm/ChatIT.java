@@ -81,7 +81,9 @@ public class ChatIT extends AbstractIntegrationTest {
 				.andExpect(view().name("chat"))
 				.andExpect(content().string(containsString("Qwen4-35B-A3B")))
 				.andExpect(content().string(containsString("http://192.168.168.55:9931")))
-				.andExpect(content().string(containsString("100,000")));
+				.andExpect(content().string(containsString("100,000")))
+				.andExpect(content().string(containsString("tool-domain-select")))
+				.andExpect(content().string(containsString("Calendar &amp; Tasks")));
 	}
 
 	@Test
@@ -89,11 +91,13 @@ public class ChatIT extends AbstractIntegrationTest {
 		mockMvc.perform(post("/chat/message")
 				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"message\": \"Record a working session from 8.15 am to 4.45 pm\"}"))
+				.content("{\"message\": \"Record a working session from 8.15 am to 4.45 pm\", \"toolDomain\": \"CALENDAR_TASKS\"}"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.reply").value("Recorded working session from 08:15 to 16:45."))
 				.andExpect(jsonPath("$.model").value("Qwen4-35B-A3B"))
 				.andExpect(jsonPath("$.contextWindowTokens").value(100000))
+				.andExpect(jsonPath("$.toolDomain").value("CALENDAR_TASKS"))
+				.andExpect(jsonPath("$.activeToolCount").isNumber())
 				.andExpect(jsonPath("$.error").value(false));
 
 		mockMvc.perform(post("/chat/reset").with(csrf()))

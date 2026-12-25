@@ -8,8 +8,10 @@ import java.time.temporal.ChronoUnit;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.service.WorkingContractService;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -612,6 +614,38 @@ public class SessionController {
 			@RequestParam(required = false, defaultValue = "ALL") String returnType) {
 		sessionRepo.deleteById(id);
 		return "redirect:/sessions?type=" + returnType;
+	}
+
+	@GetMapping("/sleep-times")
+	public String redirectLegacySleepTimes() {
+		return "redirect:/sessions?type=SLEEP";
+	}
+
+	@GetMapping({ "/sleep-chart", "/sleeptime-bb" })
+	public String viewSleepChart(Model model) {
+		model.addAttribute("sleepSessions", sleepSessionRepo.findAll(Sort.by(Sort.Direction.DESC, "start")));
+		return "sleep-chart";
+	}
+
+	@GetMapping("/api/sleep-sessions")
+	@ResponseBody
+	public List<Map<String, Object>> getSleepSessionsApi() {
+		List<SleepSession> sessions = sleepSessionRepo.findAll(Sort.by(Sort.Direction.ASC, "start"));
+		return sessions.stream()
+				.filter(s -> s.getStart() != null && s.getEnd() != null)
+				.map(s -> {
+					Duration dur = s.getNetDuration() != null
+							? s.getNetDuration()
+							: (s.getDuration() != null ? s.getDuration() : Duration.between(s.getStart(), s.getEnd()));
+					Map<String, Object> item = new LinkedHashMap<>();
+					item.put("id", s.getId() != null ? s.getId().toString() : null);
+					item.put("start", s.getStart().toString());
+					item.put("end", s.getEnd().toString());
+					item.put("durationSeconds", dur.toSeconds());
+					item.put("nap", Boolean.TRUE.equals(s.getIsNap()));
+					return item;
+				})
+				.collect(Collectors.toList());
 	}
 
 	private void populateReferenceData(Model model) {

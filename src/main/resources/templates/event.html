@@ -17,6 +17,17 @@
     <header th:replace="~{fragments/layout :: header('Calendar Events', 'Timeline filter and upcoming scheduled calendar items', 'bi bi-calendar-event', 'theme-misc', '/misc-management', 'Misc Dashboard')}"></header>
 
     <main class="container my-5">
+        <!-- Deprecation Notice -->
+        <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
+            <div>
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                <strong>Legacy Calendar View:</strong> Local calendar events are deprecated. Manage your synced schedule and tasks in the <strong>Nextcloud CalDAV Calendar</strong>.
+            </div>
+            <a th:href="@{/calendar}" class="btn btn-sm btn-dark fw-semibold">
+                <i class="bi bi-calendar3 me-1"></i> Open Calendar &rarr;
+            </a>
+        </div>
+
         <!-- Date Slider Filter -->
         <div class="card slm-card border-0 shadow-sm p-4 mb-4 bg-white">
             <h5 class="fw-semibold text-dark mb-3"><i class="bi bi-calendar-range me-2 text-primary"></i>Timeline Window</h5>

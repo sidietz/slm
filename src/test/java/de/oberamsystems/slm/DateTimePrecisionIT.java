@@ -21,9 +21,6 @@ public class DateTimePrecisionIT extends AbstractIntegrationTest {
     private SessionRepository sessionRepository;
 
     @Autowired
-    private SleepTimeRepository sleepTimeRepository;
-
-    @Autowired
     private AppointmentRepository appointmentRepository;
 
     @Autowired
@@ -107,31 +104,6 @@ public class DateTimePrecisionIT extends AbstractIntegrationTest {
         assertEquals(end.getOffset(), session.getEnd().getOffset(), "Fall end must retain CET (+01:00)");
         assertEquals(23, session.getStart().getHour(), "Fall start wall-clock hour must be 23");
         assertEquals(7, session.getEnd().getHour(), "Fall end wall-clock hour must be 7");
-    }
-
-    @Test
-    public void testSleepTimeDstTransitionDurations() {
-        // Spring DST transition in SleepTime table (gotobed -> standup)
-        SleepTime springSleep = new SleepTime();
-        springSleep.setGotobed(toOffset(2026, 3, 28, 23, 0));
-        springSleep.setGetup(toOffset(2026, 3, 29, 7, 0));
-
-        springSleep = sleepTimeRepository.saveAndFlush(springSleep);
-        entityManager.refresh(springSleep);
-
-        assertEquals(Duration.ofHours(7), springSleep.getSleeptime(),
-                "SleepTime across spring DST must be 7 hours");
-
-        // Fall DST transition in SleepTime table
-        SleepTime fallSleep = new SleepTime();
-        fallSleep.setGotobed(toOffset(2026, 10, 24, 23, 0));
-        fallSleep.setGetup(toOffset(2026, 10, 25, 7, 0));
-
-        fallSleep = sleepTimeRepository.saveAndFlush(fallSleep);
-        entityManager.refresh(fallSleep);
-
-        assertEquals(Duration.ofHours(9), fallSleep.getSleeptime(),
-                "SleepTime across fall DST must be 9 hours");
     }
 
     @Test
