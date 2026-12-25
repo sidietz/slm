@@ -323,4 +323,65 @@ class CalDavIcalServiceTest {
 		assertEquals(11, occ3.endTime().getHour());
 		assertEquals("Systemplanung Moved to Friday", occ3.summaryOverride());
 	}
+
+	@Test
+	void buildsAndLosslesslyUpdatesVeventAndVtodoDetails() {
+		OffsetDateTime start = OffsetDateTime.of(2026, 12, 26, 10, 0, 0, 0, ZoneOffset.ofHours(1));
+		OffsetDateTime end = OffsetDateTime.of(2026, 12, 26, 11, 30, 0, 0, ZoneOffset.ofHours(1));
+
+		String createdEvent = service.buildNewEventIcal(
+				"ev-uid-1", "Architecture Review", "Discuss Phase 2B", "Room 101", start, end, false);
+		ParsedEvent parsed = service.parseEvent(createdEvent).orElseThrow();
+		assertEquals("ev-uid-1", parsed.uid());
+		assertEquals("Architecture Review", parsed.summary());
+		assertEquals("Room 101", parsed.location());
+		assertFalse(parsed.allDay());
+
+		// Lossless update preserves custom X- property
+		String withCustom = createdEvent.replace("END:VEVENT", "X-CUSTOM-TAG:keep\r\nEND:VEVENT");
+		String updatedEvent = service.updateEventInIcal(
+				withCustom, "ev-uid-1", "Architecture Review v2", "Updated notes", "Room 202",
+				start.plusDays(1), end.plusDays(1), false);
+		assertTrue(updatedEvent.contains("X-CUSTOM-TAG:keep"));
+		ParsedEvent reparsed = service.parseEvent(updatedEvent).orElseThrow();
+		assertEquals("Architecture Review v2", reparsed.summary());
+		assertEquals("Room 202", reparsed.location());
+		assertEquals(LocalDate.of(2026, 12, 27), reparsed.startTime().toLocalDate());
+
+		// All-day event
+		String allDay = service.buildNewEventIcal(
+				"ev-allday-1", "Vacation", null, null, start, start.plusDays(1), true);
+		assertTrue(service.parseEvent(allDay).orElseThrow().allDay());
+
+		// Lossless VTODO detail update & reparenting (preserves RELTYPE=SIBLING and X-CUSTOM)
+		String existingTask = """
+				BEGIN:VCALENDAR
+				VERSION:2.0
+				PRODID:-//Nextcloud//EN
+				BEGIN:VTODO
+				UID:task-edit-1
+				SUMMARY:Old Title
+				STATUS:NEEDS-ACTION
+				RELATED-TO;RELTYPE=SIBLING:sib-uid
+				RELATED-TO;RELTYPE=PARENT:old-parent
+				X-NEXTCLOUD-KEEP:yes
+				END:VTODO
+				END:VCALENDAR
+				""";
+		String editedTask = service.updateTaskDetailsInIcal(
+				existingTask, "task-edit-1", "New Title", "Updated desc", LocalDate.of(2026, 12, 30), 1, "new-parent");
+		assertTrue(editedTask.contains("X-NEXTCLOUD-KEEP:yes"));
+		assertTrue(editedTask.contains("sib-uid"));
+		assertFalse(editedTask.contains("old-parent"));
+		ParsedTask parsedTask = service.parseTask(editedTask).orElseThrow();
+		assertEquals("New Title", parsedTask.summary());
+		assertEquals("new-parent", parsedTask.parentUid());
+		assertEquals((short) 1, parsedTask.priority());
+
+		// Clearing parent removes PARENT RELATED-TO while keeping SIBLING
+		String promotedTask = service.updateTaskDetailsInIcal(
+				editedTask, "task-edit-1", "New Title", null, null, 0, null);
+		assertTrue(promotedTask.contains("sib-uid"));
+		assertNull(service.parseTask(promotedTask).orElseThrow().parentUid());
+	}
 }

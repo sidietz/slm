@@ -418,6 +418,208 @@ public class CalDavSyncService {
 	}
 
 	@Transactional
+	public CalDavEvent createEvent(
+			UUID calendarId,
+			String summary,
+			@Nullable String description,
+			@Nullable String location,
+			OffsetDateTime startTime,
+			OffsetDateTime endTime,
+			boolean allDay) {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		String cleanSummary = summary != null ? summary.trim() : "";
+		if (cleanSummary.isEmpty()) {
+			throw new IllegalArgumentException("Event summary is required.");
+		}
+		CalDavCalendar cal = calendarRepo.findById(calendarId)
+				.orElseThrow(() -> new IllegalArgumentException("Calendar not found: " + calendarId));
+		if (!cal.isSupportsEvents()) {
+			throw new IllegalArgumentException("Calendar '" + cal.getDisplayName() + "' does not support VEVENT events.");
+		}
+
+		OffsetDateTime normalizedEnd = normalizeEventEnd(startTime, endTime, allDay);
+		String uid = UUID.randomUUID().toString();
+		String objectHref = (cal.getHref().endsWith("/") ? cal.getHref() : cal.getHref() + "/") + uid + ".ics";
+		String rawIcal = icalService.buildNewEventIcal(
+				uid, cleanSummary, description, location, startTime, normalizedEnd, allDay);
+
+		PutResult putResult = client.putCalendarObject(objectHref, rawIcal, null, true);
+
+		CalDavEvent ev = new CalDavEvent();
+		ev.setCalendar(cal);
+		ev.setUid(uid);
+		ev.setHref(objectHref);
+		ev.setEtag(putResult.etag());
+		ev.setSummary(cleanSummary);
+		ev.setDescription(trimToNull(description));
+		ev.setLocation(trimToNull(location));
+		ev.setStartTime(startTime);
+		ev.setEndTime(normalizedEnd);
+		ev.setAllDay(allDay);
+		ev.setRawIcal(rawIcal);
+
+		cal.setCtag(null);
+		calendarRepo.save(cal);
+		return eventRepo.save(ev);
+	}
+
+	@Transactional
+	public CalDavEvent updateEvent(
+			UUID eventId,
+			String summary,
+			@Nullable String description,
+			@Nullable String location,
+			OffsetDateTime startTime,
+			OffsetDateTime endTime,
+			boolean allDay) {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		String cleanSummary = summary != null ? summary.trim() : "";
+		if (cleanSummary.isEmpty()) {
+			throw new IllegalArgumentException("Event summary is required.");
+		}
+		CalDavEvent ev = eventRepo.findById(eventId)
+				.orElseThrow(() -> new IllegalArgumentException("CalDAV event not found: " + eventId));
+
+		OffsetDateTime normalizedEnd = normalizeEventEnd(startTime, endTime, allDay);
+		String updatedIcal = icalService.updateEventInIcal(
+				ev.getRawIcal(), ev.getUid(), cleanSummary, description, location, startTime, normalizedEnd, allDay);
+
+		PutResult result = client.putCalendarObject(ev.getHref(), updatedIcal, ev.getEtag(), false);
+		if (result.statusCode() == 412) {
+			result = client.putCalendarObject(ev.getHref(), updatedIcal, null, false);
+		}
+
+		ev.setSummary(cleanSummary);
+		ev.setDescription(trimToNull(description));
+		ev.setLocation(trimToNull(location));
+		ev.setStartTime(startTime);
+		ev.setEndTime(normalizedEnd);
+		ev.setAllDay(allDay);
+		ev.setRawIcal(updatedIcal);
+		ev.setEtag(result.etag());
+
+		CalDavCalendar cal = ev.getCalendar();
+		cal.setCtag(null);
+		calendarRepo.save(cal);
+		return eventRepo.save(ev);
+	}
+
+	@Transactional
+	public void deleteEvent(UUID eventId) {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		CalDavEvent ev = eventRepo.findById(eventId)
+				.orElseThrow(() -> new IllegalArgumentException("CalDAV event not found: " + eventId));
+		client.deleteCalendarObject(ev.getHref(), ev.getEtag());
+		CalDavCalendar cal = ev.getCalendar();
+		eventRepo.delete(ev);
+		cal.setCtag(null);
+		calendarRepo.save(cal);
+	}
+
+	@Transactional
+	public CalDavTask updateTask(
+			UUID taskId,
+			String summary,
+			@Nullable String description,
+			@Nullable LocalDate dueDate,
+			int priority,
+			@Nullable UUID parentTaskId) {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		String cleanSummary = summary != null ? summary.trim() : "";
+		if (cleanSummary.isEmpty()) {
+			throw new IllegalArgumentException("Task summary is required.");
+		}
+		CalDavTask task = taskRepo.findById(taskId)
+				.orElseThrow(() -> new IllegalArgumentException("CalDAV task not found: " + taskId));
+
+		@Nullable String newParentUid = null;
+		if (parentTaskId != null) {
+			if (parentTaskId.equals(taskId)) {
+				throw new IllegalArgumentException("A task cannot be its own parent.");
+			}
+			CalDavTask parentTask = taskRepo.findById(parentTaskId)
+					.orElseThrow(() -> new IllegalArgumentException("Parent task not found: " + parentTaskId));
+			if (parentTask.getParentUid() != null && !parentTask.getParentUid().isBlank()) {
+				throw new IllegalArgumentException(
+						"Subtasks can only be 1 level deep (cannot nest under '" + parentTask.getSummary() + "').");
+			}
+			if (!Objects.equals(parentTask.getCalendar().getId(), task.getCalendar().getId())) {
+				throw new IllegalArgumentException("Parent task must belong to the same Nextcloud task list.");
+			}
+			boolean hasChildren = taskRepo.findByCalendarId(Objects.requireNonNull(task.getCalendar().getId())).stream()
+					.anyMatch(other -> task.getUid().equals(other.getParentUid()));
+			if (hasChildren) {
+				throw new IllegalArgumentException(
+						"Cannot convert '" + task.getSummary() + "' into a subtask while it has subtasks of its own.");
+			}
+			newParentUid = parentTask.getUid();
+		}
+
+		String updatedIcal = icalService.updateTaskDetailsInIcal(
+				task.getRawIcal(), task.getUid(), cleanSummary, description, dueDate, priority, newParentUid);
+
+		PutResult result = client.putCalendarObject(task.getHref(), updatedIcal, task.getEtag(), false);
+		if (result.statusCode() == 412) {
+			result = client.putCalendarObject(task.getHref(), updatedIcal, null, false);
+		}
+
+		task.setSummary(cleanSummary);
+		task.setDescription(trimToNull(description));
+		task.setPriority((short) Math.max(0, Math.min(9, priority)));
+		task.setParentUid(newParentUid);
+		task.setDueDate(dueDate != null ? dueDate.atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime() : null);
+		task.setRawIcal(updatedIcal);
+		task.setEtag(result.etag());
+
+		CalDavCalendar cal = task.getCalendar();
+		cal.setCtag(null);
+		calendarRepo.save(cal);
+		return taskRepo.save(task);
+	}
+
+	@Transactional
+	public void deleteTask(UUID taskId) {
+		if (!properties.isConfigured()) {
+			throw new IllegalStateException("Nextcloud CalDAV is not configured.");
+		}
+		CalDavTask task = taskRepo.findById(taskId)
+				.orElseThrow(() -> new IllegalArgumentException("CalDAV task not found: " + taskId));
+		client.deleteCalendarObject(task.getHref(), task.getEtag());
+		CalDavCalendar cal = task.getCalendar();
+		taskRepo.delete(task);
+		cal.setCtag(null);
+		calendarRepo.save(cal);
+	}
+
+	private static OffsetDateTime normalizeEventEnd(OffsetDateTime startTime, OffsetDateTime endTime, boolean allDay) {
+		if (allDay) {
+			LocalDate s = startTime.atZoneSameInstant(TimeZoneConfig.getZoneId()).toLocalDate();
+			LocalDate e = endTime.atZoneSameInstant(TimeZoneConfig.getZoneId()).toLocalDate();
+			if (!e.isAfter(s)) {
+				return s.plusDays(1).atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+			}
+			return e.atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+		}
+		return endTime.isBefore(startTime) ? startTime.plusHours(1) : endTime;
+	}
+
+	private static @Nullable String trimToNull(@Nullable String value) {
+		if (value == null) {
+			return null;
+		}
+		String t = value.trim();
+		return t.isEmpty() ? null : t;
+	}
+
+	@Transactional
 	public CalDavCalendar toggleCalendarEnabled(UUID calendarId) {
 		CalDavCalendar cal = calendarRepo.findById(calendarId)
 				.orElseThrow(() -> new IllegalArgumentException("Calendar not found: " + calendarId));

@@ -43,6 +43,7 @@ import net.fortuna.ical4j.model.property.DtStamp;
 import net.fortuna.ical4j.model.property.DtStart;
 import net.fortuna.ical4j.model.property.Due;
 import net.fortuna.ical4j.model.property.LastModified;
+import net.fortuna.ical4j.model.property.Location;
 import net.fortuna.ical4j.model.property.PercentComplete;
 import net.fortuna.ical4j.model.property.Priority;
 import net.fortuna.ical4j.model.property.ProdId;
@@ -422,6 +423,175 @@ public class CalDavIcalService {
 			todo.removeAll(Property.COMPLETED);
 		}
 		return cal.toString();
+	}
+
+	public String buildNewEventIcal(
+			String uid,
+			String summary,
+			@Nullable String description,
+			@Nullable String location,
+			OffsetDateTime startTime,
+			OffsetDateTime endTime,
+			boolean allDay) {
+		Instant now = Instant.now();
+		VEvent ev = new VEvent();
+		ev.replace(new Uid(uid));
+		ev.replace(new DtStamp(now));
+		ev.replace(new Created(now));
+		ev.replace(new LastModified(now));
+		applyEventFields(ev, summary, description, location, startTime, endTime, allDay);
+
+		Calendar cal = new Calendar();
+		cal.add(new ProdId("-//Simon's Life Manager//SLM CalDAV//EN"));
+		cal.add(ImmutableVersion.VERSION_2_0);
+		cal.add(ImmutableCalScale.GREGORIAN);
+		cal.add(ev);
+		return cal.toString();
+	}
+
+	public String updateEventInIcal(
+			@Nullable String existingRawIcal,
+			String fallbackUid,
+			String summary,
+			@Nullable String description,
+			@Nullable String location,
+			OffsetDateTime startTime,
+			OffsetDateTime endTime,
+			boolean allDay) {
+		Calendar cal;
+		VEvent ev;
+		if (existingRawIcal != null && !existingRawIcal.isBlank()) {
+			try {
+				cal = buildCalendar(existingRawIcal);
+				List<VEvent> events = cal.getComponents(Component.VEVENT);
+				if (!events.isEmpty()) {
+					ev = events.stream()
+							.filter(e -> e.getProperty(Property.RECURRENCE_ID).isEmpty())
+							.findFirst()
+							.orElse(events.getFirst());
+				} else {
+					return buildNewEventIcal(fallbackUid, summary, description, location, startTime, endTime, allDay);
+				}
+			} catch (Exception ex) {
+				return buildNewEventIcal(fallbackUid, summary, description, location, startTime, endTime, allDay);
+			}
+		} else {
+			return buildNewEventIcal(fallbackUid, summary, description, location, startTime, endTime, allDay);
+		}
+
+		Instant now = Instant.now();
+		ev.replace(new DtStamp(now));
+		ev.replace(new LastModified(now));
+		applyEventFields(ev, summary, description, location, startTime, endTime, allDay);
+		return cal.toString();
+	}
+
+	public String updateTaskDetailsInIcal(
+			@Nullable String existingRawIcal,
+			String fallbackUid,
+			String summary,
+			@Nullable String description,
+			@Nullable LocalDate dueDate,
+			int priority,
+			@Nullable String parentUid) {
+		Calendar cal;
+		VToDo todo;
+		if (existingRawIcal != null && !existingRawIcal.isBlank()) {
+			try {
+				cal = buildCalendar(existingRawIcal);
+				List<VToDo> todos = cal.getComponents(Component.VTODO);
+				if (!todos.isEmpty()) {
+					todo = todos.getFirst();
+				} else {
+					return buildNewTaskIcal(fallbackUid, summary, description, dueDate, priority, parentUid);
+				}
+			} catch (Exception ex) {
+				return buildNewTaskIcal(fallbackUid, summary, description, dueDate, priority, parentUid);
+			}
+		} else {
+			return buildNewTaskIcal(fallbackUid, summary, description, dueDate, priority, parentUid);
+		}
+
+		Instant now = Instant.now();
+		todo.replace(new DtStamp(now));
+		todo.replace(new LastModified(now));
+		todo.replace(new Summary(summary.trim()));
+		if (description != null && !description.isBlank()) {
+			todo.replace(new Description(description.trim()));
+		} else {
+			todo.removeAll(Property.DESCRIPTION);
+		}
+		if (dueDate != null) {
+			todo.replace(new Due<>(dueDate));
+		} else {
+			todo.removeAll(Property.DUE);
+		}
+		int clampedPriority = Math.max(0, Math.min(9, priority));
+		if (clampedPriority > 0) {
+			todo.replace(new Priority(clampedPriority));
+		} else {
+			todo.removeAll(Property.PRIORITY);
+		}
+
+		// Preserve non-PARENT RELATED-TO relations while updating/clearing PARENT link
+		List<Property> preservedRelated = new ArrayList<>();
+		for (Property prop : todo.getProperties(Property.RELATED_TO)) {
+			String reltype = prop.getParameter(Parameter.RELTYPE)
+					.map(Parameter::getValue)
+					.orElse("PARENT");
+			if (!"PARENT".equalsIgnoreCase(reltype.trim())) {
+				preservedRelated.add(prop);
+			}
+		}
+		todo.removeAll(Property.RELATED_TO);
+		for (Property prop : preservedRelated) {
+			todo.add(prop);
+		}
+		if (parentUid != null && !parentUid.isBlank()) {
+			todo.add(new RelatedTo(parentUid.trim()));
+		}
+
+		return cal.toString();
+	}
+
+	private static void applyEventFields(
+			VEvent ev,
+			String summary,
+			@Nullable String description,
+			@Nullable String location,
+			OffsetDateTime startTime,
+			OffsetDateTime endTime,
+			boolean allDay) {
+		ZoneId zone = TimeZoneConfig.getZoneId();
+		ev.replace(new Summary(summary.trim()));
+		if (description != null && !description.isBlank()) {
+			ev.replace(new Description(description.trim()));
+		} else {
+			ev.removeAll(Property.DESCRIPTION);
+		}
+		if (location != null && !location.isBlank()) {
+			ev.replace(new Location(location.trim()));
+		} else {
+			ev.removeAll(Property.LOCATION);
+		}
+		ev.removeAll(Property.DURATION);
+		if (allDay) {
+			LocalDate startDate = startTime.atZoneSameInstant(zone).toLocalDate();
+			LocalDate endDate = endTime.atZoneSameInstant(zone).toLocalDate();
+			if (!endDate.isAfter(startDate)) {
+				endDate = startDate.plusDays(1);
+			}
+			ev.replace(new DtStart<>(startDate));
+			ev.replace(new DtEnd<>(endDate));
+		} else {
+			ZonedDateTime startZoned = startTime.atZoneSameInstant(zone);
+			ZonedDateTime endZoned = endTime.atZoneSameInstant(zone);
+			if (endZoned.isBefore(startZoned)) {
+				endZoned = startZoned.plusHours(1);
+			}
+			ev.replace(new DtStart<>(startZoned));
+			ev.replace(new DtEnd<>(endZoned));
+		}
 	}
 
 	private static Calendar buildCalendar(String rawIcal) throws Exception {

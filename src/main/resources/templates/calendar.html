@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: standard-head('Calendar & Tasks')}">
-    <title>Calendar &amp; Tasks</title>
+<head>
+    <th:block th:replace="~{fragments/layout :: standard-head('Calendar & Tasks')}"></th:block>
+    <meta th:if="${_csrf != null}" name="_csrf" th:content="${_csrf.token}" />
+    <meta th:if="${_csrf != null}" name="_csrf_header" th:content="${_csrf.headerName}" />
 </head>
 <body class="bg-light">
 
@@ -113,8 +115,8 @@
 
         <!-- TAB 1: CALENDAR & AGENDA -->
         <div th:if="${activeTab == 'CALENDAR'}">
-            <!-- Calendar Filter Pills -->
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <!-- Calendar Filter Pills & Overlays -->
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <span class="small text-muted fw-semibold text-uppercase">Calendars:</span>
                     <a th:href="@{/calendar(tab='CALENDAR')}"
@@ -127,6 +129,26 @@
                        th:style="${selectedCalendarId != null and selectedCalendarId.equals(cal.id)} ? ('background-color:' + ${cal.effectiveColor} + ';color:#fff;border-color:' + ${cal.effectiveColor}) : ('background-color:#fff;color:#212529;border-left:5px solid ' + ${cal.effectiveColor})"
                        th:text="${cal.displayName}">Calendar</a>
                 </div>
+                <button type="button" class="btn btn-sm btn-success fw-semibold"
+                        onclick="openCreateEventModal()"
+                        th:disabled="${!caldavConfigured or #lists.isEmpty(eventCalendars)}">
+                    <i class="bi bi-calendar-plus me-1"></i>New Event
+                </button>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+                <span class="small text-muted fw-semibold text-uppercase">SLM Overlays:</span>
+                <label class="badge rounded-pill px-3 py-2 border bg-white text-dark" style="cursor:pointer;border-left:5px solid #ec4899 !important;">
+                    <input type="checkbox" class="form-check-input me-1 overlay-toggle" id="ovBirthdays" checked /> 🎂 Birthdays
+                </label>
+                <label class="badge rounded-pill px-3 py-2 border bg-white text-dark" style="cursor:pointer;border-left:5px solid #0d9488 !important;">
+                    <input type="checkbox" class="form-check-input me-1 overlay-toggle" id="ovAppointments" checked /> 🩺 Appointments
+                </label>
+                <label class="badge rounded-pill px-3 py-2 border bg-white text-dark" style="cursor:pointer;border-left:5px solid #0284c7 !important;">
+                    <input type="checkbox" class="form-check-input me-1 overlay-toggle" id="ovExams" checked /> 🎓 Exams
+                </label>
+                <label class="badge rounded-pill px-3 py-2 border bg-white text-dark" style="cursor:pointer;border-left:5px solid #d97706 !important;">
+                    <input type="checkbox" class="form-check-input me-1 overlay-toggle" id="ovBills" checked /> 💶 Scheduled Bills
+                </label>
             </div>
 
             <div class="row g-4">
@@ -222,7 +244,7 @@
                                 <th>List</th>
                                 <th>Priority</th>
                                 <th>Due Date</th>
-                                <th class="text-end pe-3" style="width: 90px;">Subtask</th>
+                                <th class="text-end pe-3" style="width: 170px;">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -272,7 +294,12 @@
                                               th:text="${#temporals.format(t.dueDate, 'dd.MM.yyyy')}"></span>
                                         <span th:if="${t.dueDate == null}" class="text-muted small">—</span>
                                     </td>
-                                    <td class="text-end pe-3">
+                                    <td class="text-end pe-3 text-nowrap">
+                                        <a th:href="@{/sessions(prefillType='coding', prefillComment=${t.summary})}"
+                                           class="btn btn-sm btn-outline-primary"
+                                           title="Track session for this task">
+                                            <i class="bi bi-stopwatch"></i>
+                                        </a>
                                         <button type="button"
                                                 th:if="${caldavConfigured and (t.parentUid == null or t.parentUid.isBlank()) and !t.completed}"
                                                 class="btn btn-sm btn-outline-secondary"
@@ -283,6 +310,29 @@
                                                 title="Add subtask under this task">
                                             <i class="bi bi-node-plus"></i>
                                         </button>
+                                        <button type="button"
+                                                th:if="${caldavConfigured}"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                th:data-task-id="${t.id}"
+                                                th:data-calendar-id="${t.calendar.id}"
+                                                th:data-summary="${t.summary}"
+                                                th:data-description="${t.description != null ? t.description : ''}"
+                                                th:data-due-date="${t.dueDate != null ? #temporals.format(t.dueDate, 'yyyy-MM-dd') : ''}"
+                                                th:data-priority="${t.priority}"
+                                                th:data-parent-uid="${t.parentUid != null ? t.parentUid : ''}"
+                                                onclick="openEditTaskModal(this)"
+                                                title="Edit task on Nextcloud">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <form th:if="${caldavConfigured}"
+                                              th:action="@{/calendar/tasks/{id}/delete(id=${t.id})}" method="post" class="d-inline"
+                                              onsubmit="return confirm('Delete this task from Nextcloud?');">
+                                            <input type="hidden" name="taskStatus" th:value="${selectedTaskStatus}">
+                                            <input type="hidden" name="calendarId" th:if="${selectedCalendarId != null}" th:value="${selectedCalendarId}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete task">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
                                     </td>
                                 </tr>
                                 <!-- 1-Level Subtask Rows -->
@@ -324,7 +374,36 @@
                                               th:text="${#temporals.format(sub.dueDate, 'dd.MM.yyyy')}"></span>
                                         <span th:if="${sub.dueDate == null}" class="text-muted small">—</span>
                                     </td>
-                                    <td class="text-end pe-3"></td>
+                                    <td class="text-end pe-3 text-nowrap">
+                                        <a th:href="@{/sessions(prefillType='coding', prefillComment=${sub.summary})}"
+                                           class="btn btn-sm btn-outline-primary"
+                                           title="Track session for this subtask">
+                                            <i class="bi bi-stopwatch"></i>
+                                        </a>
+                                        <button type="button"
+                                                th:if="${caldavConfigured}"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                th:data-task-id="${sub.id}"
+                                                th:data-calendar-id="${sub.calendar.id}"
+                                                th:data-summary="${sub.summary}"
+                                                th:data-description="${sub.description != null ? sub.description : ''}"
+                                                th:data-due-date="${sub.dueDate != null ? #temporals.format(sub.dueDate, 'yyyy-MM-dd') : ''}"
+                                                th:data-priority="${sub.priority}"
+                                                th:data-parent-id="${grp.task().id}"
+                                                onclick="openEditTaskModal(this)"
+                                                title="Edit subtask on Nextcloud">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <form th:if="${caldavConfigured}"
+                                              th:action="@{/calendar/tasks/{id}/delete(id=${sub.id})}" method="post" class="d-inline"
+                                              onsubmit="return confirm('Delete this subtask from Nextcloud?');">
+                                            <input type="hidden" name="taskStatus" th:value="${selectedTaskStatus}">
+                                            <input type="hidden" name="calendarId" th:if="${selectedCalendarId != null}" th:value="${selectedCalendarId}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete subtask">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
                                 </tr>
                             </th:block>
                             <tr th:if="${#lists.isEmpty(taskGroups)}">
@@ -444,9 +523,103 @@
                     <div class="small text-muted mb-3 d-none" id="evModalLocationWrap"><i class="bi bi-geo-alt me-1"></i><span id="evModalLocation"></span></div>
                     <div class="p-3 bg-light rounded small d-none" id="evModalDescriptionWrap" style="white-space: pre-wrap;"></div>
                 </div>
-                <div class="modal-footer bg-light border-top">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer bg-light border-top d-flex justify-content-between flex-wrap gap-2">
+                    <div class="d-flex gap-2 align-items-center">
+                        <a id="evModalOpenSlmBtn" href="#" class="btn btn-sm btn-primary d-none">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Open in SLM
+                        </a>
+                        <div class="btn-group d-none" id="evModalTrackGroup">
+                            <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown">
+                                <i class="bi bi-stopwatch me-1"></i>Track Session
+                            </button>
+                            <ul class="dropdown-menu">
+                                <li><a class="dropdown-item ev-track-link" data-session-type="working" href="#">Working Session</a></li>
+                                <li><a class="dropdown-item ev-track-link" data-session-type="coding" href="#">Coding Session</a></li>
+                                <li><a class="dropdown-item ev-track-link" data-session-type="lecture" href="#">Lecture Session</a></li>
+                                <li><a class="dropdown-item ev-track-link" data-session-type="learning" href="#">Learning Session</a></li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" id="evModalEditBtn" class="btn btn-sm btn-outline-secondary d-none" onclick="openEditEventFromDetail()">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                        <form id="evModalDeleteForm" method="post" class="d-inline d-none"
+                              onsubmit="return confirm('Delete this event from Nextcloud?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash me-1"></i>Delete
+                            </button>
+                        </form>
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                    </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create / Edit Nextcloud Event Modal -->
+    <div class="modal fade" id="eventEditorModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg">
+                <div class="modal-header bg-white border-bottom">
+                    <h5 class="modal-title fw-bold text-dark" id="eventEditorModalLabel">
+                        <i class="bi bi-calendar-plus me-2 text-success"></i>New Nextcloud Event
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <form id="eventEditorForm" th:action="@{/calendar/events}" method="post">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-12" id="evEditCalendarRow">
+                                <label for="evEditCalendarSelect" class="form-label fw-semibold">Calendar <span class="text-danger">*</span></label>
+                                <select id="evEditCalendarSelect" name="calendarId" class="form-select" required>
+                                    <option th:each="cal : ${eventCalendars}" th:value="${cal.id}" th:text="${cal.displayName}"
+                                            th:selected="${selectedCalendarId != null and selectedCalendarId.equals(cal.id)}"></option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label for="evEditSummary" class="form-label fw-semibold">Summary <span class="text-danger">*</span></label>
+                                <input type="text" id="evEditSummary" name="summary" class="form-control" required placeholder="e.g. Team Sync" />
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="evEditAllDay" name="allDay" value="true" onchange="toggleEventAllDayInputs()" />
+                                    <label class="form-check-label fw-semibold small" for="evEditAllDay">All-day event</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6 ev-timed-wrap">
+                                <label for="evEditStartDateTime" class="form-label fw-semibold small">Start</label>
+                                <input type="datetime-local" id="evEditStartDateTime" name="startDateTime" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6 ev-timed-wrap">
+                                <label for="evEditEndDateTime" class="form-label fw-semibold small">End</label>
+                                <input type="datetime-local" id="evEditEndDateTime" name="endDateTime" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6 ev-allday-wrap d-none">
+                                <label for="evEditStartDate" class="form-label fw-semibold small">Start Date</label>
+                                <input type="date" id="evEditStartDate" name="startDate" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-6 ev-allday-wrap d-none">
+                                <label for="evEditEndDate" class="form-label fw-semibold small">End Date (exclusive)</label>
+                                <input type="date" id="evEditEndDate" name="endDate" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <label for="evEditLocation" class="form-label fw-semibold small">Location</label>
+                                <input type="text" id="evEditLocation" name="location" class="form-control form-control-sm" placeholder="Room, address, or link" />
+                            </div>
+                            <div class="col-12">
+                                <label for="evEditDescription" class="form-label fw-semibold small">Description</label>
+                                <textarea id="evEditDescription" name="description" class="form-control form-control-sm" rows="3"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light border-top">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" id="eventEditorSubmitBtn" class="btn btn-success fw-semibold px-4">
+                            <i class="bi bi-cloud-upload me-1"></i>Save on Nextcloud
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -509,7 +682,7 @@
                     </div>
                     <div class="modal-footer bg-light border-top">
                         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-success fw-semibold px-4">
+                        <button type="submit" id="taskModalSubmitBtn" class="btn btn-success fw-semibold px-4">
                             <i class="bi bi-cloud-upload me-1"></i>Create on Nextcloud
                         </button>
                     </div>
@@ -545,8 +718,14 @@
 
         function openAddTaskModal() {
             const form = document.getElementById('addTaskForm');
-            if (form) form.reset();
+            if (form) {
+                form.reset();
+                form.action = '/calendar/tasks';
+            }
+            const calSelect = document.getElementById('taskCalendarSelect');
+            if (calSelect) calSelect.disabled = false;
             document.getElementById('addTaskModalLabel').innerHTML = '<i class="bi bi-plus-circle me-2 text-success"></i>New Nextcloud Task';
+            document.getElementById('taskModalSubmitBtn').innerHTML = '<i class="bi bi-cloud-upload me-1"></i>Create on Nextcloud';
             document.getElementById('subtaskContextBanner').classList.add('d-none');
             document.getElementById('taskParentSelect').value = '';
             filterParentTaskOptions();
@@ -555,18 +734,103 @@
 
         function openAddSubtaskModal(btn) {
             const form = document.getElementById('addTaskForm');
-            if (form) form.reset();
+            if (form) {
+                form.reset();
+                form.action = '/calendar/tasks';
+            }
             const ds = btn.dataset;
             const calSelect = document.getElementById('taskCalendarSelect');
-            if (calSelect && ds.calendarId) {
-                calSelect.value = ds.calendarId;
+            if (calSelect) {
+                calSelect.disabled = false;
+                if (ds.calendarId) calSelect.value = ds.calendarId;
             }
             filterParentTaskOptions();
             document.getElementById('taskParentSelect').value = ds.parentId || '';
             document.getElementById('addTaskModalLabel').innerHTML = '<i class="bi bi-node-plus me-2 text-success"></i>New Nextcloud Subtask';
+            document.getElementById('taskModalSubmitBtn').innerHTML = '<i class="bi bi-cloud-upload me-1"></i>Create on Nextcloud';
             document.getElementById('subtaskParentName').textContent = ds.parentSummary || '';
             document.getElementById('subtaskContextBanner').classList.remove('d-none');
             new bootstrap.Modal(document.getElementById('addTaskModal')).show();
+        }
+
+        function openEditTaskModal(btn) {
+            const form = document.getElementById('addTaskForm');
+            const ds = btn.dataset;
+            if (form) {
+                form.reset();
+                form.action = '/calendar/tasks/' + encodeURIComponent(ds.taskId) + '/update';
+            }
+            const calSelect = document.getElementById('taskCalendarSelect');
+            if (calSelect) {
+                if (ds.calendarId) calSelect.value = ds.calendarId;
+                calSelect.disabled = true;
+            }
+            filterParentTaskOptions();
+            // Hide self from parent options
+            Array.from(document.getElementById('taskParentSelect').options).forEach(opt => {
+                if (opt.value && opt.value === ds.taskId) opt.hidden = true;
+            });
+            document.getElementById('taskParentSelect').value = ds.parentId || '';
+            document.getElementById('taskSummaryInput').value = ds.summary || '';
+            document.getElementById('taskDescriptionInput').value = ds.description || '';
+            document.getElementById('taskDueDateInput').value = ds.dueDate || '';
+            document.getElementById('taskPrioritySelect').value = ds.priority || '0';
+            document.getElementById('addTaskModalLabel').innerHTML = '<i class="bi bi-pencil me-2 text-primary"></i>Edit Nextcloud Task';
+            document.getElementById('taskModalSubmitBtn').innerHTML = '<i class="bi bi-check2-circle me-1"></i>Save Changes';
+            document.getElementById('subtaskContextBanner').classList.add('d-none');
+            new bootstrap.Modal(document.getElementById('addTaskModal')).show();
+        }
+
+        let currentDetailEvent = null;
+
+        function toggleEventAllDayInputs() {
+            const allDay = document.getElementById('evEditAllDay').checked;
+            document.querySelectorAll('.ev-timed-wrap').forEach(el => el.classList.toggle('d-none', allDay));
+            document.querySelectorAll('.ev-allday-wrap').forEach(el => el.classList.toggle('d-none', !allDay));
+        }
+
+        function openCreateEventModal() {
+            const form = document.getElementById('eventEditorForm');
+            form.reset();
+            form.action = '/calendar/events';
+            document.getElementById('evEditCalendarRow').classList.remove('d-none');
+            document.getElementById('evEditCalendarSelect').required = true;
+            document.getElementById('eventEditorModalLabel').innerHTML = '<i class="bi bi-calendar-plus me-2 text-success"></i>New Nextcloud Event';
+            const now = new Date();
+            now.setMinutes(0, 0, 0);
+            const end = new Date(now.getTime() + 60 * 60 * 1000);
+            const toLocalInput = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            document.getElementById('evEditStartDateTime').value = toLocalInput(now);
+            document.getElementById('evEditEndDateTime').value = toLocalInput(end);
+            document.getElementById('evEditStartDate').value = toLocalInput(now).slice(0, 10);
+            document.getElementById('evEditEndDate').value = toLocalInput(new Date(now.getTime() + 86400000)).slice(0, 10);
+            document.getElementById('evEditAllDay').checked = false;
+            toggleEventAllDayInputs();
+            new bootstrap.Modal(document.getElementById('eventEditorModal')).show();
+        }
+
+        function openEditEventFromDetail() {
+            if (!currentDetailEvent) return;
+            const detailModal = bootstrap.Modal.getInstance(document.getElementById('eventDetailModal'));
+            if (detailModal) detailModal.hide();
+
+            const p = currentDetailEvent.extendedProps || {};
+            const form = document.getElementById('eventEditorForm');
+            form.reset();
+            form.action = '/calendar/events/' + encodeURIComponent(p.eventId) + '/update';
+            document.getElementById('evEditCalendarRow').classList.add('d-none');
+            document.getElementById('evEditCalendarSelect').required = false;
+            document.getElementById('eventEditorModalLabel').innerHTML = '<i class="bi bi-pencil me-2 text-primary"></i>Edit Nextcloud Event';
+            document.getElementById('evEditSummary').value = currentDetailEvent.title || '';
+            document.getElementById('evEditLocation').value = p.location || '';
+            document.getElementById('evEditDescription').value = p.description || '';
+            document.getElementById('evEditAllDay').checked = Boolean(currentDetailEvent.allDay);
+            document.getElementById('evEditStartDateTime').value = p.startLocal || '';
+            document.getElementById('evEditEndDateTime').value = p.endLocal || '';
+            document.getElementById('evEditStartDate').value = p.startDate || '';
+            document.getElementById('evEditEndDate').value = p.endDate || '';
+            toggleEventAllDayInputs();
+            new bootstrap.Modal(document.getElementById('eventEditorModal')).show();
         }
     </script>
 
@@ -578,21 +842,76 @@
             if (!calEl || typeof FullCalendar === 'undefined') return;
 
             const selectedCalId = /*[[${selectedCalendarId != null ? selectedCalendarId.toString() : ''}]]*/ '';
-            const feedUrl = '/calendar/api/events' + (selectedCalId ? ('?calendarId=' + encodeURIComponent(selectedCalId)) : '');
+            const caldavConfigured = /*[[${caldavConfigured}]]*/ false;
+            const csrfMeta = document.querySelector('meta[name="_csrf"]');
+            const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
+
+            function buildMoveHeaders() {
+                const headers = { 'Content-Type': 'application/json' };
+                if (csrfMeta && csrfHeaderMeta) {
+                    headers[csrfHeaderMeta.content] = csrfMeta.content;
+                }
+                return headers;
+            }
+
+            async function handleMoveOrResize(info) {
+                const p = info.event.extendedProps || {};
+                if (p.source !== 'CALDAV' || !p.eventId) {
+                    info.revert();
+                    return;
+                }
+                try {
+                    const resp = await fetch('/calendar/api/events/' + encodeURIComponent(p.eventId) + '/move', {
+                        method: 'POST',
+                        headers: buildMoveHeaders(),
+                        body: JSON.stringify({
+                            start: info.event.startStr,
+                            end: info.event.endStr || null,
+                            allDay: info.event.allDay
+                        })
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || data.status !== 'OK') {
+                        alert(data.message || 'Could not reschedule event on Nextcloud.');
+                        info.revert();
+                    }
+                } catch (err) {
+                    alert('Failed to contact server: ' + err.message);
+                    info.revert();
+                }
+            }
 
             const calendar = new FullCalendar.Calendar(calEl, {
                 initialView: 'dayGridMonth',
                 firstDay: 1,
                 locale: 'de',
+                editable: caldavConfigured,
                 headerToolbar: {
                     left: 'prev,next today',
                     center: 'title',
                     right: 'dayGridMonth,timeGridWeek,listWeek'
                 },
-                events: feedUrl,
+                events: {
+                    url: '/calendar/api/events',
+                    extraParams: function () {
+                        const params = {
+                            includeBirthdays: document.getElementById('ovBirthdays')?.checked ?? true,
+                            includeAppointments: document.getElementById('ovAppointments')?.checked ?? true,
+                            includeExams: document.getElementById('ovExams')?.checked ?? true,
+                            includeBills: document.getElementById('ovBills')?.checked ?? true
+                        };
+                        if (selectedCalId) {
+                            params.calendarId = selectedCalId;
+                        }
+                        return params;
+                    }
+                },
+                eventDrop: handleMoveOrResize,
+                eventResize: handleMoveOrResize,
                 eventClick: function (info) {
                     const ev = info.event;
                     const p = ev.extendedProps || {};
+                    currentDetailEvent = ev;
                     document.getElementById('evModalTitle').textContent = ev.title;
                     document.getElementById('evModalCalendar').textContent = p.calendarName || 'Calendar';
                     document.getElementById('evModalRecurring').classList.toggle('d-none', !p.recurring);
@@ -616,10 +935,42 @@
                         descWrap.classList.add('d-none');
                     }
 
+                    const isCalDav = p.source === 'CALDAV';
+                    const openSlmBtn = document.getElementById('evModalOpenSlmBtn');
+                    if (!isCalDav && p.linkUrl) {
+                        openSlmBtn.href = p.linkUrl;
+                        openSlmBtn.classList.remove('d-none');
+                    } else {
+                        openSlmBtn.classList.add('d-none');
+                    }
+
+                    const trackGroup = document.getElementById('evModalTrackGroup');
+                    if (isCalDav || p.source === 'EXAM') {
+                        trackGroup.classList.remove('d-none');
+                        document.querySelectorAll('.ev-track-link').forEach(link => {
+                            const stype = link.getAttribute('data-session-type') || 'coding';
+                            link.href = '/sessions?prefillType=' + encodeURIComponent(stype) + '&prefillComment=' + encodeURIComponent(ev.title || '');
+                        });
+                    } else {
+                        trackGroup.classList.add('d-none');
+                    }
+
+                    const canMutate = isCalDav && caldavConfigured && Boolean(p.eventId);
+                    document.getElementById('evModalEditBtn').classList.toggle('d-none', !canMutate);
+                    const delForm = document.getElementById('evModalDeleteForm');
+                    delForm.classList.toggle('d-none', !canMutate);
+                    if (canMutate) {
+                        delForm.action = '/calendar/events/' + encodeURIComponent(p.eventId) + '/delete';
+                    }
+
                     new bootstrap.Modal(document.getElementById('eventDetailModal')).show();
                 }
             });
             calendar.render();
+
+            document.querySelectorAll('.overlay-toggle').forEach(cb => {
+                cb.addEventListener('change', () => calendar.refetchEvents());
+            });
         });
         /*]]>*/
     </script>

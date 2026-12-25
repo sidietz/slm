@@ -1853,3 +1853,28 @@ Following the integration of `/contracts`, `/purchases`, `/car-expenses`, and `/
 ### Consequences & Trade-offs
 - **Benefits**: Eliminates manual double entry for fuel, monthly payslips, recurring bills, and recurring bank merchants while keeping `/tax-items` and vehicle TCO automatically synchronized.
 - **Constraints**: Existing databases must apply [`migration_2026-12-25_3.sql`](src/main/resources/migration_2026-12-25_3.sql) before deploying.
+
+---
+
+## ADR 051: Unified Daily Briefing (`DailyBriefingService`), SLM Native `/calendar` Overlays & Full CalDAV Write-Back
+
+### Status
+Accepted (v0.0.4)
+
+### Context
+1. [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java) previously emailed only legacy local `CalendarEvent` rows at 06:00 AM, and [`index.html`](src/main/resources/templates/index.html) lacked a consolidated daily overview of Nextcloud schedules, due tasks, milestones, medical appointments, exams, due bills, and pending habits.
+2. [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) (`/calendar`) displayed Nextcloud CalDAV events read-only and lacked visibility into SLM-native calendar items (birthdays, doctor appointments, university exams, and scheduled accounting bills), as well as event creation/editing/deletion, drag-and-drop rescheduling, and task editing/deletion.
+
+### Decision
+1. **Unified Daily Briefing (`I3`)**:
+   - Built [`DailyBriefingService.java`](src/main/java/de/oberamsystems/slm/service/DailyBriefingService.java) aggregating today's Nextcloud CalDAV + legacy events, overdue & due-today `CalDavTask`s, 7-day `HumanEvent` milestones, 7-day medical `Appointment`s, 14-day `Course` exams, due/auto-posted `AccountingScheduledTx` bills, and uncompleted daily `Habit`s.
+   - Added [`mail/briefing.html`](src/main/resources/templates/mail/briefing.html) and `EmailService.sendDailyBriefingEmail(...)`, wired into [`MasterScheduler.java`](src/main/java/de/oberamsystems/slm/MasterScheduler.java) (preserving legacy `sendHtmlEmail` fallback), and rendered a compact 4-card **"Today at a Glance"** command strip on [`index.html`](src/main/resources/templates/index.html).
+2. **SLM Native Overlays & Full CalDAV Write-Back (`I4`)**:
+   - Extended `/calendar/api/events` in [`CalendarController.java`](src/main/java/de/oberamsystems/slm/controller/CalendarController.java) with toggleable overlays (`includeBirthdays`, `includeAppointments`, `includeExams`, `includeBills`) color-coded distinctly and linked directly to their SLM hubs.
+   - Added HTTP `DELETE` (`deleteCalendarObject`) to [`CalDavClient.java`](src/main/java/de/oberamsystems/slm/service/CalDavClient.java), lossless `VEVENT` create/update and `VTODO` detail/reparenting mutations to [`CalDavIcalService.java`](src/main/java/de/oberamsystems/slm/service/CalDavIcalService.java), and `createEvent`/`updateEvent`/`deleteEvent`/`updateTask`/`deleteTask` to [`CalDavSyncService.java`](src/main/java/de/oberamsystems/slm/service/CalDavSyncService.java) (enforcing the 0/1-level subtask invariant).
+   - Upgraded [`calendar.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/calendar.html) with overlay toggle pills, Create/Edit/Delete modals for events & tasks, FullCalendar drag-and-drop/resize (`POST /calendar/api/events/{id}/move` for non-recurring Nextcloud events), and 1-click **"Track Session"** links pre-filling `#newSessionModal` on [`sessions.html`](src/main/resources/templates/sessions.html).
+   - Extended [`McpCalendarTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpCalendarTools.java) with `getDailyBriefing`, `createNextcloudEvent`, `updateNextcloudEvent`, `deleteNextcloudEvent`, `updateNextcloudTask`, and `deleteNextcloudTask`.
+
+### Consequences & Trade-offs
+- **Benefits**: Zero schema migrations; turns `/` into an actionable morning dashboard and `/calendar` into a unified two-way calendar/task hub with native SLM overlays and direct session tracking.
+- **Constraints**: Drag-and-drop rescheduling is intentionally restricted to non-recurring CalDAV events (recurring series require explicit modal editing to avoid unintended `RRULE` overrides).

@@ -2082,6 +2082,23 @@
                                         }
                                 });
                         }
+
+                        // Support 1-click "Track Session" prefill links from /calendar
+                        const urlParams = new URLSearchParams(window.location.search);
+                        const prefillComment = urlParams.get('prefillComment');
+                        const prefillType = (urlParams.get('prefillType') || 'coding').toLowerCase();
+                        if (prefillComment && newSessionModal) {
+                                const tabBtn = document.querySelector('#newSessionModal [data-bs-target*="' + prefillType + '"]');
+                                if (tabBtn && typeof bootstrap !== 'undefined') {
+                                        new bootstrap.Tab(tabBtn).show();
+                                }
+                                const targetForm = document.getElementById('form-' + prefillType) || newSessionModal;
+                                const commentInput = targetForm.querySelector('textarea[name="comment"], input[name="comment"]');
+                                if (commentInput) {
+                                        commentInput.value = prefillComment;
+                                }
+                                new bootstrap.Modal(newSessionModal).show();
+                        }
                 });
         </script>
         <footer th:replace="~{fragments/layout :: footer}"></footer>

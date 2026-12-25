@@ -223,6 +223,23 @@ public class CalDavClient {
 		return new PutResult(status, newEtag);
 	}
 
+	public int deleteCalendarObject(String objectHref, @Nullable String ifMatchEtag) {
+		String fullUrl = resolveUrl(objectHref);
+		HttpResponse<String> response = sendWebDavRequest(fullUrl, "DELETE", null, "", ifMatchEtag, false);
+		int status = response.statusCode();
+		if (status == 412 && ifMatchEtag != null && !ifMatchEtag.isBlank()) {
+			response = sendWebDavRequest(fullUrl, "DELETE", null, "", null, false);
+			status = response.statusCode();
+		}
+		if (status == 404) {
+			return 404;
+		}
+		if (status < 200 || status >= 300) {
+			throw new IllegalStateException("CalDAV DELETE failed with HTTP " + status);
+		}
+		return status;
+	}
+
 	private HttpResponse<String> sendWebDavRequest(
 			String url,
 			String method,
@@ -240,7 +257,7 @@ public class CalDavClient {
 
 		if ("PUT".equals(method)) {
 			builder.header("Content-Type", "text/calendar; charset=utf-8");
-		} else {
+		} else if (!"DELETE".equals(method)) {
 			builder.header("Content-Type", "application/xml; charset=utf-8");
 		}
 		if (depth != null) {
@@ -253,7 +270,11 @@ public class CalDavClient {
 			builder.header("If-Match", quoted);
 		}
 
-		builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+		if ("DELETE".equals(method)) {
+			builder.DELETE();
+		} else {
+			builder.method(method, HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+		}
 		try {
 			return httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		} catch (IOException ex) {

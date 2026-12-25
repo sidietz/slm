@@ -7,6 +7,7 @@ import java.util.List;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,7 @@ import de.oberamsystems.slm.model.ReadingSession;
 import de.oberamsystems.slm.model.ReadingSessionRepository;
 import de.oberamsystems.slm.model.SportSession;
 import de.oberamsystems.slm.model.SportSessionRepository;
+import de.oberamsystems.slm.service.DailyBriefingService;
 import de.oberamsystems.utils.Utils;
 
 @Controller
@@ -45,6 +47,9 @@ public class IndexController {
 	
 	@Autowired
 	private ReadingSessionRepository readingsessionRepo;
+
+	@Autowired(required = false)
+	private @Nullable DailyBriefingService dailyBriefingService;
 
 	@GetMapping({"/index.html", "index", "/"})
 	public String index(Model model) {
@@ -100,6 +105,9 @@ public class IndexController {
 
 		model.addAttribute("msgs", msgs);
 		model.addAttribute("upcomingEvents", upcomingEvents);
+		if (dailyBriefingService != null) {
+			model.addAttribute("briefing", dailyBriefingService.buildForToday());
+		}
 		return "index";
 	}
 }
