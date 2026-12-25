@@ -7,6 +7,8 @@
     <link th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link th:href="@{/css/slm.css}" rel="stylesheet" />
+    <meta th:if="${_csrf != null}" name="_csrf" th:content="${_csrf.token}" />
+    <meta th:if="${_csrf != null}" name="_csrf_param" th:content="${_csrf.parameterName}" />
     <script th:src="@{/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js}" defer></script>
     <style>
         :root {
@@ -171,16 +173,44 @@
                 <div class="card content-card bg-white p-4 mb-4">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="fw-bold mb-0"><i class="bi bi-card-checklist text-primary me-2"></i> Learning Plans</h5>
-                        <form th:action="@{/learning-plans/generate}" method="post" class="d-inline"
-                              onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span>Generating...';}">
+                        <form th:action="@{/learning-plans/generate}" method="post" class="d-inline">
                             <input type="hidden" name="courseId" th:value="${course.id}" />
                             <input type="hidden" name="useAi" value="true" />
+                            <input type="hidden" name="returnTo" value="course" />
                             <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold"
                                     th:disabled="${#lists.isEmpty(notes)}"
-                                    th:title="${#lists.isEmpty(notes) ? 'Record at least one lecture note first' : 'Auto-generate a learning plan from the recorded lecture notes of this course'}">
+                                    th:title="${#lists.isEmpty(notes) ? 'Record at least one lecture note first' : 'Queue background AI learning plan generation from the recorded lecture notes of this course'}">
                                 <i class="bi bi-magic me-1"></i>Generate
                             </button>
                         </form>
+                    </div>
+                    <!-- Live Background Generation Status for this Course -->
+                    <div id="courseJobStatusWrap" class="mb-3"
+                         th:if="${jobSnapshot != null and !#lists.isEmpty(jobSnapshot.jobs())}">
+                        <div th:each="job, stat : ${jobSnapshot.jobs()}" th:if="${stat.index < 3}"
+                             class="p-2 rounded border mb-2 bg-light small">
+                            <div class="d-flex justify-content-between align-items-center gap-1">
+                                <div>
+                                    <span class="badge me-1" th:classappend="${job.status().badgeCssClass}">
+                                        <span th:if="${job.status().name() == 'RUNNING'}" class="spinner-border spinner-border-sm me-1" style="width:0.65rem;height:0.65rem;"></span>
+                                        <span th:text="${job.status().displayName}">Queued</span>
+                                    </span>
+                                    <span th:if="${job.queuePosition() != null}" class="text-muted" th:text="'#' + ${job.queuePosition()}"></span>
+                                    <span class="text-muted ms-1" th:text="${job.elapsedSeconds()} + 's'">0s</span>
+                                </div>
+                                <div>
+                                    <a th:if="${job.resultPlanId() != null}" th:href="@{'/learning-plans/' + ${job.resultPlanId()}}"
+                                       class="btn btn-sm btn-success py-0 px-2">Open &rarr;</a>
+                                    <form th:if="${job.status().name() == 'QUEUED'}"
+                                          th:action="@{'/learning-plans/jobs/' + ${job.id()} + '/cancel'}" method="post" class="d-inline">
+                                        <input type="hidden" name="courseId" th:value="${course.id}" />
+                                        <input type="hidden" name="returnTo" value="course" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Cancel</button>
+                                    </form>
+                                </div>
+                            </div>
+                            <div th:if="${job.message() != null}" class="text-muted mt-1" th:text="${job.message()}"></div>
+                        </div>
                     </div>
                     <div th:if="${learningPlans != null and !#lists.isEmpty(learningPlans)}" class="d-flex flex-column gap-2">
                         <a th:each="lp : ${learningPlans}" th:href="@{'/learning-plans/' + ${lp.id}}"
@@ -516,6 +546,57 @@
                 }
             });
         }
+    </script>
+
+    <script th:if="${jobSnapshot != null and jobSnapshot.activeCount() > 0}" th:inline="javascript">
+        /*<![CDATA[*/
+        (function () {
+            const cid = /*[[${course.id}]]*/ 0;
+            const csrfToken = document.querySelector('meta[name="_csrf"]')?.content || '';
+            const csrfParam = document.querySelector('meta[name="_csrf_param"]')?.content || '_csrf';
+            const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            let timer = null;
+
+            async function pollCourseJobs() {
+                try {
+                    const resp = await fetch('/learning-plans/api/jobs?courseId=' + encodeURIComponent(cid));
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    const wrap = document.getElementById('courseJobStatusWrap');
+                    if (wrap && data.jobs) {
+                        wrap.innerHTML = data.jobs.slice(0, 3).map(job => {
+                            const spinner = job.status === 'RUNNING'
+                                ? '<span class="spinner-border spinner-border-sm me-1" style="width:0.65rem;height:0.65rem;"></span>'
+                                : '';
+                            const pos = job.queuePosition != null ? `<span class="text-muted">#${job.queuePosition}</span>` : '';
+                            const openBtn = job.resultPlanId
+                                ? `<a href="/learning-plans/${encodeURIComponent(job.resultPlanId)}" class="btn btn-sm btn-success py-0 px-2">Open &rarr;</a>`
+                                : '';
+                            const cancelForm = job.status === 'QUEUED'
+                                ? `<form action="/learning-plans/jobs/${encodeURIComponent(job.id)}/cancel" method="post" class="d-inline">`
+                                  + (csrfToken ? `<input type="hidden" name="${esc(csrfParam)}" value="${esc(csrfToken)}" />` : '')
+                                  + `<input type="hidden" name="courseId" value="${cid}" /><input type="hidden" name="returnTo" value="course" />`
+                                  + `<button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Cancel</button></form>`
+                                : '';
+                            const msg = job.message ? `<div class="text-muted mt-1">${esc(job.message)}</div>` : '';
+                            return `<div class="p-2 rounded border mb-2 bg-light small">`
+                                + `<div class="d-flex justify-content-between align-items-center gap-1">`
+                                + `<div><span class="badge me-1 ${esc(job.badgeCssClass)}">${spinner}${esc(job.statusDisplay)}</span>${pos}<span class="text-muted ms-1">${job.elapsedSeconds}s</span></div>`
+                                + `<div>${openBtn}${cancelForm}</div></div>${msg}</div>`;
+                        }).join('');
+                    }
+                    const stillActive = (data.jobs || []).some(j => j.active);
+                    if (!stillActive && timer) {
+                        clearInterval(timer);
+                        timer = null;
+                    }
+                } catch (err) {
+                    // ignore transient polling failure
+                }
+            }
+            timer = setInterval(pollCourseJobs, 3000);
+        })();
+        /*]]>*/
     </script>
 
     <footer th:replace="~{fragments/layout :: footer}"></footer>

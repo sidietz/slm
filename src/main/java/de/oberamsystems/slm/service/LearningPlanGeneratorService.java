@@ -24,7 +24,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Course;
@@ -78,6 +79,9 @@ public class LearningPlanGeneratorService {
 	@Autowired(required = false)
 	private @Nullable ObjectProvider<ChatModel> chatModelProvider;
 
+	@Autowired(required = false)
+	private @Nullable PlatformTransactionManager transactionManager;
+
 	private @Nullable ChatModel chatModelOverride;
 
 	public LearningPlanGeneratorService(
@@ -104,7 +108,6 @@ public class LearningPlanGeneratorService {
 		return chatModelProvider != null ? chatModelProvider.getIfAvailable() : null;
 	}
 
-	@Transactional
 	public GenerationResult generateFromLectureNotes(
 			Long courseId,
 			@Nullable Integer lectureNumber,
@@ -124,22 +127,12 @@ public class LearningPlanGeneratorService {
 							+ (lectureNumber != null ? " (Lecture #" + lectureNumber + ")" : "") + ".");
 		}
 
-		Map<Integer, LectureNote> noteByLectureNumber = new HashMap<>();
-		Map<UUID, LectureNote> noteById = new HashMap<>();
-		for (LectureNote n : notes) {
-			if (n.getLectureNumber() != null) {
-				noteByLectureNumber.putIfAbsent(n.getLectureNumber(), n);
-			}
-			if (n.getId() != null) {
-				noteById.put(n.getId(), n);
-			}
-		}
-
 		GenerationMode mode = GenerationMode.STRUCTURED_FALLBACK;
 		String fallbackReason = null;
 		List<DraftTopic> drafts = List.of();
 		ChatModel activeModel = resolveChatModel();
 
+		// Execute potentially long-running LLM HTTP call outside an open DB transaction
 		if (useAi && activeModel != null) {
 			long startNanos = System.nanoTime();
 			try {
@@ -167,6 +160,48 @@ public class LearningPlanGeneratorService {
 
 		if (drafts.isEmpty()) {
 			drafts = extractStructuredDrafts(notes);
+		}
+
+		final List<DraftTopic> finalDrafts = drafts;
+		final GenerationMode finalMode = mode;
+		final @Nullable String finalFallbackReason = fallbackReason;
+
+		if (transactionManager != null) {
+			TransactionTemplate tx = new TransactionTemplate(transactionManager);
+			GenerationResult persisted = tx.execute(status -> persistGeneratedPlan(
+					courseId, lectureNumber, lectureNoteId, customTitle, customTargetDate, existingPlanId,
+					notes, finalDrafts, finalMode, finalFallbackReason));
+			return Objects.requireNonNull(persisted);
+		}
+		return persistGeneratedPlan(
+				courseId, lectureNumber, lectureNoteId, customTitle, customTargetDate, existingPlanId,
+				notes, finalDrafts, finalMode, finalFallbackReason);
+	}
+
+	private GenerationResult persistGeneratedPlan(
+			Long courseId,
+			@Nullable Integer lectureNumber,
+			@Nullable UUID lectureNoteId,
+			@Nullable String customTitle,
+			@Nullable LocalDate customTargetDate,
+			@Nullable UUID existingPlanId,
+			List<LectureNote> notes,
+			List<DraftTopic> drafts,
+			GenerationMode mode,
+			@Nullable String fallbackReason) {
+
+		Course course = courseRepo.findById(courseId)
+				.orElseThrow(() -> new IllegalArgumentException("Course not found: " + courseId));
+
+		Map<Integer, LectureNote> noteByLectureNumber = new HashMap<>();
+		Map<UUID, LectureNote> noteById = new HashMap<>();
+		for (LectureNote n : notes) {
+			if (n.getLectureNumber() != null) {
+				noteByLectureNumber.putIfAbsent(n.getLectureNumber(), n);
+			}
+			if (n.getId() != null) {
+				noteById.put(n.getId(), n);
+			}
 		}
 
 		LearningPlan plan;

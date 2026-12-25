@@ -3,6 +3,10 @@ package de.oberamsystems.slm.mcp;
 import de.oberamsystems.slm.model.*;
 import de.oberamsystems.slm.service.LearningPlanGeneratorService;
 import de.oberamsystems.slm.service.LearningPlanGeneratorService.GenerationResult;
+import de.oberamsystems.slm.service.LearningPlanJobService;
+import de.oberamsystems.slm.service.LearningPlanJobService.EnqueueResult;
+import de.oberamsystems.slm.service.LearningPlanJobService.JobView;
+import de.oberamsystems.slm.service.LearningPlanJobService.QueueSnapshot;
 import de.oberamsystems.slm.service.LearningPlanService;
 import de.oberamsystems.slm.util.CourseComparator;
 import de.oberamsystems.slm.util.DurationFormatter;
@@ -39,6 +43,9 @@ public class McpAcademicTools {
 
 	@Autowired
 	private LearningPlanGeneratorService learningPlanGeneratorService;
+
+	@Autowired
+	private LearningPlanJobService learningPlanJobService;
 
 	@Tool(description = "Retrieve all distinct academic semesters, sorted chronologically descending (most recent semester first)")
 	public List<String> getSemesters() {
@@ -289,7 +296,7 @@ public class McpAcademicTools {
 		return res;
 	}
 
-	@Tool(description = "Automatically generate a Learning Plan (Lernplan) of study topics for a university course or a specific lecture based on its recorded lecture notes (uses AI synthesis when available with automatic structured Markdown fallback and exam-date pacing)")
+	@Tool(description = "Synchronously generate a Learning Plan (Lernplan) of study topics from recorded lecture notes (for long-running AI generation, prefer enqueueLearningPlanGeneration so the request does not block)")
 	public Map<String, Object> generateLearningPlanFromLectureNotes(
 			@ToolParam(description = "Course ID (use getCourses to look up)") Long courseId,
 			@ToolParam(description = "Optional specific lecture number (e.g. 3) to generate a plan only for that lecture; omit to synthesize all recorded notes of the course", required = false) @Nullable Integer lectureNumber,
@@ -433,6 +440,86 @@ public class McpAcademicTools {
 		UUID id = UUID.fromString(planId.trim());
 		learningPlanService.deletePlan(id);
 		return Map.of("planId", id.toString(), "status", "DELETED");
+	}
+
+	@Tool(description = "Dispatch an asynchronous background job to generate a Learning Plan (Lernplan) from recorded lecture notes (default: 1 active LLM job at a time with a FIFO queue). Returns immediately with jobId, status, and queuePosition.")
+	public Map<String, Object> enqueueLearningPlanGeneration(
+			@ToolParam(description = "Course ID (use getCourses to look up)") Long courseId,
+			@ToolParam(description = "Optional specific lecture number (e.g. 3); omit to synthesize all recorded notes of the course", required = false) @Nullable Integer lectureNumber,
+			@ToolParam(description = "Optional specific lecture note UUID", required = false) @Nullable String lectureNoteId,
+			@ToolParam(description = "Optional custom title for the generated learning plan", required = false) @Nullable String title,
+			@ToolParam(description = "Optional target/exam date in YYYY-MM-DD format", required = false) @Nullable String targetDate,
+			@ToolParam(description = "Optional existing learning plan UUID to append topics into", required = false) @Nullable String existingPlanId,
+			@ToolParam(description = "Whether to use AI synthesis (default true)", required = false) @Nullable Boolean useAi) {
+
+		UUID noteUuid = (lectureNoteId != null && !lectureNoteId.isBlank()) ? UUID.fromString(lectureNoteId.trim()) : null;
+		UUID existingUuid = (existingPlanId != null && !existingPlanId.isBlank()) ? UUID.fromString(existingPlanId.trim()) : null;
+		LocalDate parsedTarget = (targetDate != null && !targetDate.isBlank()) ? LocalDate.parse(targetDate.trim()) : null;
+		boolean aiFlag = useAi == null || useAi;
+
+		EnqueueResult res = learningPlanJobService.enqueueJob(
+				courseId, lectureNumber, noteUuid, title, parsedTarget, existingUuid, aiFlag);
+
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("jobId", String.valueOf(res.job().getId()));
+		out.put("courseId", courseId);
+		out.put("courseTitle", res.job().getCourse() != null ? res.job().getCourse().getTitle() : null);
+		out.put("status", res.job().getStatus().name());
+		out.put("queuePosition", res.queuePosition());
+		out.put("alreadyActive", res.alreadyActive());
+		out.put("maxConcurrency", learningPlanJobService.getMaxConcurrency());
+		out.put("statusResult", "QUEUED");
+		return out;
+	}
+
+	@Tool(description = "List active (QUEUED/RUNNING) and recent Learning Plan generation jobs along with queue counts and maxConcurrency")
+	public Map<String, Object> listLearningPlanJobs(
+			@ToolParam(description = "Optional Course ID filter", required = false) @Nullable Long courseId) {
+		QueueSnapshot snap = learningPlanJobService.getQueueSnapshot(courseId);
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("activeCount", snap.activeCount());
+		out.put("runningCount", snap.runningCount());
+		out.put("queuedCount", snap.queuedCount());
+		out.put("maxConcurrency", snap.maxConcurrency());
+		out.put("jobs", snap.jobs().stream().map(McpAcademicTools::toJobMap).toList());
+		return out;
+	}
+
+	@Tool(description = "Check status, queue position, elapsed time, and resulting planId of a Learning Plan generation job by UUID")
+	public Map<String, Object> getLearningPlanJob(
+			@ToolParam(description = "UUID of the generation job (from enqueueLearningPlanGeneration or listLearningPlanJobs)") String jobId) {
+		JobView view = learningPlanJobService.getJobView(UUID.fromString(jobId.trim()));
+		return toJobMap(view);
+	}
+
+	@Tool(description = "Cancel a QUEUED Learning Plan generation job before the worker starts processing it")
+	public Map<String, Object> cancelLearningPlanJob(
+			@ToolParam(description = "UUID of the queued generation job to cancel") String jobId) {
+		UUID id = UUID.fromString(jobId.trim());
+		LearningPlanGenerationJob cancelled = learningPlanJobService.cancelJob(id);
+		Map<String, Object> out = new LinkedHashMap<>();
+		out.put("jobId", String.valueOf(cancelled.getId()));
+		out.put("status", cancelled.getStatus().name());
+		out.put("message", cancelled.getMessage());
+		return out;
+	}
+
+	private static Map<String, Object> toJobMap(JobView j) {
+		Map<String, Object> m = new LinkedHashMap<>();
+		m.put("jobId", j.id().toString());
+		m.put("courseId", j.courseId());
+		m.put("courseTitle", j.courseTitle());
+		m.put("lectureNumber", j.lectureNumber());
+		m.put("status", j.status().name());
+		m.put("queuePosition", j.queuePosition());
+		m.put("elapsedSeconds", j.elapsedSeconds());
+		m.put("resultPlanId", j.resultPlanId() != null ? j.resultPlanId().toString() : null);
+		m.put("resultPlanTitle", j.resultPlanTitle());
+		m.put("generationMode", j.generationMode());
+		m.put("sourceNotesCount", j.sourceNotesCount());
+		m.put("generatedTopicCount", j.generatedTopicCount());
+		m.put("message", j.message());
+		return m;
 	}
 
 	private static Map<String, Object> toLearningPlanSummaryMap(LearningPlan p) {

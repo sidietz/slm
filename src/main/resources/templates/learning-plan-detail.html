@@ -56,12 +56,12 @@
                     </button>
                     <form th:if="${plan.course != null and !#lists.isEmpty(courseNotes)}"
                           th:action="@{/learning-plans/generate}" method="post" class="d-inline"
-                          onsubmit="return confirm('Generate and append study topics from this course\'s recorded lecture notes?');">
+                          onsubmit="return confirm('Queue a background job to generate and append study topics from this course\'s recorded lecture notes?');">
                         <input type="hidden" name="courseId" th:value="${plan.course.id}" />
                         <input type="hidden" name="existingPlanId" th:value="${plan.id}" />
                         <input type="hidden" name="useAi" value="true" />
                         <button type="submit" class="btn btn-warning text-dark fw-semibold shadow-sm">
-                            <i class="bi bi-magic me-1"></i> Append from Notes
+                            <i class="bi bi-magic me-1"></i> Queue Append from Notes
                         </button>
                     </form>
                     <button type="button" class="btn btn-outline-light" data-bs-toggle="modal" data-bs-target="#editPlanModal">

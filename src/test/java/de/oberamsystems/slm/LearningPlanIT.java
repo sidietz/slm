@@ -200,14 +200,13 @@ public class LearningPlanIT extends AbstractIntegrationTest {
 		assertEquals("DELETED", deleted.get("status"));
 		assertFalse(learningPlanRepo.existsById(UUID.fromString(singlePlanId)));
 
-		// 5. Verify UI POST /learning-plans/generate endpoint works end-to-end
+		// 5. Verify UI POST /learning-plans/generate dispatches async job and redirects immediately
 		mockMvc.perform(post("/learning-plans/generate")
 						.with(csrf())
 						.param("courseId", String.valueOf(courseId))
 						.param("lectureNumber", "1")
 						.param("useAi", "false"))
-				.andExpect(status().is3xxRedirection())
-				.andExpect(redirectedUrlPattern("/learning-plans/*"));
+				.andExpect(status().is3xxRedirection());
 
 		assertTrue(learningPlanRepo.existsById(UUID.fromString(fullPlanId)));
 	}

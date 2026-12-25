@@ -1,6 +1,7 @@
 package de.oberamsystems.slm.controller;
 
 import de.oberamsystems.slm.model.*;
+import de.oberamsystems.slm.service.LearningPlanJobService;
 import de.oberamsystems.slm.service.LearningPlanService;
 import de.oberamsystems.slm.util.CourseComparator;
 import de.oberamsystems.slm.util.DurationFormatter;
@@ -40,6 +41,9 @@ public class AcademicController {
 
 	@Autowired(required = false)
 	private @Nullable LearningPlanService learningPlanService;
+
+	@Autowired(required = false)
+	private @Nullable LearningPlanJobService learningPlanJobService;
 
 	@GetMapping("/courses")
 	public String listCourses(@RequestParam(required = false) String semester, Model model) {
@@ -108,6 +112,7 @@ public class AcademicController {
 		model.addAttribute("sessions", sessions);
 		model.addAttribute("notes", notes);
 		model.addAttribute("learningPlans", learningPlanService != null ? learningPlanService.listPlansForCourse(id) : List.of());
+		model.addAttribute("jobSnapshot", learningPlanJobService != null ? learningPlanJobService.getQueueSnapshot(id) : null);
 		model.addAttribute("lecturers", humanRepo.findByCategoryOrderByLastnameAscFirstnameAsc(HumanCategory.LECTURER));
 		model.addAttribute("totalDuration", DurationFormatter.format(totalNetDuration));
 		model.addAttribute("totalNetDuration", totalNetDuration);
