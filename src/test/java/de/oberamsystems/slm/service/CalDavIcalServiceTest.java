@@ -175,4 +175,77 @@ class CalDavIcalServiceTest {
 		assertEquals("http://192.168.168.61/nextcloud/remote.php/dav/calendars/simon/", props.resolveCalendarHomeUrl());
 		assertTrue(props.isDirectCalendarHomeUrl());
 	}
+
+	@Test
+	void unfoldsLfOnlyFoldedExdateAndDescriptionLines() {
+		// Reproduces XML 1.0 §2.11 CRLF->LF normalization of a DAVx5 75-octet folded EXDATE and DESCRIPTION
+		String lfFoldedIcal = "BEGIN:VCALENDAR\n"
+				+ "VERSION:2.0\n"
+				+ "PRODID:DAVx5/4.5.12-ose ical4j/4.2.5\n"
+				+ "BEGIN:VEVENT\n"
+				+ "DTSTAMP:20260614T101118Z\n"
+				+ "UID:a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407\n"
+				+ "SUMMARY:Systemplanung und IT-Sicherheit\n"
+				+ "DESCRIPTION:Long folded description line that wraps across a newline\n"
+				+ "  and continues cleanly here\n"
+				+ "DTSTART;TZID=Europe/Berlin:20260409T141500\n"
+				+ "DTEND;TZID=Europe/Berlin:20260409T154500\n"
+				+ "RRULE:FREQ=WEEKLY;WKST=MO;UNTIL=20260508T121500Z;BYDAY=TH\n"
+				+ "EXDATE;TZID=Europe/Berlin:20260514T141500,20260625T141500,20260618T141500,2\n"
+				+ " 0260423T141500\n"
+				+ "END:VEVENT\n"
+				+ "END:VCALENDAR\n";
+
+		ParsedEvent parsed = service.parseEvent(lfFoldedIcal).orElseThrow();
+		assertEquals("a6ae4a6a-1b85-4ded-a16d-f9e37ecdc407", parsed.uid());
+		assertEquals(
+				"Long folded description line that wraps across a newline and continues cleanly here",
+				parsed.description());
+
+		// Thursdays in window Apr 1..May 10: Apr 9, Apr 16, Apr 23 (EXDATE!), Apr 30, May 7 -> 4 occurrences
+		List<ExpandedOccurrence> occurrences = service.expandEventOccurrences(
+				lfFoldedIcal,
+				OffsetDateTime.of(2026, 4, 1, 0, 0, 0, 0, ZoneOffset.UTC),
+				OffsetDateTime.of(2026, 5, 10, 23, 59, 0, 0, ZoneOffset.UTC));
+		assertEquals(4, occurrences.size());
+		List<LocalDate> dates = occurrences.stream().map(o -> o.startTime().toLocalDate()).toList();
+		assertTrue(dates.contains(LocalDate.of(2026, 4, 9)));
+		assertTrue(dates.contains(LocalDate.of(2026, 4, 16)));
+		assertFalse(dates.contains(LocalDate.of(2026, 4, 23)));
+		assertTrue(dates.contains(LocalDate.of(2026, 4, 30)));
+		assertTrue(dates.contains(LocalDate.of(2026, 5, 7)));
+	}
+
+	@Test
+	void calDavClientRestoresCrlfInsideParsedCalendarData() {
+		CalDavClient client = new CalDavClient(new CalDavProperties());
+		String xml = """
+				<?xml version="1.0" encoding="utf-8"?>
+				<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+				  <d:response>
+				    <d:href>/nextcloud/remote.php/dav/calendars/simon/personal/ev1.ics</d:href>
+				    <d:propstat>
+				      <d:prop>
+				        <d:getetag>"abc123"</d:getetag>
+				        <c:calendar-data>BEGIN:VCALENDAR&#13;
+				VERSION:2.0&#13;
+				BEGIN:VEVENT&#13;
+				UID:ev1&#13;
+				EXDATE;TZID=Europe/Berlin:20260514T141500,2&#13;
+				 0260423T141500&#13;
+				END:VEVENT&#13;
+				END:VCALENDAR</c:calendar-data>
+				      </d:prop>
+				      <d:status>HTTP/1.1 200 OK</d:status>
+				    </d:propstat>
+				  </d:response>
+				</d:multistatus>
+				""";
+
+		var objects = client.parseCalendarObjects(xml);
+		assertEquals(1, objects.size());
+		String raw = objects.getFirst().rawIcal();
+		assertTrue(raw.contains("\r\n"), "Expected CRLF line endings to be restored");
+		assertTrue(raw.contains("20260514T141500,2\r\n 0260423T141500\r\n"));
+	}
 }

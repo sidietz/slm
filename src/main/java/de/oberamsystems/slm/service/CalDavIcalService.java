@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import net.fortuna.ical4j.data.CalendarBuilder;
+import net.fortuna.ical4j.data.UnfoldingReader;
 import net.fortuna.ical4j.model.Calendar;
 import net.fortuna.ical4j.model.Component;
 import net.fortuna.ical4j.model.Parameter;
@@ -140,6 +141,8 @@ public class CalDavIcalService {
 			OffsetDateTime windowStart,
 			OffsetDateTime windowEnd) {
 		List<ExpandedOccurrence> result = new ArrayList<>();
+		String eventUid = "";
+		String eventSummary = "";
 		try {
 			Calendar cal = buildCalendar(rawIcal);
 			List<VEvent> events = cal.getComponents(Component.VEVENT);
@@ -150,6 +153,10 @@ public class CalDavIcalService {
 					.filter(e -> e.getProperty("RECURRENCE-ID").isEmpty())
 					.findFirst()
 					.orElse(events.getFirst());
+			eventUid = master.getProperty(Property.UID).map(Property::getValue).orElse("");
+			eventSummary = master.getSummary() != null && master.getSummary().getValue() != null
+					? master.getSummary().getValue().trim()
+					: "";
 
 			ZoneId zone = TimeZoneConfig.getZoneId();
 			var startOpt = master.getStartDate();
@@ -180,7 +187,9 @@ public class CalDavIcalService {
 			}
 			result.sort(Comparator.comparing(ExpandedOccurrence::startTime));
 		} catch (Exception ex) {
-			log.warn("Failed to expand RRULE occurrences: {}", ex.getMessage());
+			log.warn("Failed to expand RRULE occurrences for event uid='{}' summary='{}': {}",
+					eventUid, eventSummary, ex.getMessage());
+			log.debug("RRULE expansion stack trace for uid='{}'", eventUid, ex);
 		}
 		return result;
 	}
@@ -335,8 +344,13 @@ public class CalDavIcalService {
 	}
 
 	private static Calendar buildCalendar(String rawIcal) throws Exception {
+		String normalized = normalizeIcalLineEndings(rawIcal);
 		CalendarBuilder builder = new CalendarBuilder();
-		return builder.build(new StringReader(rawIcal));
+		return builder.build(new UnfoldingReader(new StringReader(normalized), true));
+	}
+
+	private static String normalizeIcalLineEndings(String rawIcal) {
+		return rawIcal.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n");
 	}
 
 	private static Calendar buildCalendarUnchecked(String rawIcal) {

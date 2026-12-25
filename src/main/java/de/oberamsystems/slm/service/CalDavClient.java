@@ -352,7 +352,7 @@ public class CalDavClient {
 			String ical = getFirstTextNS(respEl, CALDAV_NS, "calendar-data");
 			String etag = cleanEtag(getFirstTextNS(respEl, DAV_NS, "getetag"));
 			if (href != null && !href.isBlank() && ical != null && !ical.isBlank()) {
-				objects.add(new RemoteCalendarObject(href.trim(), etag, ical));
+				objects.add(new RemoteCalendarObject(href.trim(), etag, normalizeIcalLineEndings(ical)));
 			}
 		}
 		return objects;
@@ -406,6 +406,11 @@ public class CalDavClient {
 			return c.substring(0, 7);
 		}
 		return c;
+	}
+
+	private static String normalizeIcalLineEndings(String rawIcal) {
+		// XML 1.0 §2.11 normalizes CRLF to LF inside <c:calendar-data>; restore RFC 5545 CRLF
+		return rawIcal.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\r\n");
 	}
 
 	private static String normalizePath(@Nullable String path) {
