@@ -1953,3 +1953,54 @@ SLM's modules operated primarily as post-hoc loggers without a cross-page live s
 ### Consequences & Trade-offs
 - **Benefits**: Turns SLM into a live daily driver with instant `Ctrl+K` navigation, reload-proof pause/resume break tracking across every page, and transparent cross-domain analytics.
 - **Constraints**: Existing databases must apply [`migration_2026-12-25_6.sql`](src/main/resources/migration_2026-12-25_6.sql) before deploying.
+
+---
+
+## ADR 055: Extensible Polymorphic `Job` Hierarchy (`InheritanceType.JOINED`) & `JobHandler` SPI
+
+### Status
+Accepted (v0.0.5 — generalizes ADR 053)
+
+### Context
+ADR 053 introduced a standalone `learning_plan_generation_job` table and executor specifically for Learning Plans. With Part 4 adding three new asynchronous OCR/LLM workflows (Vault Auto-Tagging, Lab/Drug-Level PDF-OCR, Receipt Vision-OCR) and Part 5/50 planning additional long-running jobs (Flashcard generation, automated backups), duplicating job tables and executors would fragment queue monitoring and allow concurrent LLM jobs across domains to contend for the local GPU.
+
+### Decision
+1. **Polymorphic Root Entity (`job` + `InheritanceType.JOINED`)**:
+   - Mirroring [`Session.java`](src/main/java/de/oberamsystems/slm/model/Session.java) (ADR 001/018), introduced root table `job` (`UUIDv7`, `@DiscriminatorColumn(name = "job_type")`) owning common lifecycle columns (`job_type`, `queue_name`, `status`, `title`, `progress_percent`, `message`, `created_at`, `started_at`, `finished_at`) and abstract entity [`Job.java`](src/main/java/de/oberamsystems/slm/model/Job.java) with [`JobStatus.java`](src/main/java/de/oberamsystems/slm/model/JobStatus.java).
+   - Migrated `learning_plan_generation_job` (`LEARNING_PLAN`) cleanly to extend `Job` in [`migration_2026-12-25_7.sql`](src/main/resources/migration_2026-12-25_7.sql) without data loss, alongside new joined subclasses `vault_tagging_job` (`VAULT_TAGGING`), `lab_report_ocr_job` (`LAB_REPORT_OCR`), and `receipt_ocr_job` (`RECEIPT_OCR`).
+2. **Plugin SPI & Shared GPU-Safe Queue Lanes (`JobHandler<T>` + `JobExecutionService`)**:
+   - Introduced [`JobHandler.java`](src/main/java/de/oberamsystems/slm/service/job/JobHandler.java) and [`JobExecutionService.java`](src/main/java/de/oberamsystems/slm/service/job/JobExecutionService.java) managing named FIFO `ThreadPoolExecutor` lanes (`LLM` defaulting to `slm.jobs.llm-concurrency=1`; `DEFAULT` defaulting to `2`), unified startup recovery, `afterCommit` dispatch, cancellation, and `/jobs` monitoring ([`JobController.java`](src/main/java/de/oberamsystems/slm/controller/JobController.java)).
+
+### Consequences & Trade-offs
+- **Benefits**: Adding any future background job requires only a `Job` subclass and a Spring `JobHandler<T>` bean; all LLM/OCR jobs share one GPU-safe FIFO lane and a single `/jobs` monitor.
+- **Constraints**: Existing databases must apply [`migration_2026-12-25_7.sql`](src/main/resources/migration_2026-12-25_7.sql).
+
+---
+
+## ADR 056: Personal Document Vault, Multi-Tier PDFBox/Tesseract/PaddleOCR/Vision-LLM Engine, Health Lab/TDM & Receipt OCR Pipeline
+
+### Status
+Accepted (v0.0.5)
+
+### Context
+Users needed a unified paperless archive with expiry reminders (`P3`), clinical lab & therapeutic drug-level (*Medikamentenspiegel* / TDM) PDF-OCR tracking alongside biometrics, vaccinations, and workout imports (`P5`), and receipt/invoice OCR feeding double-entry Accounting (`P8`).
+
+### Decision
+1. **Unified ADR 007 Document Vault (`vault_document`)**:
+   - Stored all uploaded vault files, lab PDFs, and receipts in `${SLM_DOCUMENTS_DIR:./data/documents}` via [`VaultDocumentStorageService.java`](src/main/java/de/oberamsystems/slm/service/VaultDocumentStorageService.java) with canonical path traversal defense, SHA-256 checksums, expiry alerts in [`DailyBriefingService.java`](src/main/java/de/oberamsystems/slm/service/DailyBriefingService.java), and full-text search in [`GlobalSearchService.java`](src/main/java/de/oberamsystems/slm/service/GlobalSearchService.java).
+2. **Resilient 5-Step Pure-Java + Optional CLI OCR Pipeline (`DocumentOcrService`)**:
+   - Step 1: Digital PDF text via Apache PDFBox `3.0.4` (`PDFTextStripper`).
+   - Step 2: 200 DPI PNG rasterization (`PDFRenderer`) for scanned PDFs.
+   - Step 3a / 3b: Auto-detected optional local `tesseract` (`deu+eng`) and `paddleocr` (v3 & v2 CLI output parsing, `german`) fallbacks on `$PATH`.
+   - Step 4: Transaction-free Spring AI `ChatModel` JSON extraction (supporting optional multimodal Vision `Media` via `SLM_OCR_VISION_MODEL`).
+   - Step 5: Deterministic German/English regex fallback ensuring graceful degradation and LLM-free testability.
+3. **Health Hub, Lab/TDM & Pure-Java Workout Import (`/health`)**:
+   - Modeled `medication`, `medication_dose_change`, `lab_report`, `lab_result` (with TDM `DRUG_LEVEL`, `TROUGH`/`PEAK` timing, `hours_since_last_dose`, and `SUBTHERAPEUTIC`/`THERAPEUTIC`/`SUPRATHERAPEUTIC` flags), `health_biometric`, and `vaccination`, plus pure-Java GPX 1.1, Garmin CSV, and Apple Health XML parsers in [`WorkoutImportService.java`](src/main/java/de/oberamsystems/slm/service/WorkoutImportService.java).
+4. **Receipt OCR → Accounting (`/accounting/receipts`)**:
+   - Modeled `receipt_ocr_draft`, auto-matched merchant rules via [`AccountingBankImportRuleService.java`](src/main/java/de/oberamsystems/slm/service/AccountingBankImportRuleService.java), and wired 1-click booking into [`AccountingService.java`](src/main/java/de/oberamsystems/slm/service/AccountingService.java) with automatic receipt attachment via [`AccountingAttachmentStorageService.java`](src/main/java/de/oberamsystems/slm/service/AccountingAttachmentStorageService.java).
+5. **MCP Parity**:
+   - Added [`McpDocumentTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpDocumentTools.java) and [`McpHealthTools.java`](src/main/java/de/oberamsystems/slm/mcp/McpHealthTools.java) registered in [`McpServerConfig.java`](src/main/java/de/oberamsystems/slm/mcp/McpServerConfig.java).
+
+### Consequences & Trade-offs
+- **Benefits**: Zero native-library crash risk (pure-Java PDFBox + StAX), automatic use of host `tesseract`/`paddleocr`/Vision-LLM when installed, and seamless integration across Vault, Health, Accounting, Daily Briefing, and `Ctrl+K` search.
+- **Constraints**: Binary `.fit` workout decoding remains optional future work; existing databases must run [`migration_2026-12-25_7.sql`](src/main/resources/migration_2026-12-25_7.sql).

@@ -273,3 +273,62 @@ CREATE TYPE tax_document_type AS ENUM (
     'RENTAL_STATEMENT',
     'OTHER'
 );
+
+CREATE TYPE document_category AS ENUM (
+    'WARRANTY',
+    'INSURANCE',
+    'UNIVERSITY_CERTIFICATE',
+    'VEHICLE_PAPER',
+    'MEDICAL_LAB',
+    'ID_PASSPORT',
+    'CONTRACT_DOC',
+    'RECEIPT_INVOICE',
+    'TAX_RECORD',
+    'OTHER'
+);
+
+CREATE TYPE lab_result_category AS ENUM (
+    'BLOOD_PANEL',
+    'VITAMINS_MINERALS',
+    'HORMONES_THYROID',
+    'METABOLIC_LIPIDS',
+    'LIVER_KIDNEY',
+    'INFLAMMATION',
+    'DRUG_LEVEL',
+    'URINE_OTHER'
+);
+
+CREATE TYPE lab_result_flag AS ENUM (
+    'LOW',
+    'NORMAL',
+    'HIGH',
+    'CRITICAL_LOW',
+    'CRITICAL_HIGH',
+    'SUBTHERAPEUTIC',
+    'THERAPEUTIC',
+    'SUPRATHERAPEUTIC',
+    'UNKNOWN'
+);
+
+CREATE TYPE drug_level_timing AS ENUM (
+    'NOT_APPLICABLE',
+    'TROUGH',
+    'PEAK',
+    'RANDOM',
+    'STEADY_STATE'
+);
+
+CREATE TYPE medication_category AS ENUM (
+    'PRESCRIPTION',
+    'OTC',
+    'SUPPLEMENT'
+);
+
+CREATE TYPE receipt_draft_status AS ENUM (
+    'QUEUED',
+    'RUNNING',
+    'NEEDS_REVIEW',
+    'BOOKED',
+    'DISCARDED',
+    'FAILED'
+);

@@ -20,6 +20,10 @@
                th:classappend="${activeTab == 'import'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
                 <i class="bi bi-file-earmark-arrow-up me-1"></i> Bank CSV Import
             </a>
+            <a th:href="@{/accounting/receipts}" class="btn btn-sm"
+               th:classappend="${activeTab == 'receipts'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
+                <i class="bi bi-receipt-cutoff me-1"></i> Receipt OCR
+            </a>
             <a th:href="@{/accounting/scheduled}" class="btn btn-sm"
                th:classappend="${activeTab == 'scheduled'} ? 'btn-outline-primary active' : 'btn-outline-secondary'">
                 <i class="bi bi-calendar2-check me-1"></i> Scheduled

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <th:block th:replace="~{fragments/layout :: standard-head('Health, Labs &amp; Drug Levels')}"></th:block>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.js" defer></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/billboard.js/3.16.0/billboard.min.css" />
+</head>
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Health, Labs &amp; Drug Levels', 'Lab &amp; TDM PDF-OCR extraction, medication dosage history, biometrics, Impfpass vaccinations &amp; workout import', 'bi bi-heart-pulse-fill', 'theme-sessions', '/', 'Home')}"></header>
+
+    <main class="container my-4 mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Active Lab OCR Queue Banner -->
+        <div th:if="${jobsSnapshot.activeCount() > 0}" class="alert alert-info border-0 shadow-sm d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <i class="bi bi-cpu-fill me-2"></i>
+                <strong th:text="${jobsSnapshot.activeCount()} + ' Lab PDF-OCR job(s) running/queued'"></strong>
+                <span class="small text-muted ms-2">(auto-refreshing)</span>
+            </div>
+            <a th:href="@{/jobs(jobType='LAB_REPORT_OCR')}" class="btn btn-sm btn-outline-primary">View Queue</a>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <ul class="nav nav-pills mb-4 gap-2">
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" th:href="@{/health(tab='LABS')}"
+                   th:classappend="${activeTab == 'LABS' ? 'active' : 'bg-white border text-dark'}">
+                    <i class="bi bi-file-earmark-medical me-1"></i>Labs &amp; Drug Levels
+                    <span class="badge bg-secondary-subtle text-dark ms-1" th:text="${#lists.size(labReports)}">0</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" th:href="@{/health(tab='MEDICATIONS')}"
+                   th:classappend="${activeTab == 'MEDICATIONS' ? 'active' : 'bg-white border text-dark'}">
+                    <i class="bi bi-capsule me-1"></i>Medications &amp; TDM
+                    <span class="badge bg-secondary-subtle text-dark ms-1" th:text="${#lists.size(medications)}">0</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" th:href="@{/health(tab='BIOMETRICS')}"
+                   th:classappend="${activeTab == 'BIOMETRICS' ? 'active' : 'bg-white border text-dark'}">
+                    <i class="bi bi-activity me-1"></i>Biometrics
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" th:href="@{/health(tab='VACCINATIONS')}"
+                   th:classappend="${activeTab == 'VACCINATIONS' ? 'active' : 'bg-white border text-dark'}">
+                    <i class="bi bi-shield-plus me-1"></i>Impfpass
+                    <span th:if="${!#lists.isEmpty(dueVaccinations)}" class="badge bg-warning text-dark ms-1" th:text="${#lists.size(dueVaccinations)}">0</span>
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link fw-semibold" th:href="@{/health(tab='WORKOUTS')}"
+                   th:classappend="${activeTab == 'WORKOUTS' ? 'active' : 'bg-white border text-dark'}">
+                    <i class="bi bi-watch me-1"></i>Workout Import
+                </a>
+            </li>
+        </ul>
+
+        <!-- TAB 1: LABS & DRUG LEVELS (TDM) -->
+        <section th:if="${activeTab == 'LABS'}">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h5 class="fw-bold mb-0">Lab Reports &amp; Therapeutic Drug Levels (<em>Medikamentenspiegel</em>)</h5>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#uploadLabModal">
+                        <i class="bi bi-file-earmark-arrow-up me-1"></i>Upload Lab PDF (OCR)
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#manualLabModal">
+                        <i class="bi bi-plus-circle me-1"></i>Manual Report
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive Analyte / TDM Trend Chart -->
+            <div class="card border-0 shadow-sm mb-4" th:if="${!#lists.isEmpty(analyteSummaries)}">
+                <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h6 class="mb-0 fw-bold"><i class="bi bi-graph-up text-primary me-2"></i>Longitudinal Biomarker &amp; Drug-Level Trend</h6>
+                    <select id="analyteSelect" class="form-select form-select-sm" style="max-width: 320px;">
+                        <option th:each="a : ${analyteSummaries}" th:value="${a.analyteKey()}"
+                                th:text="${a.displayName() + ' (' + a.latestFormattedValue() + ', ' + a.sampleCount() + 'x)'}"></option>
+                    </select>
+                </div>
+                <div class="card-body">
+                    <div id="analyteTrendChart" style="min-height: 260px;"></div>
+                    <div id="doseChangeNotes" class="small text-muted mt-2"></div>
+                </div>
+            </div>
+
+            <!-- Lab Reports List -->
+            <div th:each="rep : ${labReports}" class="card border-0 shadow-sm mb-3">
+                <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <span class="fw-bold text-dark" th:text="${rep.title}">Lab Report</span>
+                        <span class="small text-muted ms-2" th:text="${#temporals.format(rep.reportDate, 'dd.MM.yyyy')}"></span>
+                        <span th:if="${rep.labName != null}" class="badge bg-light border text-dark ms-2" th:text="${rep.labName}">Lab</span>
+                        <span class="badge ms-1"
+                              th:classappend="${rep.extractionStatus == 'CONFIRMED' or rep.extractionStatus == 'MANUAL' ? 'bg-success-subtle text-success' : (rep.extractionStatus == 'NEEDS_REVIEW' ? 'bg-warning text-dark' : (rep.extractionStatus == 'FAILED' ? 'bg-danger text-white' : 'bg-info-subtle text-info-emphasis'))}"
+                              th:text="${rep.extractionStatus}">MANUAL</span>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <a th:if="${rep.vaultDocument != null}" th:href="@{/documents/{id}/download(id=${rep.vaultDocument.id})}" target="_blank" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-file-pdf me-1"></i>PDF
+                        </a>
+                        <form th:if="${rep.extractionStatus == 'NEEDS_REVIEW'}" th:action="@{/health/labs/{id}/confirm(id=${rep.id})}" method="post" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-success fw-semibold"><i class="bi bi-check2-all me-1"></i>Confirm All</button>
+                        </form>
+                        <form th:action="@{/health/labs/{id}/delete(id=${rep.id})}" method="post" class="d-inline" onsubmit="return confirm('Delete this lab report and its results?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Analyte / Drug</th>
+                                <th>Category</th>
+                                <th class="text-end">Value</th>
+                                <th>Ref / Target Window</th>
+                                <th>TDM Timing</th>
+                                <th>Status</th>
+                                <th class="text-end pe-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="r : ${resultsByReport[rep.id]}">
+                                <td class="ps-3 fw-semibold">
+                                    <span th:text="${r.analyteName}">Ferritin</span>
+                                    <span th:if="${!r.confirmed}" class="badge bg-warning-subtle text-warning-emphasis ms-1">Draft</span>
+                                    <div th:if="${r.medication != null}" class="small text-muted" th:text="'Med: ' + ${r.medication.name}"></div>
+                                </td>
+                                <td class="small" th:text="${r.category.displayName}">Blood</td>
+                                <td class="text-end font-monospace fw-semibold" th:text="${r.formattedValue}">0</td>
+                                <td class="small text-muted">
+                                    <span th:if="${r.referenceMin != null or r.referenceMax != null}"
+                                          th:text="${(r.referenceMin != null ? r.referenceMin.stripTrailingZeros().toPlainString() : '') + ' – ' + (r.referenceMax != null ? r.referenceMax.stripTrailingZeros().toPlainString() : '')}"></span>
+                                    <span th:if="${r.referenceMin == null and r.referenceMax == null and r.referenceText != null}" th:text="${r.referenceText}"></span>
+                                </td>
+                                <td class="small">
+                                    <span th:if="${r.doseTiming.name() != 'NOT_APPLICABLE'}" class="badge bg-primary-subtle text-primary" th:text="${r.doseTiming.displayName}">Trough</span>
+                                    <span th:if="${r.hoursSinceLastDose != null}" class="text-muted ms-1" th:text="${r.hoursSinceLastDose} + 'h post-dose'"></span>
+                                </td>
+                                <td>
+                                    <span class="badge" th:classappend="${r.flag.badgeClass}" th:text="${r.flag.displayName}">Normal</span>
+                                </td>
+                                <td class="text-end pe-3">
+                                    <form th:action="@{/health/labs/results/{id}/delete(id=${r.id})}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-x-lg"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(resultsByReport[rep.id])}">
+                                <td colspan="7" class="text-center py-3 small text-muted">No results extracted/added yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <!-- Inline Quick Add Result Row -->
+                <div class="card-footer bg-light">
+                    <form th:action="@{/health/labs/{id}/results(id=${rep.id})}" method="post" class="row g-2 align-items-end">
+                        <div class="col-md-2">
+                            <input type="text" name="analyteName" class="form-control form-control-sm" placeholder="Analyte / Drug *" required />
+                        </div>
+                        <div class="col-md-2">
+                            <select name="category" class="form-select form-select-sm">
+                                <option th:each="c : ${labCategories}" th:value="${c.name()}" th:text="${c.displayName}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <input type="number" step="any" name="numericValue" class="form-control form-control-sm" placeholder="Value" />
+                        </div>
+                        <div class="col-md-1">
+                            <input type="text" name="unit" class="form-control form-control-sm" placeholder="Unit" />
+                        </div>
+                        <div class="col-md-1">
+                            <input type="number" step="any" name="referenceMin" class="form-control form-control-sm" placeholder="Min" />
+                        </div>
+                        <div class="col-md-1">
+                            <input type="number" step="any" name="referenceMax" class="form-control form-control-sm" placeholder="Max" />
+                        </div>
+                        <div class="col-md-2">
+                            <select name="doseTiming" class="form-select form-select-sm">
+                                <option th:each="t : ${drugTimings}" th:value="${t.name()}" th:text="${t.displayName}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <button type="submit" class="btn btn-sm btn-outline-primary w-100"><i class="bi bi-plus"></i> Add Result</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div th:if="${#lists.isEmpty(labReports)}" class="card border-0 shadow-sm p-4 text-center text-muted">
+                No lab reports yet. Click <strong>Upload Lab PDF (OCR)</strong> to parse a German/English lab or drug-level report.
+            </div>
+        </section>
+
+        <!-- TAB 2: MEDICATIONS & TDM -->
+        <section th:if="${activeTab == 'MEDICATIONS'}">
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white fw-bold py-3">Add Medication / Supplement</div>
+                        <div class="card-body">
+                            <form th:action="@{/health/medications}" method="post" class="row g-2">
+                                <div class="col-md-7">
+                                    <label class="form-label small fw-semibold mb-1">Name *</label>
+                                    <input type="text" name="name" class="form-control form-control-sm" required placeholder="e.g. Quilonum / Vitamin D3" />
+                                </div>
+                                <div class="col-md-5">
+                                    <label class="form-label small fw-semibold mb-1">Category</label>
+                                    <select name="category" class="form-select form-select-sm">
+                                        <option th:each="c : ${medicationCategories}" th:value="${c.name()}" th:text="${c.displayName}"></option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Active Ingredient</label>
+                                    <input type="text" name="activeIngredient" class="form-control form-control-sm" placeholder="e.g. Lithium" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Dosage *</label>
+                                    <input type="text" name="dosage" class="form-control form-control-sm" required placeholder="e.g. 450 mg" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Frequency</label>
+                                    <input type="text" name="frequency" class="form-control form-control-sm" placeholder="e.g. 1-0-1" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">Start Date</label>
+                                    <input type="date" name="startDate" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">TDM Min</label>
+                                    <input type="number" step="any" name="tdmTargetMin" class="form-control form-control-sm" placeholder="0.6" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">TDM Max</label>
+                                    <input type="number" step="any" name="tdmTargetMax" class="form-control form-control-sm" placeholder="1.2" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">TDM Unit</label>
+                                    <input type="text" name="tdmUnit" class="form-control form-control-sm" placeholder="mmol/L" />
+                                </div>
+                                <div class="col-12 mt-2">
+                                    <button type="submit" class="btn btn-sm btn-primary w-100 fw-semibold">Save Medication</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div th:each="m : ${medications}" class="card border-0 shadow-sm mb-3">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <h6 class="fw-bold mb-1">
+                                        <span th:text="${m.name}">Med</span>
+                                        <span class="badge ms-1" th:classappend="${m.active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}"
+                                              th:text="${m.active ? 'Active' : 'Ended'}">Active</span>
+                                    </h6>
+                                    <div class="small text-muted">
+                                        <span class="fw-semibold text-dark" th:text="${m.dosage}"></span>
+                                        <span th:if="${m.frequency != null}" th:text="' (' + ${m.frequency} + ')'"></span>
+                                        <span th:if="${m.activeIngredient != null}" th:text="' · ' + ${m.activeIngredient}"></span>
+                                        <span th:if="${m.tdmTargetMin != null or m.tdmTargetMax != null}"
+                                              class="badge bg-info-subtle text-info-emphasis ms-1"
+                                              th:text="'TDM: ' + ${m.tdmTargetMin} + '–' + ${m.tdmTargetMax} + ' ' + ${m.tdmUnit != null ? m.tdmUnit : ''}"></span>
+                                    </div>
+                                </div>
+                                <form th:if="${m.active}" th:action="@{/health/medications/{id}/stop(id=${m.id})}" method="post">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">End</button>
+                                </form>
+                            </div>
+                            <form th:if="${m.active}" th:action="@{/health/medications/{id}/dosage(id=${m.id})}" method="post" class="row g-2 mt-2 pt-2 border-top">
+                                <div class="col-md-4"><input type="text" name="newDosage" class="form-control form-control-sm" placeholder="New dosage" required /></div>
+                                <div class="col-md-3"><input type="date" name="effectiveDate" class="form-control form-control-sm" /></div>
+                                <div class="col-md-3"><input type="text" name="reason" class="form-control form-control-sm" placeholder="Reason" /></div>
+                                <div class="col-md-2"><button type="submit" class="btn btn-sm btn-outline-primary w-100">Update</button></div>
+                            </form>
+                            <div th:if="${!#lists.isEmpty(doseChangesByMed[m.id])}" class="mt-2 small text-muted">
+                                <strong>Dose History:</strong>
+                                <span th:each="dc : ${doseChangesByMed[m.id]}" class="badge bg-light border text-dark me-1"
+                                      th:text="${#temporals.format(dc.effectiveDate, 'dd.MM.yy') + ': ' + (dc.previousDosage != null ? dc.previousDosage + ' → ' : '') + dc.newDosage}"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: BIOMETRICS -->
+        <section th:if="${activeTab == 'BIOMETRICS'}">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold py-3">Log Biometric Reading</div>
+                <div class="card-body">
+                    <form th:action="@{/health/biometrics}" method="post" class="row g-2 align-items-end">
+                        <div class="col-md-2"><label class="form-label small mb-1">Weight (kg)</label><input type="number" step="0.1" name="weightKg" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Body Fat (%)</label><input type="number" step="0.1" name="bodyFatPct" class="form-control form-control-sm" /></div>
+                        <div class="col-md-1"><label class="form-label small mb-1">Sys BP</label><input type="number" name="systolicBp" class="form-control form-control-sm" /></div>
+                        <div class="col-md-1"><label class="form-label small mb-1">Dia BP</label><input type="number" name="diastolicBp" class="form-control form-control-sm" /></div>
+                        <div class="col-md-1"><label class="form-label small mb-1">Rest HR</label><input type="number" name="restingHr" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Glucose (mg/dL)</label><input type="number" step="0.1" name="bloodGlucoseMgDl" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Notes</label><input type="text" name="notes" class="form-control form-control-sm" /></div>
+                        <div class="col-md-1"><button type="submit" class="btn btn-sm btn-primary w-100">Log</button></div>
+                    </form>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Measured At</th>
+                                <th class="text-end">Weight</th>
+                                <th class="text-end">Body Fat</th>
+                                <th class="text-end">Blood Pressure</th>
+                                <th class="text-end">Rest HR</th>
+                                <th class="text-end">Glucose</th>
+                                <th>Notes</th>
+                                <th class="pe-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="b : ${biometrics}">
+                                <td class="ps-3 small font-monospace" th:text="${#temporals.format(b.measuredAt, 'dd.MM.yyyy HH:mm')}"></td>
+                                <td class="text-end" th:text="${b.weightKg != null ? b.weightKg + ' kg' : '—'}"></td>
+                                <td class="text-end" th:text="${b.bodyFatPct != null ? b.bodyFatPct + ' %' : '—'}"></td>
+                                <td class="text-end" th:text="${b.systolicBp != null and b.diastolicBp != null ? (b.systolicBp + '/' + b.diastolicBp) : '—'}"></td>
+                                <td class="text-end" th:text="${b.restingHr != null ? b.restingHr + ' bpm' : '—'}"></td>
+                                <td class="text-end" th:text="${b.bloodGlucoseMgDl != null ? b.bloodGlucoseMgDl + ' mg/dL' : '—'}"></td>
+                                <td class="small text-muted" th:text="${b.notes != null ? b.notes : ''}"></td>
+                                <td class="text-end pe-3">
+                                    <form th:action="@{/health/biometrics/{id}/delete(id=${b.id})}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(biometrics)}"><td colspan="8" class="text-center py-4 text-muted">No biometric readings yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: VACCINATIONS (IMPFPASS) -->
+        <section th:if="${activeTab == 'VACCINATIONS'}">
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-white fw-bold py-3">Add Vaccination (<em>Impfpass</em>)</div>
+                <div class="card-body">
+                    <form th:action="@{/health/vaccinations}" method="post" class="row g-2 align-items-end">
+                        <div class="col-md-3"><label class="form-label small mb-1">Vaccine *</label><input type="text" name="vaccineName" class="form-control form-control-sm" required placeholder="e.g. FSME-IMMUN" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Disease Target</label><input type="text" name="diseaseTarget" class="form-control form-control-sm" placeholder="FSME / Tetanus" /></div>
+                        <div class="col-md-1"><label class="form-label small mb-1">Dose #</label><input type="number" name="doseNumber" class="form-control form-control-sm" min="1" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Administered</label><input type="date" name="administeredDate" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><label class="form-label small mb-1">Next Booster</label><input type="date" name="nextBoosterDate" class="form-control form-control-sm" /></div>
+                        <div class="col-md-2"><button type="submit" class="btn btn-sm btn-primary w-100">Save</button></div>
+                    </form>
+                </div>
+            </div>
+            <div class="card border-0 shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Vaccine</th>
+                                <th>Target</th>
+                                <th>Dose</th>
+                                <th>Administered</th>
+                                <th>Next Booster</th>
+                                <th class="pe-3"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="v : ${vaccinations}">
+                                <td class="ps-3 fw-semibold" th:text="${v.vaccineName}"></td>
+                                <td class="small" th:text="${v.diseaseTarget != null ? v.diseaseTarget : '—'}"></td>
+                                <td class="small" th:text="${v.doseNumber != null ? '#' + v.doseNumber : '—'}"></td>
+                                <td class="small font-monospace" th:text="${#temporals.format(v.administeredDate, 'dd.MM.yyyy')}"></td>
+                                <td>
+                                    <span th:if="${v.nextBoosterDate == null}" class="small text-muted">—</span>
+                                    <span th:if="${v.nextBoosterDate != null}" class="badge"
+                                          th:classappend="${v.boosterOverdue ? 'bg-danger text-white' : (v.boosterDueSoon ? 'bg-warning text-dark' : 'bg-success-subtle text-success')}"
+                                          th:text="${#temporals.format(v.nextBoosterDate, 'dd.MM.yyyy')}"></span>
+                                </td>
+                                <td class="text-end pe-3">
+                                    <form th:action="@{/health/vaccinations/{id}/delete(id=${v.id})}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            <tr th:if="${#lists.isEmpty(vaccinations)}"><td colspan="6" class="text-center py-4 text-muted">No vaccinations recorded yet.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: WORKOUT IMPORT -->
+        <section th:if="${activeTab == 'WORKOUTS'}">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-white fw-bold py-3"><i class="bi bi-watch me-2 text-success"></i>Import Workouts into Sport Sessions</div>
+                <div class="card-body">
+                    <p class="small text-muted">Upload a <strong>GPX 1.1</strong> (<code>.gpx</code>), <strong>Garmin Connect Activities CSV</strong> (<code>.csv</code>), or <strong>Apple Health Export XML</strong> (<code>.xml</code>). Duplicate sessions (within ±2 min) are automatically skipped.</p>
+                    <form th:action="@{/health/workouts/import}" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                        <div class="col-md-8">
+                            <input type="file" name="file" class="form-control" required accept=".gpx,.csv,.xml" />
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-success fw-semibold w-100"><i class="bi bi-upload me-1"></i>Import Workouts</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Upload Lab PDF Modal -->
+    <div class="modal fade" id="uploadLabModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form th:action="@{/health/labs/upload}" method="post" enctype="multipart/form-data" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-file-earmark-medical me-2 text-primary"></i>Upload Lab / Drug-Level PDF</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">Lab Report PDF or Image *</label>
+                        <input type="file" name="file" class="form-control" required accept=".pdf,.jpg,.jpeg,.png,.webp" />
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label small fw-semibold">Report Title (optional)</label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Großes Blutbild + Lithium-Spiegel" />
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">Report Date</label>
+                        <input type="date" name="reportDate" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Laboratory Name</label>
+                        <input type="text" name="labName" class="form-control" placeholder="e.g. synlab / MVZ Labor" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Doctor (optional)</label>
+                        <select name="doctorId" class="form-select">
+                            <option value="">— None —</option>
+                            <option th:each="d : ${doctors}" th:value="${d.id}" th:text="${d.firstname + ' ' + d.lastname}"></option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="useAi" value="true" id="labUseAi" checked />
+                            <label class="form-check-label small fw-semibold" for="labUseAi">
+                                Use AI + OCR extraction (PDFBox / Tesseract / PaddleOCR / Vision LLM)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">Upload &amp; Queue OCR</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Manual Lab Report Modal -->
+    <div class="modal fade" id="manualLabModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form th:action="@{/health/labs/manual}" method="post" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Create Manual Lab Report</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-12"><label class="form-label small fw-semibold">Title *</label><input type="text" name="title" class="form-control" required /></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Report Date</label><input type="date" name="reportDate" class="form-control" /></div>
+                    <div class="col-md-6"><label class="form-label small fw-semibold">Lab Name</label><input type="text" name="labName" class="form-control" /></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const sel = document.getElementById('analyteSelect');
+            if (!sel || typeof bb === 'undefined') return;
+            async function loadTrend(key) {
+                if (!key) return;
+                try {
+                    const resp = await fetch('/health/api/trends/' + encodeURIComponent(key));
+                    if (!resp.ok) return;
+                    const data = await resp.json();
+                    const pts = (data.points || []).filter(p => p.numericValue !== null);
+                    if (pts.length === 0) return;
+                    const regions = [];
+                    if (data.referenceMin !== null && data.referenceMax !== null) {
+                        regions.push({ axis: 'y', start: data.referenceMin, end: data.referenceMax, class: 'ref-band' });
+                    }
+                    const lines = (data.doseChanges || []).map(dc => ({
+                        value: dc.effectiveDate,
+                        text: dc.medicationName + ' → ' + dc.newDosage
+                    }));
+                    bb.generate({
+                        bindto: '#analyteTrendChart',
+                        data: {
+                            x: 'x',
+                            columns: [
+                                ['x', ...pts.map(p => p.sampleDate)],
+                                [data.displayName + (data.unit ? ' (' + data.unit + ')' : ''), ...pts.map(p => p.numericValue)]
+                            ],
+                            type: 'line'
+                        },
+                        axis: { x: { type: 'timeseries', tick: { format: '%d.%m.%Y' } } },
+                        regions: regions,
+                        grid: { x: { lines: lines } }
+                    });
+                    const notesEl = document.getElementById('doseChangeNotes');
+                    if (notesEl) {
+                        notesEl.textContent = (data.doseChanges && data.doseChanges.length > 0)
+                            ? 'Medication dose changes plotted: ' + data.doseChanges.map(d => d.effectiveDate + ' (' + d.medicationName + ': ' + d.newDosage + ')').join(', ')
+                            : '';
+                    }
+                } catch (e) {}
+            }
+            sel.addEventListener('change', () => loadTrend(sel.value));
+            loadTrend(sel.value);
+        });
+    </script>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Background Jobs')}"></head>
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Background Jobs', 'Unified FIFO queue monitor for AI Learning Plans, Lab/Drug-Level PDF-OCR, Document Auto-Tagging &amp; Receipt OCR', 'bi bi-cpu', 'theme-sessions', '/', 'Home')}"></header>
+
+    <main class="container my-4 mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Summary & Filter Bar -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-2">
+                    <i class="bi bi-cpu-fill me-1"></i>Running: <span id="jobsRunningCount" th:text="${snapshot.runningCount()}">0</span>
+                </span>
+                <span class="badge bg-warning-subtle text-warning-emphasis fs-6 px-3 py-2">
+                    <i class="bi bi-hourglass-split me-1"></i>Queued: <span id="jobsQueuedCount" th:text="${snapshot.queuedCount()}">0</span>
+                </span>
+                <span class="badge bg-light border text-dark fs-6 px-3 py-2">
+                    LLM Concurrency: <span th:text="${snapshot.llmConcurrency()}">1</span>
+                </span>
+            </div>
+            <div class="btn-group btn-group-sm shadow-sm">
+                <a th:href="@{/jobs}" class="btn" th:classappend="${selectedJobType == '' ? 'btn-primary' : 'btn-white bg-white border'}">All Types</a>
+                <a th:href="@{/jobs(jobType='LEARNING_PLAN')}" class="btn" th:classappend="${selectedJobType == 'LEARNING_PLAN' ? 'btn-primary' : 'btn-white bg-white border'}">Learning Plans</a>
+                <a th:href="@{/jobs(jobType='LAB_REPORT_OCR')}" class="btn" th:classappend="${selectedJobType == 'LAB_REPORT_OCR' ? 'btn-primary' : 'btn-white bg-white border'}">Lab PDF-OCR</a>
+                <a th:href="@{/jobs(jobType='RECEIPT_OCR')}" class="btn" th:classappend="${selectedJobType == 'RECEIPT_OCR' ? 'btn-primary' : 'btn-white bg-white border'}">Receipt OCR</a>
+                <a th:href="@{/jobs(jobType='VAULT_TAGGING')}" class="btn" th:classappend="${selectedJobType == 'VAULT_TAGGING' ? 'btn-primary' : 'btn-white bg-white border'}">Vault Tagging</a>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Type</th>
+                            <th>Title</th>
+                            <th>Queue</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                            <th class="text-end">Elapsed</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="job : ${snapshot.jobs()}">
+                            <td class="ps-3">
+                                <span class="badge bg-secondary-subtle text-dark font-monospace" th:text="${job.jobType()}">TYPE</span>
+                            </td>
+                            <td class="fw-semibold" th:text="${job.title() != null ? job.title() : job.id()}">Job</td>
+                            <td><span class="badge bg-light border text-muted" th:text="${job.queueName()}">LLM</span></td>
+                            <td>
+                                <span class="badge" th:classappend="${job.status().badgeCssClass}">
+                                    <i class="bi me-1" th:classappend="${job.status().bootstrapIcon}"></i>
+                                    <span th:text="${job.status().displayName}">Queued</span>
+                                    <span th:if="${job.queuePosition() != null}" th:text="' #' + ${job.queuePosition()}"></span>
+                                </span>
+                            </td>
+                            <td class="small text-muted" style="max-width: 360px;" th:text="${job.message() != null ? job.message() : '—'}"></td>
+                            <td class="text-end small font-monospace" th:text="${job.elapsedSeconds()} + 's'">0s</td>
+                            <td class="text-end pe-3">
+                                <a th:if="${job.resultUrl() != null}" th:href="${job.resultUrl()}" class="btn btn-sm btn-outline-primary me-1">
+                                    <i class="bi bi-box-arrow-up-right"></i> Open
+                                </a>
+                                <form th:if="${job.status().name() == 'QUEUED'}" th:action="@{/jobs/{id}/cancel(id=${job.id()})}" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Cancel</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(snapshot.jobs())}">
+                            <td colspan="7" class="text-center py-4 text-muted">No background jobs recorded yet.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            const active = parseInt(document.getElementById('jobsRunningCount')?.textContent || '0', 10)
+                + parseInt(document.getElementById('jobsQueuedCount')?.textContent || '0', 10);
+            if (active > 0) {
+                setTimeout(() => window.location.reload(), 4000);
+            }
+        })();
+    </script>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

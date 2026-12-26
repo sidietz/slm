@@ -107,5 +107,24 @@
       <span th:each="h, stat : ${briefing.habitsPendingToday()}" th:text="${h.name + (stat.last ? '' : ', ')}">Habit</span>
     </p>
   </div>
+
+  <!-- Expiring Documents & Due Vaccination Boosters -->
+  <div class="card" th:if="${!#lists.isEmpty(briefing.expiringDocuments()) or !#lists.isEmpty(briefing.dueVaccinations())}">
+    <h3>Document Expiries &amp; Impfpass Reminders</h3>
+    <table>
+      <tbody>
+        <tr th:each="doc : ${briefing.expiringDocuments()}">
+          <td><span class="badge badge-danger" th:text="${doc.expired ? 'Expired' : 'Expiring'}">Expiring</span></td>
+          <td><strong th:text="${doc.title}">Document</strong></td>
+          <td class="muted" th:text="${doc.expiryDate != null ? #temporals.format(doc.expiryDate, 'dd.MM.yyyy') : ''}"></td>
+        </tr>
+        <tr th:each="vac : ${briefing.dueVaccinations()}">
+          <td><span class="badge badge-warn" th:text="${vac.boosterOverdue ? 'Booster Overdue' : 'Booster Due'}">Booster</span></td>
+          <td><strong th:text="${vac.vaccineName}">Vaccine</strong></td>
+          <td class="muted" th:text="${vac.nextBoosterDate != null ? #temporals.format(vac.nextBoosterDate, 'dd.MM.yyyy') : ''}"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </body>
 </html>

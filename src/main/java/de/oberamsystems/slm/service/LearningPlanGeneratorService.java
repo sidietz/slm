@@ -576,7 +576,7 @@ public class LearningPlanGeneratorService {
 		return s.substring(0, Math.max(0, maxLen - 3)).trim() + "...";
 	}
 
-	static String describeException(Throwable ex) {
+	public static String describeException(Throwable ex) {
 		String top = ex.getClass().getSimpleName() + (ex.getMessage() != null ? ": " + ex.getMessage() : "");
 		Throwable root = ex;
 		int depth = 0;

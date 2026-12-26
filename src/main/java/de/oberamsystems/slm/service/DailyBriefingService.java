@@ -28,6 +28,8 @@ import de.oberamsystems.slm.model.HabitEntryRepository;
 import de.oberamsystems.slm.model.HabitRepository;
 import de.oberamsystems.slm.model.HumanEvent;
 import de.oberamsystems.slm.model.HumanEventRepository;
+import de.oberamsystems.slm.model.Vaccination;
+import de.oberamsystems.slm.model.VaultDocument;
 import de.oberamsystems.slm.service.CalDavSyncService.CalendarEventView;
 
 @Service
@@ -47,7 +49,9 @@ public class DailyBriefingService {
 			List<AccountingScheduledTx> dueBills,
 			int autoPostedBillsCount,
 			List<Habit> habitsPendingToday,
-			int totalHabitCount) {
+			int totalHabitCount,
+			List<VaultDocument> expiringDocuments,
+			List<Vaccination> dueVaccinations) {
 
 		public int totalTodayEventsCount() {
 			return todayCalDavEvents.size() + todayLegacyEvents.size();
@@ -66,7 +70,9 @@ public class DailyBriefingService {
 					|| !upcomingAppointments.isEmpty()
 					|| !upcomingExams.isEmpty()
 					|| !dueBills.isEmpty()
-					|| autoPostedBillsCount > 0;
+					|| autoPostedBillsCount > 0
+					|| !expiringDocuments.isEmpty()
+					|| !dueVaccinations.isEmpty();
 		}
 	}
 
@@ -79,6 +85,8 @@ public class DailyBriefingService {
 	private final AccountingScheduledService scheduledService;
 	private final HabitRepository habitRepo;
 	private final HabitEntryRepository habitEntryRepo;
+	private final VaultDocumentStorageService vaultStorage;
+	private final HealthService healthService;
 
 	public DailyBriefingService(
 			CalDavSyncService calDavSyncService,
@@ -89,7 +97,9 @@ public class DailyBriefingService {
 			CourseRepository courseRepo,
 			AccountingScheduledService scheduledService,
 			HabitRepository habitRepo,
-			HabitEntryRepository habitEntryRepo) {
+			HabitEntryRepository habitEntryRepo,
+			VaultDocumentStorageService vaultStorage,
+			HealthService healthService) {
 		this.calDavSyncService = calDavSyncService;
 		this.calDavTaskRepo = calDavTaskRepo;
 		this.legacyEventRepo = legacyEventRepo;
@@ -99,6 +109,8 @@ public class DailyBriefingService {
 		this.scheduledService = scheduledService;
 		this.habitRepo = habitRepo;
 		this.habitEntryRepo = habitEntryRepo;
+		this.vaultStorage = vaultStorage;
+		this.healthService = healthService;
 	}
 
 	public DailyBriefing buildForToday() {
@@ -154,6 +166,20 @@ public class DailyBriefingService {
 				.filter(h -> h.getId() != null && !completedTodayIds.contains(h.getId()))
 				.toList();
 
+		List<VaultDocument> expiringDocs = List.of();
+		try {
+			expiringDocs = vaultStorage.findExpiringDocuments(null);
+		} catch (Exception ex) {
+			log.debug("Skipping expiring vault documents in daily briefing: {}", ex.getMessage());
+		}
+
+		List<Vaccination> dueVaccinations = List.of();
+		try {
+			dueVaccinations = healthService.findDueVaccinations(30);
+		} catch (Exception ex) {
+			log.debug("Skipping due vaccinations in daily briefing: {}", ex.getMessage());
+		}
+
 		return new DailyBriefing(
 				date,
 				calDavEvents,
@@ -166,6 +192,8 @@ public class DailyBriefingService {
 				dueBills,
 				autoPostedBillsCount,
 				pendingHabits,
-				allHabits.size());
+				allHabits.size(),
+				expiringDocs,
+				dueVaccinations);
 	}
 }

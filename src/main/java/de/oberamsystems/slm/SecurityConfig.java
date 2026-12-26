@@ -33,6 +33,7 @@ public class SecurityConfig {
 						.requestMatchers("/", "/index", "/index.html", "/login/*", "/error", "/webjars/**", "/css/**", "/js/**")
 						.permitAll()
 						.requestMatchers("/search", "/search/**", "/insights", "/insights/**").permitAll()
+						.requestMatchers("/jobs", "/jobs/**", "/documents", "/documents/**", "/health", "/health/**").permitAll()
 						.requestMatchers("/imprint", "/imprint.html").permitAll()
 						.requestMatchers("/activity", "/add-activity").permitAll()
 						.requestMatchers("/sleep-chart", "/sleeptime-bb", "/sleep-times").permitAll()

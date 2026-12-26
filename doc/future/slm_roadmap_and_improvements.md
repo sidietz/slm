@@ -38,15 +38,15 @@ Updated roadmap reflecting completed `v0.0.4` milestones (Part 1, Part 2A, Part 
 
 ---
 
-## Part 4 — Document Vault, Health/Lab & Drug-Level PDF-OCR & Receipt Automation
+## Part 4 — Document Vault, Health/Lab & Drug-Level PDF-OCR & Receipt Automation *(Completed in `v0.0.5`)*
 
-Cohesive paperless & OCR/LLM document extraction pillar sharing ADR 007 canonical file storage and the ADR 053 async background job queue:
+Cohesive paperless & OCR/LLM document extraction pillar sharing ADR 007 canonical file storage and the generalized polymorphic `Job` framework (`InheritanceType.JOINED`, ADR 055):
 
-| # | Feature | Value Proposition & SLM Integration | Effort |
-|---|---------|-------------------------------------|--------|
-| **P3** | **Personal Document Vault & Expiry Tracker (`/documents`)** | Generalize ADR 007 storage beyond accounting/tax PDFs into a unified vault for warranties, insurance policies, university certificates, vehicle papers (TÜV/Kaufvertrag), medical lab PDFs, and IDs/passports—with expiry date alerts in the Daily Briefing, tag/entity linking (`Contract`, `Car`, `Doctor`, `Course`), and optional async OCR/LLM metadata auto-tagging. | Medium |
-| **P5** | **Health Biometrics, Vaccinations, Fitness Import & Lab / Drug-Level PDF-OCR (`/health`)** | Extend Medical (`Doctor`, `Appointment`) and Wellness (`SleepSession`, `SportSession`, `Mood`) with:<br>1. **Lab Results & Drug Levels (*Medikamentenspiegel* / TDM) PDF Upload & OCR Extraction**: Upload German/English lab report PDFs (e.g., *Großes Blutbild*, *Laborbefund*, *Medikamentenspiegel*), persist the original PDF safely via ADR 007 storage (linked to `Doctor`/`Appointment`), and run an async PDF-text/OCR + local LLM extraction job (ADR 053 queue) to parse both general biomarkers (Vitamin D, Ferritin, HbA1c, TSH, Cholesterol, etc.) and **therapeutic drug levels** (`analyte`/`drug_name`, `category` such as `BLOOD_PANEL`/`DRUG_LEVEL`, `value`, `unit`, `reference_min`/`reference_max` or therapeutic target window, `trough`/`peak` timing relative to last dose, `flag`, `sample_date`) with a review/confirm UI and longitudinal trend charts correlated against medication dosage changes.<br>2. **Biometrics, Vaccinations & Workouts**: Track weight/body-fat, blood pressure, vaccination log (*Impfpass* with booster reminders in Daily Briefing), medications/supplements & dosage history, and GPX/FIT/Apple Health/Garmin workout import into `SportSession`. | Medium–Large |
-| **P8** | **Receipt / Invoice Vision-OCR → Accounting Pipeline** | Upload a photo or PDF receipt (fuel, restaurant, hardware, doctor invoice) into the ADR 053 async job queue: extract merchant, date, line items, VAT, and total via local vision LLM / OCR, auto-match Bank CSV categorization rules, and create a pre-filled draft booking in `/accounting` (or `/refuelings` / `/car-expenses`) with the file already attached. | Medium–Large |
+| # | Feature | Status | Summary |
+|---|---------|--------|---------|
+| **P3** | **Personal Document Vault & Expiry Tracker (`/documents`)** | ✅ Done (`v0.0.5`, ADRs 055–056) | Unified `vault_document` archive (ADR 007 + SHA-256), entity linking, expiry alerts in Daily Briefing, `Ctrl+K` search, async `VaultTaggingJob`, multi-tier PDFBox/Tesseract/PaddleOCR/Vision-LLM engine, `/jobs` monitor, and `McpDocumentTools`. |
+| **P5** | **Health Biometrics, Vaccinations, Fitness Import & Lab / Drug-Level PDF-OCR (`/health`)** | ✅ Done (`v0.0.5`, ADR 056) | Lab & TDM (*Medikamentenspiegel* / *Talspiegel* / *Spitzenspiegel*) PDF-OCR with async `LabReportOcrJob`, review/confirm UI, longitudinal trend charts overlaid with `MedicationDoseChange`, biometrics, *Impfpass* booster alerts, GPX/Garmin CSV/Apple Health XML import into `SportSession`, and `McpHealthTools`. |
+| **P8** | **Receipt / Invoice Vision-OCR → Accounting Pipeline (`/accounting/receipts`)** | ✅ Done (`v0.0.5`, ADR 056) | Async `ReceiptOcrJob` + `receipt_ocr_draft`, automatic `AccountingBankImportRuleService` matching & `tax_relevant` flagging, and 1-click double-entry booking attaching the original receipt file to `AccountingTransaction`. |
 
 ---
 
