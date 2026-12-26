@@ -1119,6 +1119,12 @@ CREATE INDEX idx_working_session_salary_period ON working_session (salary_period
 CREATE TYPE tax_item_direction AS ENUM ('INCOME', 'EXPENSE');
 CREATE TYPE tax_filing_status AS ENUM ('SINGLE', 'MARRIED_JOINT');
 CREATE TYPE tax_document_type AS ENUM ('INVOICE', 'PAYSLIP_MONTHLY', 'LOHNSTEUERBESCHEINIGUNG', 'DONATION_RECEIPT', 'INSURANCE_CERTIFICATE', 'BANK_TAX_CERTIFICATE', 'RENTAL_STATEMENT', 'OTHER');
+CREATE TYPE document_category AS ENUM ('WARRANTY', 'INSURANCE', 'UNIVERSITY_CERTIFICATE', 'VEHICLE_PAPER', 'MEDICAL_LAB', 'ID_PASSPORT', 'CONTRACT_DOC', 'RECEIPT_INVOICE', 'TAX_RECORD', 'OTHER');
+CREATE TYPE lab_result_category AS ENUM ('BLOOD_PANEL', 'VITAMINS_MINERALS', 'HORMONES_THYROID', 'METABOLIC_LIPIDS', 'LIVER_KIDNEY', 'INFLAMMATION', 'DRUG_LEVEL', 'URINE_OTHER');
+CREATE TYPE lab_result_flag AS ENUM ('LOW', 'NORMAL', 'HIGH', 'CRITICAL_LOW', 'CRITICAL_HIGH', 'SUBTHERAPEUTIC', 'THERAPEUTIC', 'SUPRATHERAPEUTIC', 'UNKNOWN');
+CREATE TYPE drug_level_timing AS ENUM ('NOT_APPLICABLE', 'TROUGH', 'PEAK', 'RANDOM', 'STEADY_STATE');
+CREATE TYPE medication_category AS ENUM ('PRESCRIPTION', 'OTC', 'SUPPLEMENT');
+CREATE TYPE receipt_draft_status AS ENUM ('QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'BOOKED', 'DISCARDED', 'FAILED');
 
 CREATE TABLE tax_item (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -1265,9 +1271,27 @@ CREATE TABLE learning_plan_topic (
 CREATE INDEX idx_learning_plan_topic_plan ON learning_plan_topic(learning_plan_id, sort_order);
 CREATE INDEX idx_learning_plan_topic_note ON learning_plan_topic(lecture_note_id);
 
--- Learning Plan Async Generation Job Queue (ADR 053)
-CREATE TABLE learning_plan_generation_job (
+-- Polymorphic Background Job Hierarchy (ADR 053 & ADR 055, mirroring Session InheritanceType.JOINED)
+CREATE TABLE job (
     id UUID PRIMARY KEY DEFAULT uuidv7(),
+    job_type VARCHAR(40) NOT NULL,
+    queue_name VARCHAR(30) NOT NULL DEFAULT 'LLM',
+    status VARCHAR(20) NOT NULL DEFAULT 'QUEUED'
+        CHECK (status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED')),
+    title TEXT,
+    progress_percent SMALLINT CHECK (progress_percent IS NULL OR (progress_percent >= 0 AND progress_percent <= 100)),
+    message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ
+);
+
+CREATE INDEX idx_job_status_created ON job(status, created_at);
+CREATE INDEX idx_job_queue_status_created ON job(queue_name, status, created_at);
+CREATE INDEX idx_job_type_created ON job(job_type, created_at DESC);
+
+CREATE TABLE learning_plan_generation_job (
+    id UUID PRIMARY KEY REFERENCES job(id) ON DELETE CASCADE,
     course_id BIGINT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
     lecture_number INTEGER,
     lecture_note_id UUID REFERENCES lecture_note(id) ON DELETE SET NULL,
@@ -1275,17 +1299,194 @@ CREATE TABLE learning_plan_generation_job (
     custom_title TEXT,
     custom_target_date DATE,
     use_ai BOOLEAN NOT NULL DEFAULT TRUE,
-    status VARCHAR(20) NOT NULL DEFAULT 'QUEUED'
-        CHECK (status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED')),
     result_plan_id UUID REFERENCES learning_plan(id) ON DELETE SET NULL,
     generation_mode VARCHAR(30),
     source_notes_count INTEGER,
-    generated_topic_count INTEGER,
-    message TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    started_at TIMESTAMPTZ,
-    finished_at TIMESTAMPTZ
+    generated_topic_count INTEGER
 );
 
-CREATE INDEX idx_lp_gen_job_status_created ON learning_plan_generation_job(status, created_at);
-CREATE INDEX idx_lp_gen_job_course ON learning_plan_generation_job(course_id, created_at DESC);
+CREATE INDEX idx_lp_gen_job_course ON learning_plan_generation_job(course_id);
+
+-- Personal Document Vault & Expiry Tracker (Part 4 P3, ADR 007 & ADR 056)
+CREATE TABLE vault_document (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    title TEXT NOT NULL,
+    category document_category NOT NULL DEFAULT 'OTHER',
+    document_date DATE,
+    expiry_date DATE,
+    reminder_days_before INTEGER NOT NULL DEFAULT 30 CHECK (reminder_days_before >= 0),
+    issuer TEXT,
+    tags TEXT,
+    notes TEXT,
+    original_filename TEXT NOT NULL,
+    stored_filename TEXT NOT NULL UNIQUE,
+    content_type TEXT NOT NULL,
+    file_size BIGINT NOT NULL CHECK (file_size >= 0),
+    sha256_hash VARCHAR(64),
+    extracted_text TEXT,
+    contract_id BIGINT REFERENCES contract(id) ON DELETE SET NULL,
+    car_id BIGINT REFERENCES car(id) ON DELETE SET NULL,
+    doctor_id BIGINT REFERENCES doctor(id) ON DELETE SET NULL,
+    appointment_id BIGINT REFERENCES appointment(id) ON DELETE SET NULL,
+    course_id BIGINT REFERENCES course(id) ON DELETE SET NULL,
+    human_id BIGINT REFERENCES human(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_vault_document_category ON vault_document(category);
+CREATE INDEX idx_vault_document_expiry ON vault_document(expiry_date) WHERE expiry_date IS NOT NULL;
+CREATE INDEX idx_vault_document_sha256 ON vault_document(sha256_hash);
+
+-- Health Hub: Medications, Dosage History, Lab Reports & Drug Levels (TDM), Biometrics & Vaccinations (Part 4 P5, ADR 056)
+CREATE TABLE medication (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    name TEXT NOT NULL,
+    active_ingredient TEXT,
+    category medication_category NOT NULL DEFAULT 'PRESCRIPTION',
+    dosage TEXT NOT NULL,
+    frequency TEXT,
+    start_date DATE NOT NULL,
+    end_date DATE,
+    prescribing_doctor_id BIGINT REFERENCES doctor(id) ON DELETE SET NULL,
+    tdm_target_min NUMERIC(14, 4),
+    tdm_target_max NUMERIC(14, 4),
+    tdm_unit TEXT,
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE medication_dose_change (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    medication_id UUID NOT NULL REFERENCES medication(id) ON DELETE CASCADE,
+    effective_date DATE NOT NULL,
+    previous_dosage TEXT,
+    new_dosage TEXT NOT NULL,
+    reason TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_med_dose_change_med ON medication_dose_change(medication_id, effective_date DESC);
+
+CREATE TABLE lab_report (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    title TEXT NOT NULL,
+    report_date DATE NOT NULL,
+    sample_datetime TIMESTAMPTZ,
+    lab_name TEXT,
+    doctor_id BIGINT REFERENCES doctor(id) ON DELETE SET NULL,
+    appointment_id BIGINT REFERENCES appointment(id) ON DELETE SET NULL,
+    vault_document_id UUID REFERENCES vault_document(id) ON DELETE SET NULL,
+    extraction_status VARCHAR(20) NOT NULL DEFAULT 'MANUAL'
+        CHECK (extraction_status IN ('MANUAL', 'QUEUED', 'RUNNING', 'NEEDS_REVIEW', 'CONFIRMED', 'FAILED')),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_lab_report_date ON lab_report(report_date DESC);
+
+CREATE TABLE lab_result (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    lab_report_id UUID NOT NULL REFERENCES lab_report(id) ON DELETE CASCADE,
+    sample_date DATE NOT NULL,
+    category lab_result_category NOT NULL DEFAULT 'BLOOD_PANEL',
+    analyte_name TEXT NOT NULL,
+    analyte_key TEXT NOT NULL,
+    numeric_value NUMERIC(14, 4),
+    value_text TEXT,
+    unit TEXT,
+    reference_min NUMERIC(14, 4),
+    reference_max NUMERIC(14, 4),
+    reference_text TEXT,
+    flag lab_result_flag NOT NULL DEFAULT 'UNKNOWN',
+    medication_id UUID REFERENCES medication(id) ON DELETE SET NULL,
+    dose_timing drug_level_timing NOT NULL DEFAULT 'NOT_APPLICABLE',
+    hours_since_last_dose NUMERIC(6, 2),
+    confirmed BOOLEAN NOT NULL DEFAULT TRUE,
+    notes TEXT
+);
+
+CREATE INDEX idx_lab_result_report ON lab_result(lab_report_id);
+CREATE INDEX idx_lab_result_analyte_date ON lab_result(analyte_key, sample_date DESC);
+CREATE INDEX idx_lab_result_category ON lab_result(category);
+
+CREATE TABLE health_biometric (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    measured_at TIMESTAMPTZ NOT NULL,
+    weight_kg NUMERIC(6, 2),
+    body_fat_pct NUMERIC(5, 2),
+    systolic_bp SMALLINT,
+    diastolic_bp SMALLINT,
+    resting_hr SMALLINT,
+    blood_glucose_mg_dl NUMERIC(6, 1),
+    body_temp_c NUMERIC(4, 1),
+    notes TEXT
+);
+
+CREATE INDEX idx_health_biometric_measured_at ON health_biometric(measured_at DESC);
+
+CREATE TABLE vaccination (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    vaccine_name TEXT NOT NULL,
+    disease_target TEXT,
+    dose_number SMALLINT,
+    administered_date DATE NOT NULL,
+    next_booster_date DATE,
+    batch_number TEXT,
+    doctor_id BIGINT REFERENCES doctor(id) ON DELETE SET NULL,
+    vault_document_id UUID REFERENCES vault_document(id) ON DELETE SET NULL,
+    notes TEXT
+);
+
+CREATE INDEX idx_vaccination_booster ON vaccination(next_booster_date) WHERE next_booster_date IS NOT NULL;
+
+-- Receipt / Invoice Vision-OCR Drafts -> Accounting Pipeline (Part 4 P8, ADR 056)
+CREATE TABLE receipt_ocr_draft (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    vault_document_id UUID NOT NULL REFERENCES vault_document(id) ON DELETE CASCADE,
+    status receipt_draft_status NOT NULL DEFAULT 'QUEUED',
+    merchant_name TEXT,
+    receipt_date DATE,
+    currency VARCHAR(10) NOT NULL DEFAULT 'EUR',
+    total_amount NUMERIC(14, 2),
+    vat_amount NUMERIC(14, 2),
+    vat_rate_pct NUMERIC(5, 2),
+    line_items_json TEXT,
+    suggested_expense_account TEXT,
+    suggested_payment_account TEXT,
+    matched_rule_name TEXT,
+    target_domain VARCHAR(20) NOT NULL DEFAULT 'ACCOUNTING'
+        CHECK (target_domain IN ('ACCOUNTING', 'REFUELING', 'CAR_EXPENSE')),
+    tax_relevant BOOLEAN NOT NULL DEFAULT FALSE,
+    booked_transaction_id UUID REFERENCES accounting_transaction(id) ON DELETE SET NULL,
+    error_message TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_receipt_ocr_draft_status ON receipt_ocr_draft(status, created_at DESC);
+
+-- Joined OCR Job Subclasses (ADR 055 & ADR 056)
+CREATE TABLE vault_tagging_job (
+    id UUID PRIMARY KEY REFERENCES job(id) ON DELETE CASCADE,
+    vault_document_id UUID NOT NULL REFERENCES vault_document(id) ON DELETE CASCADE,
+    use_ai BOOLEAN NOT NULL DEFAULT TRUE,
+    extraction_mode VARCHAR(30)
+);
+
+CREATE TABLE lab_report_ocr_job (
+    id UUID PRIMARY KEY REFERENCES job(id) ON DELETE CASCADE,
+    vault_document_id UUID NOT NULL REFERENCES vault_document(id) ON DELETE CASCADE,
+    lab_report_id UUID NOT NULL REFERENCES lab_report(id) ON DELETE CASCADE,
+    use_ai BOOLEAN NOT NULL DEFAULT TRUE,
+    extraction_mode VARCHAR(30),
+    extracted_result_count INTEGER
+);
+
+CREATE TABLE receipt_ocr_job (
+    id UUID PRIMARY KEY REFERENCES job(id) ON DELETE CASCADE,
+    vault_document_id UUID NOT NULL REFERENCES vault_document(id) ON DELETE CASCADE,
+    receipt_draft_id UUID NOT NULL REFERENCES receipt_ocr_draft(id) ON DELETE CASCADE,
+    use_ai BOOLEAN NOT NULL DEFAULT TRUE,
+    extraction_mode VARCHAR(30),
+    extracted_line_item_count INTEGER
+);

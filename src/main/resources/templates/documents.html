@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Document Vault')}"></head>
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Personal Document Vault', 'Central archive for warranties, policies, certificates, vehicle papers, medical lab PDFs &amp; receipts with expiry tracking', 'bi bi-folder2-open', 'theme-work', '/', 'Home')}"></header>
+
+    <main class="container my-4 mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Expiring Soon Alert Strip -->
+        <div th:if="${!#lists.isEmpty(expiringDocuments)}" class="alert alert-warning border-0 shadow-sm mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <i class="bi bi-alarm-fill me-2"></i>
+                    <strong>Expiry Attention:</strong>
+                    <span th:text="${#lists.size(expiringDocuments)} + ' document(s) expired or expiring within their reminder window.'"></span>
+                </div>
+                <a th:href="@{/documents(expiry='EXPIRING')}" class="btn btn-sm btn-warning fw-semibold">Show Expiring</a>
+            </div>
+        </div>
+
+        <!-- Active Auto-Tag Jobs Banner -->
+        <div th:if="${jobsSnapshot.activeCount() > 0}" class="alert alert-info border-0 shadow-sm d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <i class="bi bi-cpu-fill me-2"></i>
+                <strong th:text="${jobsSnapshot.activeCount()} + ' background auto-tag job(s) active'"></strong>
+                <span class="small text-muted ms-2">(shared LLM FIFO queue)</span>
+            </div>
+            <a th:href="@{/jobs(jobType='VAULT_TAGGING')}" class="btn btn-sm btn-outline-primary">View Queue</a>
+        </div>
+
+        <!-- Toolbar & Filters -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <form th:action="@{/documents}" method="get" class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-muted mb-1">Search (Title, Issuer, Tags, OCR Text)</label>
+                        <input type="text" name="q" class="form-control form-control-sm" th:value="${searchQuery}" placeholder="e.g. TÜV, Allianz, Ferritin..." />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-muted mb-1">Category</label>
+                        <select name="category" class="form-select form-select-sm">
+                            <option value="">All Categories</option>
+                            <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName}"
+                                    th:selected="${selectedCategory != null and selectedCategory == c}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Expiry</label>
+                        <select name="expiry" class="form-select form-select-sm">
+                            <option value="" th:selected="${expiryFilter == ''}">All</option>
+                            <option value="EXPIRING" th:selected="${expiryFilter == 'EXPIRING'}">Expiring / Expired</option>
+                            <option value="EXPIRED" th:selected="${expiryFilter == 'EXPIRED'}">Expired Only</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-search me-1"></i>Filter</button>
+                        <button type="button" class="btn btn-sm btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#uploadDocModal">
+                            <i class="bi bi-cloud-upload me-1"></i>Upload
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Documents Table -->
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-3">Document</th>
+                            <th>Category</th>
+                            <th>Date</th>
+                            <th>Expiry</th>
+                            <th>Linked Entity</th>
+                            <th>Tags</th>
+                            <th class="text-end pe-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr th:each="d : ${documents}">
+                            <td class="ps-3">
+                                <div class="fw-semibold text-dark" th:text="${d.title}">Title</div>
+                                <div class="small text-muted">
+                                    <span th:text="${d.originalFilename}">file.pdf</span>
+                                    <span th:if="${d.issuer != null}" th:text="' · ' + ${d.issuer}"></span>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge" th:classappend="${d.category.badgeClass}">
+                                    <i class="bi me-1" th:classappend="${d.category.icon}"></i>
+                                    <span th:text="${d.category.displayName}">Other</span>
+                                </span>
+                            </td>
+                            <td class="small font-monospace" th:text="${d.documentDate != null ? #temporals.format(d.documentDate, 'dd.MM.yyyy') : '—'}">—</td>
+                            <td>
+                                <span th:if="${d.expiryDate == null}" class="text-muted small">—</span>
+                                <span th:if="${d.expiryDate != null}"
+                                      class="badge"
+                                      th:classappend="${d.expired ? 'bg-danger text-white' : (d.expiringSoon ? 'bg-warning text-dark' : 'bg-light border text-dark')}"
+                                      th:text="${#temporals.format(d.expiryDate, 'dd.MM.yyyy')} + (${d.expired} ? ' (expired)' : (${d.expiringSoon} ? (' (' + d.daysUntilExpiry + 'd)') : ''))">
+                                </span>
+                            </td>
+                            <td class="small text-muted">
+                                <span th:if="${d.contract != null}" class="badge bg-light border text-dark me-1" th:text="'Contract: ' + ${d.contract.title}"></span>
+                                <span th:if="${d.car != null}" class="badge bg-light border text-dark me-1" th:text="'Car: ' + ${d.car.name}"></span>
+                                <span th:if="${d.doctor != null}" class="badge bg-light border text-dark me-1" th:text="'Dr. ' + ${d.doctor.lastname}"></span>
+                                <span th:if="${d.course != null}" class="badge bg-light border text-dark me-1" th:text="'Course: ' + ${d.course.title}"></span>
+                                <span th:if="${d.human != null}" class="badge bg-light border text-dark me-1" th:text="${d.human.firstname + ' ' + d.human.lastname}"></span>
+                            </td>
+                            <td class="small text-muted" th:text="${d.tags != null ? d.tags : '—'}">—</td>
+                            <td class="text-end pe-3 text-nowrap">
+                                <a th:href="@{/documents/{id}/download(id=${d.id})}" target="_blank" class="btn btn-sm btn-outline-primary me-1" title="View / Download">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                <form th:action="@{/documents/{id}/auto-tag(id=${d.id})}" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary me-1" title="OCR / Auto-Tag">
+                                        <i class="bi bi-magic"></i>
+                                    </button>
+                                </form>
+                                <form th:action="@{/documents/{id}/delete(id=${d.id})}" method="post" class="d-inline" onsubmit="return confirm('Delete this document permanently?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        <tr th:if="${#lists.isEmpty(documents)}">
+                            <td colspan="7" class="text-center py-4 text-muted">No documents stored yet. Click <strong>Upload</strong> to add your first PDF or image.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- Upload Document Modal -->
+    <div class="modal fade" id="uploadDocModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form th:action="@{/documents/upload}" method="post" enctype="multipart/form-data" class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-cloud-upload me-2 text-success"></i>Upload Document to Vault</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold">File (PDF, JPG, PNG, WEBP, HEIC) *</label>
+                        <input type="file" name="file" class="form-control" required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Title (optional — defaults to filename)</label>
+                        <input type="text" name="title" class="form-control" placeholder="e.g. Kfz-Versicherung 2026" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Category</label>
+                        <select name="category" class="form-select">
+                            <option th:each="c : ${categories}" th:value="${c.name()}" th:text="${c.displayName}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Document Date</label>
+                        <input type="date" name="documentDate" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Expiry Date (optional)</label>
+                        <input type="date" name="expiryDate" class="form-control" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Reminder (days before)</label>
+                        <input type="number" name="reminderDaysBefore" class="form-control" value="30" min="0" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Issuer / Organization</label>
+                        <input type="text" name="issuer" class="form-control" placeholder="e.g. TÜV Süd, Allianz" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Tags (comma-separated)</label>
+                        <input type="text" name="tags" class="form-control" placeholder="warranty, laptop, tax" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Link Contract</label>
+                        <select name="contractId" class="form-select form-select-sm">
+                            <option value="">— None —</option>
+                            <option th:each="c : ${contracts}" th:value="${c.id}" th:text="${c.title}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Link Car</label>
+                        <select name="carId" class="form-select form-select-sm">
+                            <option value="">— None —</option>
+                            <option th:each="c : ${cars}" th:value="${c.id}" th:text="${c.name}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Link Doctor</label>
+                        <select name="doctorId" class="form-select form-select-sm">
+                            <option value="">— None —</option>
+                            <option th:each="d : ${doctors}" th:value="${d.id}" th:text="${d.firstname + ' ' + d.lastname}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Link Course</label>
+                        <select name="courseId" class="form-select form-select-sm">
+                            <option value="">— None —</option>
+                            <option th:each="c : ${courses}" th:value="${c.id}" th:text="${c.title}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Link Person</label>
+                        <select name="humanId" class="form-select form-select-sm">
+                            <option value="">— None —</option>
+                            <option th:each="h : ${humans}" th:value="${h.id}" th:text="${h.firstname + ' ' + h.lastname}"></option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="autoTag" value="true" id="autoTagCheck" checked />
+                            <label class="form-check-label small fw-semibold" for="autoTagCheck">
+                                Queue async OCR &amp; AI metadata auto-tagging (fills issuer, category, dates &amp; searchable text)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success fw-semibold"><i class="bi bi-upload me-1"></i>Save to Vault</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -26,11 +26,17 @@ import de.oberamsystems.slm.model.Course;
 import de.oberamsystems.slm.model.CourseRepository;
 import de.oberamsystems.slm.model.Human;
 import de.oberamsystems.slm.model.HumanRepository;
+import de.oberamsystems.slm.model.LabReport;
+import de.oberamsystems.slm.model.LabReportRepository;
+import de.oberamsystems.slm.model.LabResult;
+import de.oberamsystems.slm.model.LabResultRepository;
 import de.oberamsystems.slm.model.LearningPlan;
 import de.oberamsystems.slm.model.LearningPlanRepository;
 import de.oberamsystems.slm.model.LearningPlanTopic;
 import de.oberamsystems.slm.model.LectureNote;
 import de.oberamsystems.slm.model.LectureNoteRepository;
+import de.oberamsystems.slm.model.VaultDocument;
+import de.oberamsystems.slm.model.VaultDocumentRepository;
 import de.oberamsystems.slm.util.CourseComparator;
 
 @Service
@@ -64,6 +70,9 @@ public class GlobalSearchService {
 	private final ContractRepository contractRepo;
 	private final CalDavEventRepository calDavEventRepo;
 	private final CalDavTaskRepository calDavTaskRepo;
+	private final VaultDocumentRepository vaultDocumentRepo;
+	private final LabReportRepository labReportRepo;
+	private final LabResultRepository labResultRepo;
 
 	public GlobalSearchService(
 			HumanRepository humanRepo,
@@ -74,7 +83,10 @@ public class GlobalSearchService {
 			AccountingTransactionRepository accountingTxRepo,
 			ContractRepository contractRepo,
 			CalDavEventRepository calDavEventRepo,
-			CalDavTaskRepository calDavTaskRepo) {
+			CalDavTaskRepository calDavTaskRepo,
+			VaultDocumentRepository vaultDocumentRepo,
+			LabReportRepository labReportRepo,
+			LabResultRepository labResultRepo) {
 		this.humanRepo = humanRepo;
 		this.courseRepo = courseRepo;
 		this.lectureNoteRepo = lectureNoteRepo;
@@ -84,6 +96,9 @@ public class GlobalSearchService {
 		this.contractRepo = contractRepo;
 		this.calDavEventRepo = calDavEventRepo;
 		this.calDavTaskRepo = calDavTaskRepo;
+		this.vaultDocumentRepo = vaultDocumentRepo;
+		this.labReportRepo = labReportRepo;
+		this.labResultRepo = labResultRepo;
 	}
 
 	@Transactional(readOnly = true)
@@ -237,6 +252,48 @@ public class GlobalSearchService {
 			}
 		}
 		addIfNonEmpty(groups, "Calendar & Tasks", "bi-calendar3", calHits);
+
+		// 9. Personal Document Vault
+		List<SearchHit> docHits = vaultDocumentRepo.findAllByOrderByDocumentDateDescCreatedAtDesc().stream()
+				.filter(d -> matchesAny(needle, d.getTitle(), d.getIssuer(), d.getTags(), d.getOriginalFilename(), d.getExtractedText()))
+				.limit(max)
+				.map(d -> new SearchHit(
+						d.getTitle(),
+						joinNonBlank(" · ", d.getCategory().getDisplayName(), d.getIssuer(),
+								d.getDocumentDate() != null ? d.getDocumentDate().toString() : null),
+						"/documents?q=" + encodedQuery,
+						"Document"))
+				.toList();
+		addIfNonEmpty(groups, "Document Vault", "bi-folder2-open", docHits);
+
+		// 10. Health Lab Reports & Drug Levels
+		List<SearchHit> labHits = new ArrayList<>();
+		for (LabReport rep : labReportRepo.findAllByOrderByReportDateDescCreatedAtDesc()) {
+			if (labHits.size() >= max) {
+				break;
+			}
+			if (matchesAny(needle, rep.getTitle(), rep.getLabName(), rep.getNotes())) {
+				labHits.add(new SearchHit(
+						rep.getTitle(),
+						joinNonBlank(" · ", rep.getLabName(), rep.getReportDate().toString()),
+						"/health?tab=LABS",
+						"Lab Report"));
+			}
+		}
+		for (LabResult res : labResultRepo.findAllByOrderBySampleDateDescAnalyteNameAsc()) {
+			if (labHits.size() >= max) {
+				break;
+			}
+			if (matchesAny(needle, res.getAnalyteName(), res.getAnalyteKey(),
+					res.getMedication() != null ? res.getMedication().getName() : null)) {
+				labHits.add(new SearchHit(
+						res.getAnalyteName() + " (" + res.getFormattedValue() + ")",
+						res.getSampleDate().toString() + " · " + res.getCategory().getDisplayName(),
+						"/health?tab=LABS",
+						res.getFlag().getDisplayName()));
+			}
+		}
+		addIfNonEmpty(groups, "Health & Lab Results", "bi-heart-pulse", labHits);
 
 		int total = groups.stream().mapToInt(g -> g.items().size()).sum();
 		return new SearchResponse(query, total, groups);

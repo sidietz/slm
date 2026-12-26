@@ -16,7 +16,7 @@ public interface LearningPlanGenerationJobRepository extends JpaRepository<Learn
 	Optional<LearningPlanGenerationJob> findWithDetailsById(UUID id);
 
 	@EntityGraph(attributePaths = { "course", "resultPlan" })
-	List<LearningPlanGenerationJob> findByStatusInOrderByCreatedAtAsc(Collection<LearningPlanJobStatus> statuses);
+	List<LearningPlanGenerationJob> findByStatusInOrderByCreatedAtAsc(Collection<JobStatus> statuses);
 
 	@EntityGraph(attributePaths = { "course", "resultPlan" })
 	List<LearningPlanGenerationJob> findTop15ByOrderByCreatedAtDesc();

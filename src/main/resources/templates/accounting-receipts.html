@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: standard-head('Receipt OCR → Accounting')}"></head>
+<body class="bg-light">
+    <header th:replace="~{fragments/layout :: header('Receipt &amp; Invoice OCR', 'Upload receipt photos or PDFs, auto-extract merchant/VAT/totals via OCR + Bank Rules, and book directly into Accounting', 'bi bi-receipt-cutoff', 'theme-work', '/accounting', 'Accounting')}"></header>
+
+    <main class="container my-4 mb-5">
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i><span th:text="${successMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i><span th:text="${errorMessage}"></span>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+
+        <!-- Upload Card -->
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <form th:action="@{/accounting/receipts/upload}" method="post" enctype="multipart/form-data" class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Upload Receipt Photo or PDF (PDF, JPG, PNG, WEBP, HEIC)</label>
+                        <input type="file" name="file" class="form-control" required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" />
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="useAi" value="true" id="rcptUseAi" checked />
+                            <label class="form-check-label small fw-semibold" for="rcptUseAi">Use AI / Vision OCR</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-primary fw-semibold w-100">
+                            <i class="bi bi-cloud-upload me-1"></i>Scan &amp; Queue Receipt
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Active OCR Queue Banner -->
+        <div th:if="${jobsSnapshot.activeCount() > 0}" class="alert alert-info border-0 shadow-sm d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <i class="bi bi-cpu-fill me-2"></i>
+                <strong th:text="${jobsSnapshot.activeCount()} + ' receipt OCR job(s) running/queued'"></strong>
+            </div>
+            <a th:href="@{/jobs(jobType='RECEIPT_OCR')}" class="btn btn-sm btn-outline-primary">View Queue</a>
+        </div>
+
+        <!-- Draft Cards -->
+        <div th:each="d : ${drafts}" class="card border-0 shadow-sm mb-3">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <span class="fw-bold text-dark" th:text="${d.merchantName != null ? d.merchantName : (d.vaultDocument != null ? d.vaultDocument.originalFilename : 'Receipt')}">Merchant</span>
+                    <span class="badge ms-2" th:classappend="${d.status.badgeClass}" th:text="${d.status.displayName}">Needs Review</span>
+                    <span th:if="${d.matchedRuleName != null}" class="badge bg-info-subtle text-info-emphasis ms-1" th:text="'Rule: ' + ${d.matchedRuleName}"></span>
+                    <span th:if="${d.targetDomain != 'ACCOUNTING'}" class="badge bg-warning-subtle text-warning-emphasis ms-1" th:text="${d.targetDomain}"></span>
+                </div>
+                <div class="d-flex gap-2">
+                    <a th:if="${d.vaultDocument != null}" th:href="@{/documents/{id}/download(id=${d.vaultDocument.id})}" target="_blank" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-eye me-1"></i>Preview File
+                    </a>
+                    <a th:if="${d.targetDomain == 'REFUELING'}" th:href="@{/refuelings}" class="btn btn-sm btn-outline-warning">Refuelings</a>
+                    <a th:if="${d.targetDomain == 'CAR_EXPENSE'}" th:href="@{/car-expenses}" class="btn btn-sm btn-outline-warning">Car Expenses</a>
+                    <form th:if="${d.status.name() == 'NEEDS_REVIEW' or d.status.name() == 'FAILED'}" th:action="@{/accounting/receipts/{id}/discard(id=${d.id})}" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-sm btn-outline-secondary">Discard</button>
+                    </form>
+                </div>
+            </div>
+            <div class="card-body" th:if="${d.status.name() == 'NEEDS_REVIEW'}">
+                <form th:action="@{/accounting/receipts/{id}/book(id=${d.id})}" method="post" class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Date</label>
+                        <input type="date" name="entryDate" class="form-control form-control-sm" th:value="${d.receiptDate != null ? d.receiptDate : today}" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Merchant / Description</label>
+                        <input type="text" name="description" class="form-control form-control-sm" th:value="${d.merchantName != null ? d.merchantName : 'Receipt'}" required />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Amount (€)</label>
+                        <input type="number" step="0.01" name="amount" class="form-control form-control-sm" th:value="${d.totalAmount}" required />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold mb-1">Expense Account</label>
+                        <select name="expenseAccountId" class="form-select form-select-sm" required>
+                            <option th:each="a : ${expenseAccounts}" th:value="${a.id}" th:text="${a.fullName}"
+                                    th:selected="${d.suggestedExpenseAccount != null and d.suggestedExpenseAccount.equalsIgnoreCase(a.fullName)}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Payment Account</label>
+                        <select name="paymentAccountId" class="form-select form-select-sm" required>
+                            <option th:each="a : ${paymentAccounts}" th:value="${a.id}" th:text="${a.fullName}"
+                                    th:selected="${d.suggestedPaymentAccount != null and d.suggestedPaymentAccount.equalsIgnoreCase(a.fullName)}"></option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <input type="text" name="memo" class="form-control form-control-sm"
+                               th:value="${d.vatAmount != null ? ('VAT: ' + d.vatAmount + ' ' + d.currency) : ''}" placeholder="Optional memo / VAT note" />
+                    </div>
+                    <div class="col-md-3">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="taxRelevant" value="true" th:checked="${d.taxRelevant}" th:id="'tax-' + ${d.id}" />
+                            <label class="form-check-label small" th:for="'tax-' + ${d.id}">Flag Tax Relevant</label>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-sm btn-success fw-semibold w-100">
+                            <i class="bi bi-check2-circle me-1"></i>Book in Accounting
+                        </button>
+                    </div>
+                </form>
+            </div>
+            <div class="card-body small text-muted" th:if="${d.status.name() == 'BOOKED'}">
+                <i class="bi bi-check-circle-fill text-success me-1"></i>
+                Booked on <strong th:text="${d.receiptDate != null ? #temporals.format(d.receiptDate, 'dd.MM.yyyy') : '—'}"></strong>
+                for <strong th:text="${d.totalAmount != null ? (d.totalAmount + ' ' + d.currency) : '—'}"></strong>.
+                Receipt file attached to the accounting transaction.
+            </div>
+            <div class="card-body small text-danger" th:if="${d.status.name() == 'FAILED'}" th:text="${d.errorMessage}"></div>
+        </div>
+
+        <div th:if="${#lists.isEmpty(drafts)}" class="card border-0 shadow-sm p-4 text-center text-muted">
+            No receipt OCR drafts yet. Upload a receipt photo or invoice PDF above to extract and book it.
+        </div>
+    </main>
+
+    <footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

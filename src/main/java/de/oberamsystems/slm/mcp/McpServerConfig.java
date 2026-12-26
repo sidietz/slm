@@ -30,7 +30,9 @@ public class McpServerConfig {
 			McpBookTools bookTools,
 			McpCalendarTools calendarTools,
 			McpGiftTools giftTools,
-			McpDateTools dateTools) {
+			McpDateTools dateTools,
+			McpDocumentTools documentTools,
+			McpHealthTools healthTools) {
 
 		return MethodToolCallbackProvider.builder()
 				.toolObjects(
@@ -50,7 +52,9 @@ public class McpServerConfig {
 						bookTools,
 						calendarTools,
 						giftTools,
-						dateTools)
+						dateTools,
+						documentTools,
+						healthTools)
 				.build();
 	}
 
@@ -73,15 +77,17 @@ public class McpServerConfig {
 			McpBookTools bookTools,
 			McpCalendarTools calendarTools,
 			McpGiftTools giftTools,
-			McpDateTools dateTools) {
+			McpDateTools dateTools,
+			McpDocumentTools documentTools,
+			McpHealthTools healthTools) {
 
 		Map<ChatToolDomain, ToolCallback[]> map = new EnumMap<>(ChatToolDomain.class);
 		map.put(ChatToolDomain.ALL, slmMcpToolCallbackProvider.getToolCallbacks());
 		map.put(ChatToolDomain.CALENDAR_TASKS, callbacksFor(calendarTools, lifeEventTools, medicalTools));
-		map.put(ChatToolDomain.FINANCE_TAX, callbacksFor(accountingTools, taxTools, spendTools, giftTools, sessionTools));
-		map.put(ChatToolDomain.SESSIONS_WELLNESS, callbacksFor(sessionTools, wellnessTools, activityTools, bookTools, academicTools));
+		map.put(ChatToolDomain.FINANCE_TAX, callbacksFor(accountingTools, taxTools, spendTools, giftTools, sessionTools, documentTools));
+		map.put(ChatToolDomain.SESSIONS_WELLNESS, callbacksFor(sessionTools, wellnessTools, activityTools, bookTools, academicTools, healthTools));
 		map.put(ChatToolDomain.PEOPLE_MOBILITY, callbacksFor(
-				humanTools, lifeEventTools, giftTools, dateTools, medicalTools, vehicleTools, transitTools, droneTools));
+				humanTools, lifeEventTools, giftTools, dateTools, medicalTools, healthTools, vehicleTools, transitTools, droneTools));
 		return map;
 	}
 

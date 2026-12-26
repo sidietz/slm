@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,28 @@ public class AccountingAttachmentStorageService {
 		String safeOriginal = (originalName != null && !originalName.isBlank())
 				? Path.of(originalName).getFileName().toString()
 				: "receipt.pdf";
+		return storeBytes(transactionId, file.getBytes(), safeOriginal, file.getContentType());
+	}
+
+	@Transactional
+	public AccountingAttachment storeBytes(
+			UUID transactionId,
+			byte[] bytes,
+			String originalFilename,
+			@Nullable String contentType) throws IOException {
+		if (bytes == null || bytes.length == 0) {
+			throw new IllegalArgumentException("Uploaded receipt file must not be empty.");
+		}
+		AccountingTransaction tx = transactionRepo.findById(transactionId)
+				.orElseThrow(() -> new IllegalArgumentException("Transaction not found: " + transactionId));
+		if (tx.getBook() != null && tx.getBook().isClosed()) {
+			throw new IllegalStateException(
+					"Fiscal year " + tx.getBook().getFiscalYear() + " is closed and read-only.");
+		}
+
+		String safeOriginal = (originalFilename != null && !originalFilename.isBlank())
+				? Path.of(originalFilename).getFileName().toString()
+				: "receipt.pdf";
 		String ext = extractExtension(safeOriginal);
 		if (!ALLOWED_EXTENSIONS.contains(ext)) {
 			throw new IllegalArgumentException(
@@ -63,19 +86,18 @@ public class AccountingAttachmentStorageService {
 		Path targetPath = resolveSafePath(storedName);
 
 		Files.createDirectories(baseDir);
-		byte[] bytes = file.getBytes();
 		Files.write(targetPath, bytes);
 
-		String contentType = file.getContentType();
-		if (contentType == null || contentType.isBlank()) {
-			contentType = ext.equals(".pdf") ? "application/pdf" : "application/octet-stream";
+		String resolvedContentType = contentType;
+		if (resolvedContentType == null || resolvedContentType.isBlank()) {
+			resolvedContentType = ext.equals(".pdf") ? "application/pdf" : "application/octet-stream";
 		}
 
 		AccountingAttachment entity = new AccountingAttachment();
 		entity.setTransaction(tx);
 		entity.setOriginalFilename(safeOriginal);
 		entity.setStoredFilename(storedName);
-		entity.setContentType(contentType);
+		entity.setContentType(resolvedContentType);
 		entity.setFileSize(bytes.length);
 		return attachmentRepo.save(entity);
 	}
