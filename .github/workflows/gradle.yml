@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
     steps:
-    - uses: ikalnytskyi/action-setup-postgres@v7
+    - uses: ikalnytskyi/action-setup-postgres@v9
       id: postgres
       with:
         username: slm
