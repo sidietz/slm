@@ -11,6 +11,7 @@ import de.oberamsystems.slm.service.LearningPlanService;
 import de.oberamsystems.slm.util.CourseComparator;
 import de.oberamsystems.slm.util.DurationFormatter;
 import de.oberamsystems.slm.util.SemesterComparator;
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.converter.StringToOffsetDateTimeConverter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -148,7 +149,7 @@ public class McpAcademicTools {
 		ls.setCourse(course);
 		if (activityType != null && !activityType.isBlank()) {
 			try {
-				ls.setActivityType(LectureActivityType.valueOf(activityType.toUpperCase().trim()));
+				ls.setActivityType(LectureActivityType.valueOf(activityType.toUpperCase(Locale.ROOT).trim()));
 			} catch (IllegalArgumentException e) {
 				ls.setActivityType(LectureActivityType.LECTURE);
 			}
@@ -206,7 +207,7 @@ public class McpAcademicTools {
 		note.setTitle(title);
 		note.setContentMarkdown(markdownContent);
 		note.setLectureNumber(lectureNumber != null ? lectureNumber : 1);
-		note.setLectureDate(lectureDate != null ? LocalDate.parse(lectureDate) : LocalDate.now());
+		note.setLectureDate(lectureDate != null ? LocalDate.parse(lectureDate) : LocalDate.now(TimeZoneConfig.getZoneId()));
 		note.setKeyConcepts(keyConcepts);
 		note.setSummary(summary);
 		note.setHasHomework(hasHomework != null ? hasHomework : false);

@@ -2,6 +2,7 @@ package de.oberamsystems.slm.model;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
@@ -226,7 +227,7 @@ public class Course {
 
 	public boolean isNonAcademicCourse() {
 		if (semester == null) return false;
-		String upper = semester.trim().toUpperCase();
+		String upper = semester.trim().toUpperCase(Locale.ROOT);
 		return upper.equals("OTHER") || upper.equals("MOOC") || upper.equals("VHS") || upper.startsWith("COURSERA") || upper.startsWith("EDX");
 	}
 

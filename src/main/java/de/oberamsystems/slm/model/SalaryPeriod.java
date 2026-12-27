@@ -9,6 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,7 +44,7 @@ public class SalaryPeriod {
 	private @Nullable BigDecimal monthlyGross;
 
 	@Column(name = "valid_from", nullable = false)
-	private LocalDate validFrom = LocalDate.now();
+	private LocalDate validFrom = LocalDate.now(TimeZoneConfig.getZoneId());
 
 	@Column(name = "valid_to")
 	private @Nullable LocalDate validTo;

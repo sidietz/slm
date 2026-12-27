@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.ai.tool.annotation.Tool;
@@ -92,7 +93,7 @@ public class McpLifeEventTools {
 		Human human = humanRepo.findById(contactId)
 				.orElseThrow(() -> new IllegalArgumentException("Contact not found with ID: " + contactId));
 
-		EventType eventType = EventType.valueOf(type.toUpperCase());
+		EventType eventType = EventType.valueOf(type.toUpperCase(Locale.ROOT));
 		LocalDate date = LocalDate.parse(dateStr);
 
 		HumanEvent event = new HumanEvent(human, title, eventType, date);

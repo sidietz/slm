@@ -9,6 +9,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.DiaryEntry;
 import de.oberamsystems.slm.model.DiaryEntryRepository;
 
@@ -26,7 +27,7 @@ public class DiaryEntryController {
 	public String addDiaryEntry(@RequestParam(required = false) Long id, Model model) {
 		model.addAttribute("diaryentries", repo.findAll(Sort.by(Sort.Direction.DESC, "date")));
 		DiaryEntry g = new DiaryEntry();
-		g.setDate(LocalDate.now());
+		g.setDate(LocalDate.now(TimeZoneConfig.getZoneId()));
 		model.addAttribute("diaryentry", g);
 		return "diary";
 	}

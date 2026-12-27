@@ -33,7 +33,7 @@ public class McpDroneTools {
         List<Drone> drones;
         if (category != null && !category.isBlank()) {
             try {
-                DroneCategory cat = DroneCategory.valueOf(category.trim().toUpperCase());
+                DroneCategory cat = DroneCategory.valueOf(category.trim().toUpperCase(Locale.ROOT));
                 drones = droneRepository.findByCategoryOrderByNameAsc(cat);
             } catch (IllegalArgumentException e) {
                 drones = droneRepository.findAllByOrderByNameAsc();
@@ -75,7 +75,7 @@ public class McpDroneTools {
 
         Drone drone = new Drone();
         drone.setName(name);
-        drone.setCategory(DroneCategory.valueOf(category.trim().toUpperCase()));
+        drone.setCategory(DroneCategory.valueOf(category.trim().toUpperCase(Locale.ROOT)));
         drone.setWeightGrams(weightGrams);
         drone.setModelName(modelName);
         if (buyDate != null && !buyDate.isBlank()) {

@@ -1,6 +1,7 @@
 package de.oberamsystems.slm.model;
 
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -154,7 +155,7 @@ public abstract class Station {
 
 	public void setCountry(@Nullable String country) {
 		if (country != null) {
-			country = country.trim().toUpperCase();
+			country = country.trim().toUpperCase(Locale.ROOT);
 			if (!country.matches("^[A-Z]{2}$")) {
 				throw new IllegalArgumentException("Country must be a 2-letter ISO 3166 code: " + country);
 			}

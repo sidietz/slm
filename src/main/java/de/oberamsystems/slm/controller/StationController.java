@@ -2,6 +2,7 @@ package de.oberamsystems.slm.controller;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -83,7 +84,7 @@ public class StationController {
 			station.setPostalCode(postalCode);
 			station.setCity(city);
 			if (country != null && !country.isBlank()) {
-				station.setCountry(country.trim().toUpperCase());
+				station.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			}
 			station.setLatitude(latitude);
 			station.setLongitude(longitude);
@@ -143,7 +144,7 @@ public class StationController {
 			station.setPostalCode(postalCode != null ? postalCode.trim() : null);
 			station.setCity(city != null ? city.trim() : null);
 			if (country != null && !country.isBlank()) {
-				station.setCountry(country.trim().toUpperCase());
+				station.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			}
 			station.setLatitude(latitude);
 			station.setLongitude(longitude);

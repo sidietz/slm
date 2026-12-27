@@ -17,6 +17,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,8 @@ import de.oberamsystems.slm.model.TireType;
 
 @Service
 public class McpVehicleTools {
+
+	private static final Logger log = LoggerFactory.getLogger(McpVehicleTools.class);
 
 	@Autowired
 	private RefuelingRepository refuelingRepository;
@@ -163,18 +167,20 @@ public class McpVehicleTools {
 		}
 		if (fuelType != null) {
 			try {
-				r.setFuelType(FuelType.valueOf(fuelType.toUpperCase()));
-			} catch (IllegalArgumentException ignored) {
+				r.setFuelType(FuelType.valueOf(fuelType.toUpperCase(Locale.ROOT)));
+			} catch (IllegalArgumentException ex) {
+				log.warn("Ignoring unrecognized fuelType '{}': {}", fuelType, ex.getMessage());
 			}
 		}
 		if (fuelingType != null) {
 			try {
-				r.setFuelingType(FuelingType.valueOf(fuelingType.toUpperCase()));
-			} catch (IllegalArgumentException ignored) {
+				r.setFuelingType(FuelingType.valueOf(fuelingType.toUpperCase(Locale.ROOT)));
+			} catch (IllegalArgumentException ex) {
+				log.warn("Ignoring unrecognized fuelingType '{}': {}", fuelingType, ex.getMessage());
 			}
 		}
 		if (country != null && !country.isBlank()) {
-			r.setCountry(country.trim().toUpperCase());
+			r.setCountry(country.trim().toUpperCase(Locale.ROOT));
 		}
 
 		if (stationName != null && !stationName.isBlank()) {
@@ -212,13 +218,13 @@ public class McpVehicleTools {
 		List<Station> stations;
 		if (stationType != null && !stationType.isBlank()) {
 			try {
-				StationType st = StationType.valueOf(stationType.toUpperCase());
+				StationType st = StationType.valueOf(stationType.toUpperCase(Locale.ROOT));
 				stations = stationRepository.findByStationTypeOrderByNameAsc(st);
 			} catch (IllegalArgumentException e) {
 				stations = stationRepository.findAllByOrderByNameAsc();
 			}
 		} else if (country != null && !country.isBlank()) {
-			stations = stationRepository.findByCountryOrderByNameAsc(country.trim().toUpperCase());
+			stations = stationRepository.findByCountryOrderByNameAsc(country.trim().toUpperCase(Locale.ROOT));
 		} else {
 			stations = stationRepository.findAllByOrderByNameAsc();
 		}
@@ -262,18 +268,19 @@ public class McpVehicleTools {
 			cs.setBrand(brand);
 			cs.setOperator(operator);
 			cs.setCity(city);
-			if (country != null) cs.setCountry(country.trim().toUpperCase());
+			if (country != null) cs.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			saved = chargingStationRepository.save(cs);
 		} else {
 			GasStation gs = new GasStation();
 			gs.setName(name);
 			gs.setBrand(brand);
 			gs.setCity(city);
-			if (country != null) gs.setCountry(country.trim().toUpperCase());
+			if (country != null) gs.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			if (tankentankenId != null && !tankentankenId.isBlank()) {
 				try {
 					gs.setTankentankenId(UUID.fromString(tankentankenId.trim()));
-				} catch (IllegalArgumentException ignored) {
+				} catch (IllegalArgumentException ex) {
+					log.warn("Ignoring invalid tankentankenId UUID '{}': {}", tankentankenId, ex.getMessage());
 				}
 			}
 			saved = gasStationRepository.save(gs);

@@ -10,6 +10,7 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -45,7 +46,7 @@ public class AccountingScheduledTx {
 
 	@Column(name = "next_run_date", nullable = false, columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private LocalDate nextRunDate = LocalDate.now();
+	private LocalDate nextRunDate = LocalDate.now(TimeZoneConfig.getZoneId());
 
 	@Column(name = "end_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")

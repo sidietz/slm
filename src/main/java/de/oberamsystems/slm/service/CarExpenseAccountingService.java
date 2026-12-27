@@ -237,10 +237,10 @@ public class CarExpenseAccountingService {
 			return List.of();
 		}
 
-		// Map lower(fullName) -> primary suggested CarExpenseType (prefer deterministic enum order)
+		// Map lower(fullName) -> primary suggested CarExpenseType (prefer deterministic enum name order)
 		Map<String, CarExpenseType> suggestedTypeByFullName = new HashMap<>();
 		mappings.stream()
-				.sorted(Comparator.comparing(m -> m.getExpenseType().ordinal()))
+				.sorted(Comparator.comparing(m -> m.getExpenseType().name()))
 				.forEach(m -> suggestedTypeByFullName.putIfAbsent(
 						m.getAccountFullName().trim().toLowerCase(Locale.ROOT),
 						m.getExpenseType()));

@@ -2,17 +2,17 @@
 
 Complete audit of all **81 warnings** reported by `:compileJava` (ErrorProne `2.51.0` + NullAway `0.14.3` + `javac`) on `v0.0.5-a`, clustered into 4 action tiers.
 
-| Tier | Count | Share | Recommended Action |
+| Tier | Count | Share | Status / Recommended Action |
 |---|---:|---:|---|
-| **1. Critical** | **2** | 2.5% | Fix immediately (only remaining NullAway violation + `@Deprecated(forRemoval = true)` API) |
-| **2. Should Fix** | **57** | 70.4% | Fix next (real UTC/midnight timezone bugs, Turkish/non-Latin locale bugs, silent MCP validation swallow, fragile enum ordinal) |
+| **1. Critical** | **2** | 2.5% | ✅ Done (`v0.0.5-a`) — 0 `[NullAway]` and 0 `[removal]` warnings remaining |
+| **2. Should Fix** | **57** | 70.4% | ✅ Done (`v0.0.5-a`) — 0 `[JavaTimeDefaultTimeZone]`, `[StringCaseLocaleUsage]`, `[EnumOrdinal]`, `[BoxingComparator]` warnings remaining (`79 → 22` warnings) |
 | **3. Could Fix** | **15** | 18.5% | Optional cleanup (dead code, minor style & Java 27 modernization) |
 | **4. Won't Fix (incl. False Positives)** | **7** | 8.6% | Intentional idioms / legacy `java.sql.Date` entity coupling (leave as-is or add explanatory comment / `@SuppressWarnings`) |
-| **Total** | **81** | **100%** | — |
+| **Total** | **81** | **100%** | **59 fixed (`v0.0.5-a`), 22 remaining** |
 
 ---
 
-## 1. Critical (`2` warnings)
+## 1. Critical (`2` warnings) — ✅ Done (`v0.0.5-a`)
 
 Must be addressed — directly impacts null safety and forward compatibility with the next Spring AI release.
 
@@ -23,7 +23,7 @@ Must be addressed — directly impacts null safety and forward compatibility wit
 
 ---
 
-## 2. Should Fix (`57` warnings)
+## 2. Should Fix (`57` warnings) — ✅ Done (`v0.0.5-a`)
 
 Genuine correctness, determinism, and observability issues with low-risk, mechanical fixes.
 

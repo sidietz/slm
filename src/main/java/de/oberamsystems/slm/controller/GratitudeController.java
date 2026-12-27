@@ -11,6 +11,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Gratitude;
 import de.oberamsystems.slm.model.GratitudeRepository;
 
@@ -26,7 +27,7 @@ public class GratitudeController {
 	public String addGratitude(@RequestParam(required = false) Long id, Model model) {
 		model.addAttribute("gratitudes", repo.findAll(Sort.by(Sort.Direction.DESC, "date")));
 		Gratitude g = new Gratitude();
-		g.setDate(LocalDate.now());
+		g.setDate(LocalDate.now(TimeZoneConfig.getZoneId()));
 		model.addAttribute("gratitude", g);
 		return "gratitudes";
 	}

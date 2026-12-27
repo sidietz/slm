@@ -136,7 +136,7 @@ public class SessionController {
 		} else {
 			filteredSessions = rangeSessions.stream()
 					.filter(s -> {
-						String simpleName = s.getClass().getSimpleName().replace("Session", "").toUpperCase();
+						String simpleName = s.getClass().getSimpleName().replace("Session", "").toUpperCase(Locale.ROOT);
 						return simpleName.equalsIgnoreCase(type);
 					})
 					.collect(Collectors.toList());
@@ -145,7 +145,7 @@ public class SessionController {
 		// Determine contextual labels for KPI header cards
 		String kpiDurationTitle;
 		String kpiRatingTitle;
-		String normalizedType = type.toUpperCase();
+		String normalizedType = type.toUpperCase(Locale.ROOT);
 
 		if ("SPORT".equals(normalizedType)) {
 			kpiDurationTitle = "Active Training Time";
@@ -225,7 +225,7 @@ public class SessionController {
 		}
 
 		model.addAttribute("sessions", filteredSessions);
-		model.addAttribute("activeType", type.toUpperCase());
+		model.addAttribute("activeType", type.toUpperCase(Locale.ROOT));
 		model.addAttribute("activeRange", activeTimeRange.name());
 		model.addAttribute("timeRanges", de.oberamsystems.slm.util.SessionTimeRange.values());
 		model.addAttribute("rangeWindowLabel", activeTimeRange.formatWindow(nowZoned));

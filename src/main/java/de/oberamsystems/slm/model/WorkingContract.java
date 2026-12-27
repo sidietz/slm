@@ -9,6 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -35,7 +36,7 @@ public class WorkingContract {
 	private String title = "";
 
 	@Column(name = "start_date", nullable = false)
-	private LocalDate startDate = LocalDate.now();
+	private LocalDate startDate = LocalDate.now(TimeZoneConfig.getZoneId());
 
 	@Column(name = "end_date")
 	private @Nullable LocalDate endDate;

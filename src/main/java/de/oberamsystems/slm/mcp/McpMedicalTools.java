@@ -78,16 +78,16 @@ public class McpMedicalTools {
 			@ToolParam(description = "Keyword to search (speciality, doctor name, or city)", required = false) String query) {
 
 		List<Doctor> all = doctorRepo.findAll();
-		String q = (query != null) ? query.trim().toLowerCase() : "";
+		String q = (query != null) ? query.trim().toLowerCase(Locale.ROOT) : "";
 
 		List<Doctor> matched = all.stream()
 				.filter(d -> {
 					if (q.isEmpty()) return true;
-					String fn = d.getFirstname() != null ? d.getFirstname().toLowerCase() : "";
-					String ln = d.getLastname() != null ? d.getLastname().toLowerCase() : "";
-					String city = d.getCity() != null ? d.getCity().toLowerCase() : "";
+					String fn = d.getFirstname() != null ? d.getFirstname().toLowerCase(Locale.ROOT) : "";
+					String ln = d.getLastname() != null ? d.getLastname().toLowerCase(Locale.ROOT) : "";
+					String city = d.getCity() != null ? d.getCity().toLowerCase(Locale.ROOT) : "";
 					String spec = (d.getSpeciality() != null && d.getSpeciality().getTitle() != null)
-							? d.getSpeciality().getTitle().toLowerCase() : "";
+							? d.getSpeciality().getTitle().toLowerCase(Locale.ROOT) : "";
 					return fn.contains(q) || ln.contains(q) || city.contains(q) || spec.contains(q);
 				})
 				.sorted(Comparator.comparing(Doctor::getLastname, Comparator.nullsLast(Comparator.naturalOrder())))

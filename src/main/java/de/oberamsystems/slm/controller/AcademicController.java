@@ -207,7 +207,7 @@ public class AcademicController {
 		Course course = courseRepo.findById(courseId).orElseThrow(() -> new IllegalArgumentException("Course not found: " + courseId));
 		LectureNote note = new LectureNote();
 		note.setCourse(course);
-		note.setLectureDate(LocalDate.now());
+		note.setLectureDate(LocalDate.now(TimeZoneConfig.getZoneId()));
 
 		if (sessionId != null) {
 			lectureSessionRepo.findById(sessionId).ifPresent(s -> {

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Mood;
 import de.oberamsystems.slm.model.MoodRepository;
 
@@ -28,7 +29,7 @@ public class MoodController {
 	public String addMoods(@RequestParam(required = false) Long id, Model model) {
 		model.addAttribute("moods", repo.findAll(Sort.by(Sort.Direction.DESC, "date")));
 		Mood m = new Mood();
-		m.setDate(LocalDate.now());
+		m.setDate(LocalDate.now(TimeZoneConfig.getZoneId()));
 		model.addAttribute("mood", m);
 		return "moods";
 	}
