@@ -42,6 +42,7 @@ public class TrainLineComparator implements Comparator<TrainLine> {
 						return numCmp;
 					}
 				} catch (NumberFormatException ignored) {
+					// Line number exceeds long range; fall back to case-insensitive string comparison.
 				}
 			} else if (numStr1 != null) {
 				return -1;

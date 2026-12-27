@@ -27,6 +27,7 @@ public class StringToOffsetDateTimeConverter implements Converter<String, @Nulla
 		try {
 			return OffsetDateTime.parse(trimmed);
 		} catch (DateTimeParseException ignored) {
+			// Not an OffsetDateTime; fall through to LocalDateTime parser.
 		}
 
 		// 2. Try LocalDateTime parse (e.g. HTML5 datetime-local "2026-10-24T14:30" or "2026-10-24T14:30:00")
@@ -34,6 +35,7 @@ public class StringToOffsetDateTimeConverter implements Converter<String, @Nulla
 			LocalDateTime ldt = LocalDateTime.parse(trimmed);
 			return ldt.atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
 		} catch (DateTimeParseException ignored) {
+			// Not a LocalDateTime; fall through to LocalDate parser.
 		}
 
 		// 3. Fallback for pure LocalDate string "2026-10-24"
@@ -41,6 +43,7 @@ public class StringToOffsetDateTimeConverter implements Converter<String, @Nulla
 			LocalDate ld = LocalDate.parse(trimmed);
 			return ld.atStartOfDay(TimeZoneConfig.getZoneId()).toOffsetDateTime();
 		} catch (DateTimeParseException ignored) {
+			// Not a LocalDate either; throw IllegalArgumentException below.
 		}
 
 		throw new IllegalArgumentException("Cannot parse '" + source + "' into OffsetDateTime");

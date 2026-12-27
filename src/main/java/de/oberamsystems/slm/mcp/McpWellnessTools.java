@@ -101,6 +101,7 @@ public class McpWellnessTools {
 			Long id = Long.parseLong(habitIdentifier);
 			targetHabit = habitRepo.findById(id).orElse(null);
 		} catch (NumberFormatException ignored) {
+			// Identifier is not numeric; fall back to case-insensitive habit name lookup below.
 		}
 
 		if (targetHabit == null) {
