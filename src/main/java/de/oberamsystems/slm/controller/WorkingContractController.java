@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.CareInsuranceType;
 import de.oberamsystems.slm.model.Employer;
 import de.oberamsystems.slm.model.EmployerRepository;
@@ -77,7 +78,7 @@ public class WorkingContractController {
 		model.addAttribute("careInsuranceTypes", CareInsuranceType.values());
 		model.addAttribute("pensionInsuranceTypes", PensionInsuranceType.values());
 		model.addAttribute("specialPaymentTypes", SpecialPaymentType.values());
-		model.addAttribute("today", LocalDate.now());
+		model.addAttribute("today", LocalDate.now(TimeZoneConfig.getZoneId()));
 		return "working-contracts";
 	}
 
@@ -182,7 +183,7 @@ public class WorkingContractController {
 			@PathVariable UUID id,
 			@RequestParam boolean active,
 			RedirectAttributes redirectAttributes) {
-		contractService.setContractActive(id, active, active ? null : LocalDate.now());
+		contractService.setContractActive(id, active, active ? null : LocalDate.now(TimeZoneConfig.getZoneId()));
 		redirectAttributes.addFlashAttribute("successMessage", active ? "Contract reactivated." : "Contract ended / deactivated.");
 		return "redirect:/working-contracts";
 	}

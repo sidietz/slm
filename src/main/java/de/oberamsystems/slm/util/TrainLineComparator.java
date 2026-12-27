@@ -1,6 +1,7 @@
 package de.oberamsystems.slm.util;
 
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,8 +24,8 @@ public class TrainLineComparator implements Comparator<TrainLine> {
 		Matcher m2 = PATTERN.matcher(s2);
 
 		if (m1.matches() && m2.matches()) {
-			String prefix1 = m1.group(1).toUpperCase();
-			String prefix2 = m2.group(1).toUpperCase();
+			String prefix1 = m1.group(1).toUpperCase(Locale.ROOT);
+			String prefix2 = m2.group(1).toUpperCase(Locale.ROOT);
 			int prefixCmp = prefix1.compareTo(prefix2);
 			if (prefixCmp != 0) {
 				return prefixCmp;
@@ -41,6 +42,7 @@ public class TrainLineComparator implements Comparator<TrainLine> {
 						return numCmp;
 					}
 				} catch (NumberFormatException ignored) {
+					// Line number exceeds long range; fall back to case-insensitive string comparison.
 				}
 			} else if (numStr1 != null) {
 				return -1;

@@ -2,6 +2,7 @@ package de.oberamsystems.slm.controller;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -15,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import de.oberamsystems.slm.model.ChargingPoint;
-import de.oberamsystems.slm.model.ChargingPointRepository;
 import de.oberamsystems.slm.model.ChargingStation;
 import de.oberamsystems.slm.model.ChargingStationRepository;
 import de.oberamsystems.slm.model.GasStation;
@@ -32,18 +32,15 @@ public class StationController {
 	private final StationRepository stationRepository;
 	private final GasStationRepository gasStationRepository;
 	private final ChargingStationRepository chargingStationRepository;
-	private final ChargingPointRepository chargingPointRepository;
 	private final PointRepository pointRepository;
 
 	public StationController(StationRepository stationRepository,
 							 GasStationRepository gasStationRepository,
 							 ChargingStationRepository chargingStationRepository,
-							 ChargingPointRepository chargingPointRepository,
 							 PointRepository pointRepository) {
 		this.stationRepository = stationRepository;
 		this.gasStationRepository = gasStationRepository;
 		this.chargingStationRepository = chargingStationRepository;
-		this.chargingPointRepository = chargingPointRepository;
 		this.pointRepository = pointRepository;
 	}
 
@@ -83,7 +80,7 @@ public class StationController {
 			station.setPostalCode(postalCode);
 			station.setCity(city);
 			if (country != null && !country.isBlank()) {
-				station.setCountry(country.trim().toUpperCase());
+				station.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			}
 			station.setLatitude(latitude);
 			station.setLongitude(longitude);
@@ -143,7 +140,7 @@ public class StationController {
 			station.setPostalCode(postalCode != null ? postalCode.trim() : null);
 			station.setCity(city != null ? city.trim() : null);
 			if (country != null && !country.isBlank()) {
-				station.setCountry(country.trim().toUpperCase());
+				station.setCountry(country.trim().toUpperCase(Locale.ROOT));
 			}
 			station.setLatitude(latitude);
 			station.setLongitude(longitude);

@@ -101,6 +101,7 @@ public class McpWellnessTools {
 			Long id = Long.parseLong(habitIdentifier);
 			targetHabit = habitRepo.findById(id).orElse(null);
 		} catch (NumberFormatException ignored) {
+			// Identifier is not numeric; fall back to case-insensitive habit name lookup below.
 		}
 
 		if (targetHabit == null) {
@@ -136,7 +137,7 @@ public class McpWellnessTools {
 			@ToolParam(description = "Stress level from 1 (relaxed) to 5 (very stressed)") int stress,
 			@ToolParam(description = "Date in format YYYY-MM-DD (optional, defaults to today)", required = false) String dateStr) {
 
-		LocalDate date = (dateStr != null && !dateStr.trim().isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now();
+		LocalDate date = (dateStr != null && !dateStr.trim().isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now(TimeZoneConfig.getZoneId());
 
 		Mood mood = new Mood();
 		mood.setDate(date);
@@ -160,7 +161,7 @@ public class McpWellnessTools {
 			@ToolParam(description = "Description of what you are grateful for") String description,
 			@ToolParam(description = "Date in format YYYY-MM-DD (optional, defaults to today)", required = false) String dateStr) {
 
-		LocalDate date = (dateStr != null && !dateStr.trim().isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now();
+		LocalDate date = (dateStr != null && !dateStr.trim().isEmpty()) ? LocalDate.parse(dateStr) : LocalDate.now(TimeZoneConfig.getZoneId());
 
 		Gratitude gratitude = new Gratitude();
 		gratitude.setDate(date);

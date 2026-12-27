@@ -139,7 +139,7 @@ public class BookController {
 		if (rs.getStart() != null && rs.getEnd() != null) {
 			Duration dur = Duration.between(rs.getStart(), rs.getEnd());
 			long netMins = Math.max(1, dur.toMinutes() - (breakMinutes != null ? breakMinutes : 0));
-			long pages = rs.getEndPageCount() - rs.getStartPageCount();
+			long pages = (long) rs.getEndPageCount() - rs.getStartPageCount();
 			if (pages > 0) {
 				float readingSpeed = ((float) pages / (float) netMins) * 60.0F;
 				rs.setReadingSpeed(readingSpeed);

@@ -6,6 +6,7 @@ import org.hibernate.annotations.Formula;
 import org.jspecify.annotations.Nullable;
 import org.springframework.format.annotation.DateTimeFormat;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.*;
 
 @Entity
@@ -87,7 +88,7 @@ public class Contract {
 		if (!isActive) {
 			return ContractStatus.TERMINATED;
 		}
-		LocalDate today = LocalDate.now();
+		LocalDate today = LocalDate.now(TimeZoneConfig.getZoneId());
 		if (isCanceled) {
 			if (terminationDate != null && today.isAfter(terminationDate)) {
 				return ContractStatus.TERMINATED;

@@ -1,6 +1,6 @@
 package de.oberamsystems.slm.model;
 
-import java.util.Date;
+import java.time.LocalDate;
 
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.JdbcType;
@@ -20,11 +20,11 @@ public class Human {
 	private String lastname;
 	@Column(name = "birthday", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private Date birthday;
+	private LocalDate birthday;
 	
 	@Column(name = "death_date", columnDefinition = "DATE")
 	@DateTimeFormat(pattern = "yyyy-MM-dd")
-	private @Nullable Date deathDate;
+	private @Nullable LocalDate deathDate;
 	
 	@Enumerated(EnumType.STRING)
 	@JdbcType(value = PostgreSQLEnumJdbcType.class)
@@ -48,7 +48,7 @@ public class Human {
 	public Human() {
 	}
 
-	public Human(@Nullable Long id, String firstname, String lastname, Date birthday, HumanCategory category) {
+	public Human(@Nullable Long id, String firstname, String lastname, LocalDate birthday, HumanCategory category) {
 		super();
 		this.id = id;
 		this.firstname = firstname;
@@ -92,19 +92,19 @@ public class Human {
 		return getFullName();
 	}
 
-	public Date getBirthday() {
+	public LocalDate getBirthday() {
 		return birthday;
 	}
 
-	public void setBirthday(Date birthday) {
+	public void setBirthday(LocalDate birthday) {
 		this.birthday = birthday;
 	}
 
-	public @Nullable Date getDeathDate() {
+	public @Nullable LocalDate getDeathDate() {
 		return deathDate;
 	}
 
-	public void setDeathDate(@Nullable Date deathDate) {
+	public void setDeathDate(@Nullable LocalDate deathDate) {
 		this.deathDate = deathDate;
 	}
 

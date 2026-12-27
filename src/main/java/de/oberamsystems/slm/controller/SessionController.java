@@ -15,8 +15,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -29,8 +27,6 @@ import de.oberamsystems.slm.util.DurationFormatter;
 
 @Controller
 public class SessionController {
-
-	private static final Logger log = LoggerFactory.getLogger(SessionController.class);
 
 	@Autowired
 	private SessionRepository sessionRepo;
@@ -136,7 +132,7 @@ public class SessionController {
 		} else {
 			filteredSessions = rangeSessions.stream()
 					.filter(s -> {
-						String simpleName = s.getClass().getSimpleName().replace("Session", "").toUpperCase();
+						String simpleName = s.getClass().getSimpleName().replace("Session", "").toUpperCase(Locale.ROOT);
 						return simpleName.equalsIgnoreCase(type);
 					})
 					.collect(Collectors.toList());
@@ -145,7 +141,7 @@ public class SessionController {
 		// Determine contextual labels for KPI header cards
 		String kpiDurationTitle;
 		String kpiRatingTitle;
-		String normalizedType = type.toUpperCase();
+		String normalizedType = type.toUpperCase(Locale.ROOT);
 
 		if ("SPORT".equals(normalizedType)) {
 			kpiDurationTitle = "Active Training Time";
@@ -225,7 +221,7 @@ public class SessionController {
 		}
 
 		model.addAttribute("sessions", filteredSessions);
-		model.addAttribute("activeType", type.toUpperCase());
+		model.addAttribute("activeType", type.toUpperCase(Locale.ROOT));
 		model.addAttribute("activeRange", activeTimeRange.name());
 		model.addAttribute("timeRanges", de.oberamsystems.slm.util.SessionTimeRange.values());
 		model.addAttribute("rangeWindowLabel", activeTimeRange.formatWindow(nowZoned));
@@ -419,7 +415,7 @@ public class SessionController {
 		initializeSessionStatus(session, breakMinutes);
 		if (session.getStart() != null && session.getEnd() != null) {
 			long minutes = Math.max(1, Duration.between(session.getStart(), session.getEnd()).toMinutes() - breakMinutes);
-			long pages = session.getEndPageCount() - session.getStartPageCount();
+			long pages = (long) session.getEndPageCount() - session.getStartPageCount();
 			if (pages > 0) {
 				session.setReadingSpeed(((float) pages / (float) minutes) * 60.0F);
 			}

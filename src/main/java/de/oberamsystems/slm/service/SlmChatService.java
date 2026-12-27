@@ -49,6 +49,7 @@ public class SlmChatService {
 			int activeToolCount) {
 	}
 
+	private final ChatClient defaultChatClient;
 	private final Map<ChatToolDomain, ChatClient> domainChatClients;
 	private final ChatProperties chatProperties;
 	private final Map<ChatToolDomain, ToolCallback[]> domainToolCallbacks;
@@ -79,14 +80,22 @@ public class SlmChatService {
 		Map<ChatToolDomain, ToolCallback[]> resolved = new EnumMap<>(ChatToolDomain.class);
 		Map<ChatToolDomain, ChatClient> clients = new EnumMap<>(ChatToolDomain.class);
 		ToolCallback[] allCallbacks = slmMcpToolCallbackProvider.getToolCallbacks();
+		ChatClient baseClient = ChatClient.builder(chatModel)
+				.defaultTools((Object[]) allCallbacks)
+				.build();
 		for (ChatToolDomain domain : ChatToolDomain.values()) {
 			ToolCallback[] specific = chatToolDomainCallbacks.get(domain);
-			ToolCallback[] effective = specific != null ? specific : allCallbacks;
-			resolved.put(domain, effective);
-			clients.put(domain, ChatClient.builder(chatModel)
-					.defaultToolCallbacks(effective)
-					.build());
+			if (specific != null) {
+				resolved.put(domain, specific);
+				clients.put(domain, ChatClient.builder(chatModel)
+						.defaultTools((Object[]) specific)
+						.build());
+			} else {
+				resolved.put(domain, allCallbacks);
+				clients.put(domain, baseClient);
+			}
 		}
+		this.defaultChatClient = baseClient;
 		this.domainToolCallbacks = resolved;
 		this.domainChatClients = clients;
 	}
@@ -109,7 +118,10 @@ public class SlmChatService {
 		String systemPrompt = buildSystemPrompt(effectiveDomain);
 
 		try {
-			ChatClient client = domainChatClients.getOrDefault(effectiveDomain, domainChatClients.get(ChatToolDomain.ALL));
+			ChatClient client = domainChatClients.get(effectiveDomain);
+			if (client == null) {
+				client = defaultChatClient;
+			}
 			@Nullable String assistantContent = client.prompt()
 					.system(systemPrompt)
 					.messages(springMessages)

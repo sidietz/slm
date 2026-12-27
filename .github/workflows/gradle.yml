@@ -19,6 +19,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgis/postgis:19-3.7-alpine
+        env:
+          POSTGRES_USER: slm
+          POSTGRES_PASSWORD: N0m1596.
+          POSTGRES_DB: slm
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U slm -d slm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
     - uses: ikalnytskyi/action-setup-postgres@v9
       id: postgres
@@ -35,24 +49,20 @@ jobs:
       with:
         java-version: '27-ea'
         distribution: 'temurin'
-    - name: cd in slm folder
-      run: cd ..
-    - name: checkout code
-      run: git clone https://github.com/sidietz/slm.git
-    - run: cd slm
-    - env:
-        PGSERVICE: "${{ steps.postgres.outputs.service-name }}"
-      run: psql -c "ALTER USER slm WITH PASSWORD 'N0m1596.'"
-    - env:
-        PGSERVICE: "${{ steps.postgres.outputs.service-name }}"
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '9.8.2'
+    - name: Verify init.sql against PostGIS
+      env:
         PGPASSWORD: N0m1596.
-      run: PGPASSWORD=N0m1596. psql -h localhost -U slm -d slm -a -f slm/init.sql
+      run: |
+        command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+        psql -v ON_ERROR_STOP=1 -h localhost -U slm -d slm -f init.sql
     - name: Copy mail.properties
-      run: cp slm/src/main/resources/default-mail.properties slm/src/main/resources/mail.properties
-    # Configure Gradle for optimal use in GitHub Actions, including caching of downloaded dependencies.
-    # See: https://github.com/gradle/actions/blob/main/setup-gradle/README.md
-    - name: Build with Gradle 9.0
-      run: cd slm && gradle build --stacktrace
+      run: cp src/main/resources/default-mail.properties src/main/resources/mail.properties
+    - name: Build & Test with Gradle
+      run: gradle build -x jacocoTestReport --stacktrace
 
   dependency-submission:
 

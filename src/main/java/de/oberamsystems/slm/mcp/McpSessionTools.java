@@ -179,7 +179,7 @@ public class McpSessionTools {
 			@ToolParam(description = "Maximum number of sessions to return (default 10)", required = false) Integer limit) {
 
 		int max = (limit != null && limit > 0) ? limit : 10;
-		String cat = (category != null && !category.trim().isEmpty()) ? category.trim().toUpperCase() : "ALL";
+		String cat = (category != null && !category.trim().isEmpty()) ? category.trim().toUpperCase(Locale.ROOT) : "ALL";
 
 		List<Session> all = sessionRepo.findAll();
 		all.sort(Comparator.comparing(Session::getStart, Comparator.nullsLast(Comparator.reverseOrder())));
@@ -329,7 +329,7 @@ public class McpSessionTools {
 			@ToolParam(description = "Project name, activity description, or title", required = false) String titleOrProject,
 			@ToolParam(description = "Optional notes or reflections", required = false) String comment) {
 
-		String type = (sessionType != null ? sessionType.trim().toUpperCase() : "WORKING");
+		String type = (sessionType != null ? sessionType.trim().toUpperCase(Locale.ROOT) : "WORKING");
 		OffsetDateTime now = OffsetDateTime.now(TimeZoneConfig.getZoneId()).truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
 		Session s;
 

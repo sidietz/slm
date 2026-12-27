@@ -21,19 +21,13 @@ public class McpDroneTools {
     @Autowired
     private DroneFlightRepository droneFlightRepository;
 
-    @Autowired
-    private ManufacturerRepository manufacturerRepository;
-
-    @Autowired
-    private VendorRepository vendorRepository;
-
     @Tool(description = "List all registered UAVs (drones) with category, weight, and flight metrics.")
     public List<Map<String, Object>> listDrones(
             @ToolParam(description = "Optional category filter: C0, C1, C2, C3, C4", required = false) String category) {
         List<Drone> drones;
         if (category != null && !category.isBlank()) {
             try {
-                DroneCategory cat = DroneCategory.valueOf(category.trim().toUpperCase());
+                DroneCategory cat = DroneCategory.valueOf(category.trim().toUpperCase(Locale.ROOT));
                 drones = droneRepository.findByCategoryOrderByNameAsc(cat);
             } catch (IllegalArgumentException e) {
                 drones = droneRepository.findAllByOrderByNameAsc();
@@ -75,7 +69,7 @@ public class McpDroneTools {
 
         Drone drone = new Drone();
         drone.setName(name);
-        drone.setCategory(DroneCategory.valueOf(category.trim().toUpperCase()));
+        drone.setCategory(DroneCategory.valueOf(category.trim().toUpperCase(Locale.ROOT)));
         drone.setWeightGrams(weightGrams);
         drone.setModelName(modelName);
         if (buyDate != null && !buyDate.isBlank()) {

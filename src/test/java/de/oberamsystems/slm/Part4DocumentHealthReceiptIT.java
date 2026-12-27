@@ -139,6 +139,7 @@ public class Part4DocumentHealthReceiptIT extends AbstractIntegrationTest {
 	private final List<UUID> createdBiometrics = new ArrayList<>();
 	private final List<UUID> createdVaccinations = new ArrayList<>();
 	private final List<UUID> createdReceiptDrafts = new ArrayList<>();
+	private final List<UUID> createdSplitIds = new ArrayList<>();
 	private final List<UUID> createdTransactions = new ArrayList<>();
 	private final List<UUID> createdAccounts = new ArrayList<>();
 	private final List<UUID> createdRules = new ArrayList<>();
@@ -156,12 +157,11 @@ public class Part4DocumentHealthReceiptIT extends AbstractIntegrationTest {
 		for (UUID id : createdReceiptDrafts) {
 			try { receiptDraftRepo.deleteById(id); } catch (Exception ignored) {}
 		}
+		for (UUID splitId : createdSplitIds) {
+			try { taxItemRepo.findByAccountingSplitId(splitId).ifPresent(taxItemRepo::delete); } catch (Exception ignored) {}
+		}
 		for (UUID txId : createdTransactions) {
 			try {
-				taxItemRepo.findAll().stream()
-						.filter(ti -> ti.getAccountingSplit() != null && ti.getAccountingSplit().getTransaction() != null
-								&& txId.equals(ti.getAccountingSplit().getTransaction().getId()))
-						.forEach(taxItemRepo::delete);
 				accountingService.deleteTransaction(txId);
 			} catch (Exception ignored) {}
 		}
@@ -378,6 +378,11 @@ public class Part4DocumentHealthReceiptIT extends AbstractIntegrationTest {
 				expenseAcc.getId(), bankAcc.getId(), new BigDecimal("49.90"), "VAT 7.97", true);
 		assertNotNull(tx.getId());
 		createdTransactions.add(tx.getId());
+		tx.getSplits().forEach(s -> {
+			if (s.getId() != null) {
+				createdSplitIds.add(s.getId());
+			}
+		});
 		assertEquals(2, tx.getSplits().size());
 		assertFalse(attachmentRepo.findByTransactionIdOrderByUploadedAtDesc(tx.getId()).isEmpty());
 

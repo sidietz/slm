@@ -1,9 +1,11 @@
 package de.oberamsystems.slm.controller;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.ui.ConcurrentModel;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -53,7 +55,7 @@ public class IndexControllerTest {
         Human h = new Human();
         h.setFirstname("Simon");
         h.setLastname("Dietz");
-        h.setBirthday(new java.util.Date());
+        h.setBirthday(LocalDate.now(TimeZoneConfig.getZoneId()));
         when(humanRepo.findFirstByOrderByDaysUntilBirthdayAsc()).thenReturn(h);
         
         MeditationSession ms = new MeditationSession();

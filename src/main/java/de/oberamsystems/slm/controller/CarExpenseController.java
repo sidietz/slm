@@ -10,13 +10,12 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
@@ -28,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.Car;
 import de.oberamsystems.slm.model.CarExpense;
 import de.oberamsystems.slm.model.CarExpenseAccountMapping;
@@ -41,8 +41,6 @@ import de.oberamsystems.slm.service.CarExpenseAccountingService;
 
 @Controller
 public class CarExpenseController {
-
-	private static final Logger log = LoggerFactory.getLogger(CarExpenseController.class);
 
 	private final CarExpenseRepository expenseRepository;
 	private final CarRepository carRepository;
@@ -69,7 +67,7 @@ public class CarExpenseController {
 		List<Car> cars = carRepository.findAll(Sort.by(Sort.Direction.ASC, "name"));
 		model.addAttribute("cars", cars);
 		model.addAttribute("expenseTypes", Arrays.asList(CarExpenseType.values()));
-		model.addAttribute("currentTab", tab.toUpperCase());
+		model.addAttribute("currentTab", tab.toUpperCase(Locale.ROOT));
 
 		Car selectedCar = null;
 		if (carId != null) {
@@ -291,7 +289,7 @@ public class CarExpenseController {
 		double purchasePrice = car.getPurchasePrice();
 		double sellPrice = car.getSellPrice();
 		double residualVal = car.getResidualValue() != null ? car.getResidualValue() : 0.0;
-		LocalDate purchaseDate = car.getPurchaseDate() != null ? car.getPurchaseDate() : LocalDate.now().minusYears(1);
+		LocalDate purchaseDate = car.getPurchaseDate() != null ? car.getPurchaseDate() : LocalDate.now(TimeZoneConfig.getZoneId()).minusYears(1);
 		LocalDate targetSellDate = car.getTargetSellDate();
 
 		double totalDepreciationPotential;
@@ -303,7 +301,7 @@ public class CarExpenseController {
 			totalDepreciationPotential = Math.max(0.0, purchasePrice - residualVal);
 			if (targetSellDate != null && targetSellDate.isAfter(purchaseDate)) {
 				long totalLifespanDays = Math.max(1, ChronoUnit.DAYS.between(purchaseDate, targetSellDate));
-				long elapsedDays = Math.max(0, ChronoUnit.DAYS.between(purchaseDate, LocalDate.now()));
+				long elapsedDays = Math.max(0, ChronoUnit.DAYS.between(purchaseDate, LocalDate.now(TimeZoneConfig.getZoneId())));
 				double fractionElapsed = Math.min(1.0, (double) elapsedDays / totalLifespanDays);
 				realizedDepreciation = totalDepreciationPotential * fractionElapsed;
 			} else {
@@ -408,7 +406,7 @@ public class CarExpenseController {
 		double purchasePrice = car.getPurchasePrice();
 		double residualValue = car.getResidualValue() != null ? car.getResidualValue() : 0.0;
 
-		LocalDate purchaseDate = car.getPurchaseDate() != null ? car.getPurchaseDate() : LocalDate.now().minusYears(1);
+		LocalDate purchaseDate = car.getPurchaseDate() != null ? car.getPurchaseDate() : LocalDate.now(TimeZoneConfig.getZoneId()).minusYears(1);
 		LocalDate targetSellDate = car.getTargetSellDate();
 		double horizonYears = 5.0;
 		if (targetSellDate != null && targetSellDate.isAfter(purchaseDate)) {
@@ -511,7 +509,7 @@ public class CarExpenseController {
 		double variableExpenseCostPerKm = 0.0;
 		double annualCredits = 0.0;
 
-		long elapsedDays = Math.max(30, ChronoUnit.DAYS.between(purchaseDate, LocalDate.now()));
+		long elapsedDays = Math.max(30, ChronoUnit.DAYS.between(purchaseDate, LocalDate.now(TimeZoneConfig.getZoneId())));
 		double elapsedYears = Math.max(0.25, (double) elapsedDays / 365.25);
 
 		double variableExpensesSum = 0.0;
@@ -572,9 +570,7 @@ public class CarExpenseController {
 			// Find approximate intersection year
 			double diffSlope = slopeB - slopeA;
 			if (Math.abs(diffSlope) > 1e-4) {
-				// CostA(0) approx: if initial capital difference
-				double initDiff = (b.purchasePrice - a.purchasePrice) * 0.1; // small dampener
-				double t = (costA1 - costB1) / (diffSlope);
+				double t = (costA1 - costB1) / diffSlope;
 				if (t >= 0.5 && t <= 10.0) {
 					return Math.round(t * 10.0) / 10.0;
 				}

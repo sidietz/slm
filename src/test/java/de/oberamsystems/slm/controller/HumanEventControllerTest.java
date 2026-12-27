@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ui.ConcurrentModel;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.EventType;
 import de.oberamsystems.slm.model.Human;
 import de.oberamsystems.slm.model.HumanCategory;
@@ -70,7 +71,7 @@ public class HumanEventControllerTest {
 
 	@Test
 	void testSaveEvent() {
-		Human h = new Human(1L, "Max", "Mustermann", new java.util.Date(), HumanCategory.FAMILY);
+		Human h = new Human(1L, "Max", "Mustermann", LocalDate.now(TimeZoneConfig.getZoneId()), HumanCategory.FAMILY);
 		when(humanRepo.existsById(1L)).thenReturn(true);
 		HumanEvent event = new HumanEvent(h, "25th Anniversary", EventType.WEDDING_ANNIVERSARY, LocalDate.of(2001, 6, 15));
 

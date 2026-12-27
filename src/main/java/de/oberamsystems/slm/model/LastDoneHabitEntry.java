@@ -20,17 +20,13 @@ public class LastDoneHabitEntry {
 	public LastDoneHabitEntry(@Nullable Long id, @Nullable Object date, @Nullable String difference) {
 		super();
 		this.id = id;
-		if (date instanceof Instant instant) {
-			this.date = instant.atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
-		} else if (date instanceof OffsetDateTime odt) {
-			this.date = odt.atZoneSameInstant(TimeZoneConfig.getZoneId()).toOffsetDateTime();
-		} else if (date instanceof LocalDateTime ldt) {
-			this.date = ldt.atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
-		} else if (date instanceof java.sql.Timestamp ts) {
-			this.date = ts.toInstant().atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
-		} else {
-			this.date = null;
-		}
+		this.date = switch (date) {
+			case Instant instant -> instant.atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+			case OffsetDateTime odt -> odt.atZoneSameInstant(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+			case LocalDateTime ldt -> ldt.atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+			case java.sql.Timestamp ts -> ts.toInstant().atZone(TimeZoneConfig.getZoneId()).toOffsetDateTime();
+			case null, default -> null;
+		};
 		this.difference = difference;
 	}
 

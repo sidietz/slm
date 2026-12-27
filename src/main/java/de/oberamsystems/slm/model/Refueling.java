@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.util.Currency;
+import java.util.Locale;
 import java.util.UUID;
 
 import de.oberamsystems.slm.config.TimeZoneConfig;
@@ -220,7 +221,7 @@ public class Refueling {
 
 	public void setCurrency(String currency) {
 		if (currency != null) {
-			currency = currency.trim().toUpperCase();
+			currency = currency.trim().toUpperCase(Locale.ROOT);
 			Currency.getInstance(currency); // validates ISO 4217
 		}
 		this.currency = currency != null ? currency : "EUR";
@@ -264,7 +265,7 @@ public class Refueling {
 
 	public void setCountry(@Nullable String country) {
 		if (country != null) {
-			country = country.trim().toUpperCase();
+			country = country.trim().toUpperCase(Locale.ROOT);
 			if (!country.matches("^[A-Z]{2}$")) {
 				throw new IllegalArgumentException("Country must be a 2-letter ISO 3166 code: " + country);
 			}

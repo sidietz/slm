@@ -1,5 +1,6 @@
 package de.oberamsystems.slm;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +67,7 @@ public class DashboardAndManagementIT extends AbstractIntegrationTest {
         Human human = new Human();
         human.setFirstname("Karin");
         human.setLastname("Muster");
-        human.setBirthday(java.sql.Date.valueOf(LocalDate.now().plusDays(5)));
+        human.setBirthday(LocalDate.now(TimeZoneConfig.getZoneId()).plusDays(5));
         human.setCategory(HumanCategory.FRIEND);
         human = humanRepository.saveAndFlush(human);
 

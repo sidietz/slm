@@ -2,6 +2,7 @@ package de.oberamsystems.utils;
 
 import org.junit.jupiter.api.Test;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -15,6 +16,13 @@ class UtilsTest {
         LocalDateTime ldt = LocalDateTime.of(2026, 8, 26, 17, 45);
         String result = Utils.LocalDateTimeToString(ldt);
         assertEquals("26.08.2026 17:45", result);
+    }
+
+    @Test
+    void testLocalDateToString() {
+        LocalDate ld = LocalDate.of(2026, 8, 26);
+        assertEquals("26.08.2026", Utils.LocalDateTimeToString(ld));
+        assertEquals("", Utils.LocalDateTimeToString((LocalDate) null));
     }
 
     @Test

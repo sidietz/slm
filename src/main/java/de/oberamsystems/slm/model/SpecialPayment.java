@@ -9,6 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -37,7 +38,7 @@ public class SpecialPayment {
 	private SpecialPaymentType paymentType = SpecialPaymentType.BONUS;
 
 	@Column(name = "payment_date", nullable = false)
-	private LocalDate paymentDate = LocalDate.now();
+	private LocalDate paymentDate = LocalDate.now(TimeZoneConfig.getZoneId());
 
 	@Column(name = "gross_amount", nullable = false, precision = 12, scale = 2)
 	private BigDecimal grossAmount = BigDecimal.ZERO;

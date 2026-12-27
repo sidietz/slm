@@ -29,6 +29,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountType;
 import de.oberamsystems.slm.model.AccountingAccount;
 import de.oberamsystems.slm.model.AccountingAccountRepository;
@@ -341,7 +342,7 @@ public class AccountingGnuCashXmlService {
 				return LocalDate.parse(tsDate.substring(0, 10));
 			}
 		}
-		return LocalDate.now();
+		return LocalDate.now(TimeZoneConfig.getZoneId());
 	}
 
 	static BigDecimal parseFraction(@Nullable String raw) {

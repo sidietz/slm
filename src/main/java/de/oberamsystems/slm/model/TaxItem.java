@@ -10,6 +10,7 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import org.jspecify.annotations.Nullable;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,7 +31,7 @@ public class TaxItem {
 	private @Nullable UUID id;
 
 	@Column(name = "tax_year", nullable = false)
-	private int taxYear = LocalDate.now().getYear();
+	private int taxYear = LocalDate.now(TimeZoneConfig.getZoneId()).getYear();
 
 	@Enumerated(EnumType.STRING)
 	@JdbcType(PostgreSQLEnumJdbcType.class)
@@ -42,7 +43,7 @@ public class TaxItem {
 	private @Nullable AccountingSplit accountingSplit;
 
 	@Column(name = "entry_date", nullable = false)
-	private LocalDate entryDate = LocalDate.now();
+	private LocalDate entryDate = LocalDate.now(TimeZoneConfig.getZoneId());
 
 	@Column(name = "amount", nullable = false, precision = 14, scale = 2)
 	private BigDecimal amount = BigDecimal.ZERO;

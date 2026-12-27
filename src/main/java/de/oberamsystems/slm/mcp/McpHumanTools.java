@@ -1,6 +1,5 @@
 package de.oberamsystems.slm.mcp;
 
-import java.sql.Date;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,11 +61,11 @@ public class McpHumanTools {
 			@ToolParam(description = "Optional death date in format YYYY-MM-DD", required = false) @Nullable String deathDateStr) {
 
 		HumanCategory cat = HumanCategory.valueOf(category.trim().toUpperCase(Locale.ROOT));
-		Date birthday = Date.valueOf(LocalDate.parse(birthdayStr.trim()));
+		LocalDate birthday = LocalDate.parse(birthdayStr.trim());
 
 		Human human = new Human(null, firstname.trim(), lastname.trim(), birthday, cat);
 		if (deathDateStr != null && !deathDateStr.isBlank()) {
-			human.setDeathDate(Date.valueOf(LocalDate.parse(deathDateStr.trim())));
+			human.setDeathDate(LocalDate.parse(deathDateStr.trim()));
 		}
 
 		human = humanRepo.save(human);
