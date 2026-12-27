@@ -16,8 +16,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
@@ -43,8 +41,6 @@ import de.oberamsystems.slm.service.CarExpenseAccountingService;
 
 @Controller
 public class CarExpenseController {
-
-	private static final Logger log = LoggerFactory.getLogger(CarExpenseController.class);
 
 	private final CarExpenseRepository expenseRepository;
 	private final CarRepository carRepository;
@@ -574,9 +570,7 @@ public class CarExpenseController {
 			// Find approximate intersection year
 			double diffSlope = slopeB - slopeA;
 			if (Math.abs(diffSlope) > 1e-4) {
-				// CostA(0) approx: if initial capital difference
-				double initDiff = (b.purchasePrice - a.purchasePrice) * 0.1; // small dampener
-				double t = (costA1 - costB1) / (diffSlope);
+				double t = (costA1 - costB1) / diffSlope;
 				if (t >= 0.5 && t <= 10.0) {
 					return Math.round(t * 10.0) / 10.0;
 				}

@@ -15,8 +15,6 @@ import java.time.temporal.ChronoUnit;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import java.util.*;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -24,8 +22,6 @@ import org.springframework.web.bind.annotation.*;
 
 @Controller
 public class AcademicController {
-
-	private static final Logger log = LoggerFactory.getLogger(AcademicController.class);
 
 	@Autowired
 	private CourseRepository courseRepo;

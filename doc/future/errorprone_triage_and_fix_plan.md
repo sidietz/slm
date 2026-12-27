@@ -6,9 +6,9 @@ Complete audit of all **81 warnings** reported by `:compileJava` (ErrorProne `2.
 |---|---:|---:|---|
 | **1. Critical** | **2** | 2.5% | ✅ Done (`v0.0.5-a`) — 0 `[NullAway]` and 0 `[removal]` warnings remaining |
 | **2. Should Fix** | **57** | 70.4% | ✅ Done (`v0.0.5-a`) — 0 `[JavaTimeDefaultTimeZone]`, `[StringCaseLocaleUsage]`, `[EnumOrdinal]`, `[BoxingComparator]` warnings remaining (`79 → 22` warnings) |
-| **3. Could Fix** | **15** | 18.5% | Optional cleanup (dead code, minor style & Java 27 modernization) |
+| **3. Could Fix** | **15** | 18.5% | ✅ Done (`v0.0.5-a`) — 0 `[UnusedVariable]`, `[IntLongMath]`, `[VariableNameSameAsType]`, `[JavaDurationGetSecondsToToSeconds]`, `[IfChainToSwitch]`, `[StringSplitter]`, `[UnnecessaryParentheses]` warnings remaining (`22 → 7` warnings) |
 | **4. Won't Fix (incl. False Positives)** | **7** | 8.6% | Intentional idioms / legacy `java.sql.Date` entity coupling (leave as-is or add explanatory comment / `@SuppressWarnings`) |
-| **Total** | **81** | **100%** | **59 fixed (`v0.0.5-a`), 22 remaining** |
+| **Total** | **81** | **100%** | **74 fixed (`v0.0.5-a`), 7 Won't Fix remaining** |
 
 ---
 
@@ -36,7 +36,7 @@ Genuine correctness, determinism, and observability issues with low-risk, mechan
 
 ---
 
-## 3. Could Fix (`15` warnings)
+## 3. Could Fix (`15` warnings) — ✅ Done (`v0.0.5-a`)
 
 Low-impact hygiene, dead code removal, and minor Java modernization. Safe and quick to clean up in the same pass if desired.
 

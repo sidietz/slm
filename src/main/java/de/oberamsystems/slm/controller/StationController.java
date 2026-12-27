@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import de.oberamsystems.slm.model.ChargingPoint;
-import de.oberamsystems.slm.model.ChargingPointRepository;
 import de.oberamsystems.slm.model.ChargingStation;
 import de.oberamsystems.slm.model.ChargingStationRepository;
 import de.oberamsystems.slm.model.GasStation;
@@ -33,18 +32,15 @@ public class StationController {
 	private final StationRepository stationRepository;
 	private final GasStationRepository gasStationRepository;
 	private final ChargingStationRepository chargingStationRepository;
-	private final ChargingPointRepository chargingPointRepository;
 	private final PointRepository pointRepository;
 
 	public StationController(StationRepository stationRepository,
 							 GasStationRepository gasStationRepository,
 							 ChargingStationRepository chargingStationRepository,
-							 ChargingPointRepository chargingPointRepository,
 							 PointRepository pointRepository) {
 		this.stationRepository = stationRepository;
 		this.gasStationRepository = gasStationRepository;
 		this.chargingStationRepository = chargingStationRepository;
-		this.chargingPointRepository = chargingPointRepository;
 		this.pointRepository = pointRepository;
 	}
 

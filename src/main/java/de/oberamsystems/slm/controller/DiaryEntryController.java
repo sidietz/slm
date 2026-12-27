@@ -33,13 +33,13 @@ public class DiaryEntryController {
 	}
 	
 	@PostMapping("/diary")
-	public String submitDiaryEntry(@ModelAttribute DiaryEntry DiaryEntry, Model model) {
+	public String submitDiaryEntry(@ModelAttribute DiaryEntry diaryEntry, Model model) {
 		model.addAttribute("diaryentries", repo.findAll(Sort.by(Sort.Direction.DESC, "date")));
-		if (DiaryEntry.getId() != null && (DiaryEntry.getId() <= 0 || !repo.existsById(DiaryEntry.getId()))) {
-			DiaryEntry.setId(null);
+		if (diaryEntry.getId() != null && (diaryEntry.getId() <= 0 || !repo.existsById(diaryEntry.getId()))) {
+			diaryEntry.setId(null);
 		}
-		repo.save(DiaryEntry);
-		model.addAttribute("diaryentries", DiaryEntry);
+		repo.save(diaryEntry);
+		model.addAttribute("diaryentries", diaryEntry);
 		return "redirect:/diary";
 	}
 }

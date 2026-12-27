@@ -11,7 +11,7 @@ public final class DurationFormatter {
 		if (duration == null) {
 			return "0m";
 		}
-		long totalSeconds = Math.abs(duration.getSeconds());
+		long totalSeconds = Math.abs(duration.toSeconds());
 		long hours = totalSeconds / 3600;
 		long minutes = (totalSeconds % 3600) / 60;
 

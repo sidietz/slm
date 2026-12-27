@@ -21,12 +21,6 @@ public class McpDroneTools {
     @Autowired
     private DroneFlightRepository droneFlightRepository;
 
-    @Autowired
-    private ManufacturerRepository manufacturerRepository;
-
-    @Autowired
-    private VendorRepository vendorRepository;
-
     @Tool(description = "List all registered UAVs (drones) with category, weight, and flight metrics.")
     public List<Map<String, Object>> listDrones(
             @ToolParam(description = "Optional category filter: C0, C1, C2, C3, C4", required = false) String category) {
