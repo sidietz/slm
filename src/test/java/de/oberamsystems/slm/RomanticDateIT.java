@@ -17,8 +17,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
 import java.math.BigDecimal;
-import java.sql.Date;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -73,7 +73,7 @@ public class RomanticDateIT extends AbstractIntegrationTest {
 
 	@Test
 	void testRomanticDateCrudFilteringDurationAndLevels() throws Exception {
-		Human partner = humanRepo.saveAndFlush(new Human(null, "Elena", "Muster", Date.valueOf("1995-07-14"), HumanCategory.PARTNER));
+		Human partner = humanRepo.saveAndFlush(new Human(null, "Elena", "Muster", LocalDate.of(1995, 7, 14), HumanCategory.PARTNER));
 		Point point = pointRepo.saveAndFlush(new Point(null, "Osteria Italiana", "Schwabing", 48.155, 11.582, false));
 
 		// 1. Create a completed dinner date (Level 3, Rating 5, 2h 30m)
@@ -192,7 +192,7 @@ public class RomanticDateIT extends AbstractIntegrationTest {
 
 	@Test
 	void testNavigationLinksAndMcpDateTools() throws Exception {
-		Human partner = humanRepo.saveAndFlush(new Human(null, "Sophie", "Bauer", Date.valueOf("1994-02-20"), HumanCategory.PARTNER));
+		Human partner = humanRepo.saveAndFlush(new Human(null, "Sophie", "Bauer", LocalDate.of(1994, 2, 20), HumanCategory.PARTNER));
 
 		mockMvc.perform(get("/human-management"))
 				.andExpect(status().isOk())

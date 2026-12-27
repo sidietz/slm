@@ -1,6 +1,5 @@
 package de.oberamsystems.slm;
 
-import java.sql.Date;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import de.oberamsystems.slm.config.TimeZoneConfig;
@@ -126,7 +125,7 @@ public class McpServerIT extends AbstractIntegrationTest {
 		contact.setFirstname("Max");
 		contact.setLastname("Mustermann");
 		contact.setCategory(HumanCategory.FAMILY);
-		contact.setBirthday(Date.valueOf("1990-06-15"));
+		contact.setBirthday(LocalDate.of(1990, 6, 15));
 		contact = humanRepo.saveAndFlush(contact);
 
 		HumanEvent birthday = new HumanEvent(contact, "Max Birthday", EventType.BIRTHDAY, LocalDate.of(1990, 6, 15));

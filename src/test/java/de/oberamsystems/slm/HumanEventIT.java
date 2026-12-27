@@ -1,6 +1,5 @@
 package de.oberamsystems.slm;
 
-import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -52,8 +51,8 @@ public class HumanEventIT extends AbstractIntegrationTest {
 		grandpa.setFirstname("Hans");
 		grandpa.setLastname("Mustermann");
 		grandpa.setCategory(HumanCategory.FAMILY);
-		grandpa.setBirthday(Date.valueOf("1940-05-10"));
-		grandpa.setDeathDate(Date.valueOf("2020-11-15"));
+		grandpa.setBirthday(LocalDate.of(1940, 5, 10));
+		grandpa.setDeathDate(LocalDate.of(2020, 11, 15));
 		grandpa = humanRepo.saveAndFlush(grandpa);
 
 		entityManager.clear();
@@ -80,7 +79,7 @@ public class HumanEventIT extends AbstractIntegrationTest {
 		partner.setFirstname("Erika");
 		partner.setLastname("Mustermann");
 		partner.setCategory(HumanCategory.FAMILY);
-		partner.setBirthday(Date.valueOf("1945-08-20"));
+		partner.setBirthday(LocalDate.of(1945, 8, 20));
 		partner = humanRepo.saveAndFlush(partner);
 
 		grandpa = humanRepo.findById(grandpa.getId()).orElseThrow();
@@ -157,7 +156,7 @@ public class HumanEventIT extends AbstractIntegrationTest {
 				.apply(springSecurity())
 				.build();
 
-		Human contact = humanRepo.saveAndFlush(new Human(null, "Grace", "Hopper", Date.valueOf("1906-12-09"), HumanCategory.FRIEND));
+		Human contact = humanRepo.saveAndFlush(new Human(null, "Grace", "Hopper", LocalDate.of(1906, 12, 9), HumanCategory.FRIEND));
 
 		// 1. Submit event via modal form with empty id and explicit humanId
 		mockMvc.perform(post("/human-events")

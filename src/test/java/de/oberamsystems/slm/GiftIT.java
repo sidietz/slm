@@ -17,7 +17,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.webAppContextSetup;
 
 import java.math.BigDecimal;
-import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -74,8 +73,8 @@ public class GiftIT extends AbstractIntegrationTest {
 
 	@Test
 	void testGiftCrudFilteringAndStatusWorkflow() throws Exception {
-		Human alice = humanRepo.saveAndFlush(new Human(null, "Alice", "Wonder", Date.valueOf("1992-04-12"), HumanCategory.PARTNER));
-		Human bob = humanRepo.saveAndFlush(new Human(null, "Bob", "Builder", Date.valueOf("1988-09-20"), HumanCategory.FRIEND));
+		Human alice = humanRepo.saveAndFlush(new Human(null, "Alice", "Wonder", LocalDate.of(1992, 4, 12), HumanCategory.PARTNER));
+		Human bob = humanRepo.saveAndFlush(new Human(null, "Bob", "Builder", LocalDate.of(1988, 9, 20), HumanCategory.FRIEND));
 		Vendor vendor = new Vendor();
 		vendor.setName("LEGO Store");
 		vendor = vendorRepo.saveAndFlush(vendor);
@@ -189,7 +188,7 @@ public class GiftIT extends AbstractIntegrationTest {
 
 	@Test
 	void testNavigationLinksAndMcpGiftTools() throws Exception {
-		Human mom = humanRepo.saveAndFlush(new Human(null, "Clara", "Dietz", Date.valueOf("1965-03-10"), HumanCategory.FAMILY));
+		Human mom = humanRepo.saveAndFlush(new Human(null, "Clara", "Dietz", LocalDate.of(1965, 3, 10), HumanCategory.FAMILY));
 
 		// Navigation links on /human-management and /humans
 		mockMvc.perform(get("/human-management"))

@@ -154,7 +154,7 @@ public class SocialAndPeopleIT extends AbstractIntegrationTest {
         human.setFirstname("Marie");
         human.setLastname("Curie");
         human.setCategory(HumanCategory.FRIEND);
-        human.setBirthday(java.sql.Date.valueOf("1867-11-07"));
+        human.setBirthday(LocalDate.of(1867, 11, 7));
         human = humanRepository.saveAndFlush(human);
         Long humanId = human.getId();
 
@@ -186,7 +186,7 @@ public class SocialAndPeopleIT extends AbstractIntegrationTest {
         human.setFirstname("Pierre");
         human.setLastname("Curie");
         human.setCategory(HumanCategory.FAMILY);
-        human.setBirthday(java.sql.Date.valueOf("1859-05-15"));
+        human.setBirthday(LocalDate.of(1859, 5, 15));
         human = humanRepository.saveAndFlush(human);
 
         HumanEvent event = new HumanEvent();
@@ -290,10 +290,10 @@ public class SocialAndPeopleIT extends AbstractIntegrationTest {
 
     @Test
     void testHumansSortedByLastnameAscThenFirstnameAsc() throws Exception {
-        humanRepository.saveAndFlush(new Human(null, "Zoe", "Zimmer", java.sql.Date.valueOf("1990-01-01"), HumanCategory.FRIEND));
-        humanRepository.saveAndFlush(new Human(null, "Clara", "Bauer", java.sql.Date.valueOf("1985-06-15"), HumanCategory.FAMILY));
-        humanRepository.saveAndFlush(new Human(null, "Anna", "Bauer", java.sql.Date.valueOf("1992-11-20"), HumanCategory.FAMILY));
-        humanRepository.saveAndFlush(new Human(null, "Max", "albrecht", java.sql.Date.valueOf("1988-03-10"), HumanCategory.COLLEAGUE));
+        humanRepository.saveAndFlush(new Human(null, "Zoe", "Zimmer", LocalDate.of(1990, 1, 1), HumanCategory.FRIEND));
+        humanRepository.saveAndFlush(new Human(null, "Clara", "Bauer", LocalDate.of(1985, 6, 15), HumanCategory.FAMILY));
+        humanRepository.saveAndFlush(new Human(null, "Anna", "Bauer", LocalDate.of(1992, 11, 20), HumanCategory.FAMILY));
+        humanRepository.saveAndFlush(new Human(null, "Max", "albrecht", LocalDate.of(1988, 3, 10), HumanCategory.COLLEAGUE));
 
         entityManager.flush();
         entityManager.clear();

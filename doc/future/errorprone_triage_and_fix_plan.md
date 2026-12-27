@@ -7,8 +7,8 @@ Complete audit of all **81 warnings** reported by `:compileJava` (ErrorProne `2.
 | **1. Critical** | **2** | 2.5% | ✅ Done (`v0.0.5-a`) — 0 `[NullAway]` and 0 `[removal]` warnings remaining |
 | **2. Should Fix** | **57** | 70.4% | ✅ Done (`v0.0.5-a`) — 0 `[JavaTimeDefaultTimeZone]`, `[StringCaseLocaleUsage]`, `[EnumOrdinal]`, `[BoxingComparator]` warnings remaining (`79 → 22` warnings) |
 | **3. Could Fix** | **15** | 18.5% | ✅ Done (`v0.0.5-a`) — 0 `[UnusedVariable]`, `[IntLongMath]`, `[VariableNameSameAsType]`, `[JavaDurationGetSecondsToToSeconds]`, `[IfChainToSwitch]`, `[StringSplitter]`, `[UnnecessaryParentheses]` warnings remaining (`22 → 7` warnings) |
-| **4. Won't Fix (incl. False Positives)** | **7** | 8.6% | ✅ 5 `[EmptyCatch]` documented (`v0.0.5-a`); 2 `[JavaUtilDate]` deferred for later `Human` `LocalDate` migration (`7 → 2` warnings) |
-| **Total** | **81** | **100%** | **79 resolved (`v0.0.5-a`), 2 deferred** |
+| **4. Won't Fix (incl. False Positives)** | **7** | 8.6% | ✅ All 7 resolved (`v0.0.5-a`): 5 `[EmptyCatch]` documented + 2 `[JavaUtilDate]` resolved by migrating `Human` to `LocalDate` (`7 → 0` warnings) |
+| **Total** | **81** | **100%** | **81 / 81 resolved (`v0.0.5-a`), 0 warnings remaining 🎉** |
 
 ---
 
@@ -59,7 +59,7 @@ Intentional idioms or out-of-scope legacy entity migrations.
 | Rule | Count | Affected Files | Rationale |
 |---|---:|---|---|
 | **`[EmptyCatch]` (intentional fallback probes)** — ✅ Resolved (`v0.0.5-a`) | 5 | [`StringToOffsetDateTimeConverter.java:29,36,43`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/converter/StringToOffsetDateTimeConverter.java#L29), [`McpWellnessTools.java:103`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpWellnessTools.java#L103), [`TrainLineComparator.java:43`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/util/TrainLineComparator.java#L43) | **False positive / intentional control-flow idiom**: sequential date-format parsing (`OffsetDateTime` → `LocalDateTime` → `LocalDate`, throwing `IllegalArgumentException` if all fail), numeric-ID vs. name probe in `recordHabitCompleted`, and numeric vs. lexicographic fallback in `TrainLineComparator`. *(Note: adding an inline explanatory comment inside each empty catch block satisfies ErrorProne if you prefer a 0-warning build log without changing behavior.)* |
-| **`[JavaUtilDate]`** — Deferred | 2 | [`McpHumanTools.java:102,103`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpHumanTools.java#L102) | Triggered because `Human.birthday` and `Human.deathDate` are `java.sql.Date` (subclass of `java.util.Date`). Calling `.toString()` on `java.sql.Date` safely outputs `YYYY-MM-DD`. Migrating `Human` to `java.time.LocalDate` touches JPA, `@Formula`, Thymeleaf templates, and multiple tests—belongs in a separate dedicated refactor, not a warning cleanup pass. |
+| **`[JavaUtilDate]`** — ✅ Resolved (`v0.0.5-a`, `Human` migrated to `LocalDate`) | 2 | [`McpHumanTools.java:102,103`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpHumanTools.java#L102) | Triggered because `Human.birthday` and `Human.deathDate` are `java.sql.Date` (subclass of `java.util.Date`). Calling `.toString()` on `java.sql.Date` safely outputs `YYYY-MM-DD`. Migrating `Human` to `java.time.LocalDate` touches JPA, `@Formula`, Thymeleaf templates, and multiple tests—belongs in a separate dedicated refactor, not a warning cleanup pass. |
 
 ---
 

@@ -52,12 +52,12 @@
                                         <span class="fw-semibold text-dark" th:text="${human.fullName}">Full Name</span>
                                     </td>
                                     <td class="text-muted small">
-                                        <span th:text="${human.birthday != null ? #dates.format(human.birthday, 'dd.MM.yyyy') : '—'}">01.01.1980</span>
+                                        <span th:text="${human.birthday != null ? #temporals.format(human.birthday, 'dd.MM.yyyy') : '—'}">01.01.1980</span>
                                         <span th:if="${human.birthday != null and !human.isDeceased()}" class="text-secondary small d-block" th:text="'(' + ${human.age} + ' yrs)'"></span>
                                     </td>
                                     <td>
                                         <span th:if="${human.isDeceased()}" class="badge bg-secondary-subtle text-secondary border border-secondary px-2 py-1">
-                                            <i class="bi bi-candle me-1"></i>Deceased <span th:if="${human.deathDate != null}" th:text="'(' + #dates.format(human.deathDate, 'dd.MM.yyyy') + ')'"></span>
+                                            <i class="bi bi-candle me-1"></i>Deceased <span th:if="${human.deathDate != null}" th:text="'(' + #temporals.format(human.deathDate, 'dd.MM.yyyy') + ')'"></span>
                                         </span>
                                         <span th:if="${!human.isDeceased()}" class="badge bg-success-subtle text-success px-2 py-1">Living</span>
                                     </td>
@@ -84,8 +84,8 @@
                                                 th:data-id="${human.id}"
                                                 th:data-firstname="${human.firstname}"
                                                 th:data-lastname="${human.lastname}"
-                                                th:data-birthday="${human.birthday != null ? #dates.format(human.birthday, 'yyyy-MM-dd') : ''}"
-                                                th:data-death-date="${human.deathDate != null ? #dates.format(human.deathDate, 'yyyy-MM-dd') : ''}"
+                                                th:data-birthday="${human.birthday != null ? #temporals.format(human.birthday, 'yyyy-MM-dd') : ''}"
+                                                th:data-death-date="${human.deathDate != null ? #temporals.format(human.deathDate, 'yyyy-MM-dd') : ''}"
                                                 th:data-category="${human.category}"
                                                 onclick="populateEditHumanModal(this)">
                                             <i class="bi bi-pencil"></i>

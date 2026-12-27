@@ -17,7 +17,6 @@ import de.oberamsystems.slm.model.HumanCategory;
 import de.oberamsystems.slm.model.HumanEvent;
 import de.oberamsystems.slm.model.HumanEventRepository;
 import de.oberamsystems.slm.model.HumanRepository;
-import de.oberamsystems.utils.Utils;
 
 @Controller
 public class HumanController {
@@ -57,37 +56,33 @@ public class HumanController {
 			return;
 		}
 
-		if (human.getBirthday() != null) {
-			LocalDate bDate = Utils.dateToLocalDate(human.getBirthday());
-			if (bDate != null) {
-				List<HumanEvent> existingBirthdays = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
-						.stream().filter(e -> e.getEventType() == EventType.BIRTHDAY).toList();
-				if (existingBirthdays.isEmpty()) {
-					HumanEvent bEvent = new HumanEvent(human, "Birthday – " + human.getFullName(), EventType.BIRTHDAY, bDate);
-					eventRepo.save(bEvent);
-				} else {
-					HumanEvent bEvent = existingBirthdays.get(0);
-					bEvent.setEventDate(bDate);
-					bEvent.setTitle("Birthday – " + human.getFullName());
-					eventRepo.save(bEvent);
-				}
+		LocalDate bDate = human.getBirthday();
+		if (bDate != null) {
+			List<HumanEvent> existingBirthdays = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
+					.stream().filter(e -> e.getEventType() == EventType.BIRTHDAY).toList();
+			if (existingBirthdays.isEmpty()) {
+				HumanEvent bEvent = new HumanEvent(human, "Birthday – " + human.getFullName(), EventType.BIRTHDAY, bDate);
+				eventRepo.save(bEvent);
+			} else {
+				HumanEvent bEvent = existingBirthdays.get(0);
+				bEvent.setEventDate(bDate);
+				bEvent.setTitle("Birthday – " + human.getFullName());
+				eventRepo.save(bEvent);
 			}
 		}
 
-		if (human.getDeathDate() != null) {
-			LocalDate dDate = Utils.dateToLocalDate(human.getDeathDate());
-			if (dDate != null) {
-				List<HumanEvent> existingMemorials = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
-						.stream().filter(e -> e.getEventType() == EventType.MEMORIAL).toList();
-				if (existingMemorials.isEmpty()) {
-					HumanEvent mEvent = new HumanEvent(human, "Memorial – " + human.getFullName(), EventType.MEMORIAL, dDate);
-					eventRepo.save(mEvent);
-				} else {
-					HumanEvent mEvent = existingMemorials.get(0);
-					mEvent.setEventDate(dDate);
-					mEvent.setTitle("Memorial – " + human.getFullName());
-					eventRepo.save(mEvent);
-				}
+		LocalDate dDate = human.getDeathDate();
+		if (dDate != null) {
+			List<HumanEvent> existingMemorials = eventRepo.findByHumanIdOrderByDaysUntilNextAsc(human.getId())
+					.stream().filter(e -> e.getEventType() == EventType.MEMORIAL).toList();
+			if (existingMemorials.isEmpty()) {
+				HumanEvent mEvent = new HumanEvent(human, "Memorial – " + human.getFullName(), EventType.MEMORIAL, dDate);
+				eventRepo.save(mEvent);
+			} else {
+				HumanEvent mEvent = existingMemorials.get(0);
+				mEvent.setEventDate(dDate);
+				mEvent.setTitle("Memorial – " + human.getFullName());
+				eventRepo.save(mEvent);
 			}
 		}
 	}

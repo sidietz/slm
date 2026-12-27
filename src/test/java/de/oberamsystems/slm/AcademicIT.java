@@ -256,7 +256,7 @@ public class AcademicIT extends AbstractIntegrationTest {
                 lecturer.setFirstname("Leslie");
                 lecturer.setLastname("Lamport");
                 lecturer.setCategory(HumanCategory.LECTURER);
-                lecturer.setBirthday(java.sql.Date.valueOf("1941-02-07"));
+                lecturer.setBirthday(LocalDate.of(1941, 2, 7));
                 lecturer = humanRepository.saveAndFlush(lecturer);
 
                 Course course = new Course();
@@ -422,7 +422,7 @@ public class AcademicIT extends AbstractIntegrationTest {
                 lecturer.setFirstname("Barbara");
                 lecturer.setLastname("Liskov");
                 lecturer.setCategory(HumanCategory.LECTURER);
-                lecturer.setBirthday(java.sql.Date.valueOf("1939-11-07"));
+                lecturer.setBirthday(LocalDate.of(1939, 11, 7));
                 lecturer = humanRepository.saveAndFlush(lecturer);
 
                 Course course = new Course();
