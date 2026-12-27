@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.0.5-a] - 2026-12-27
 
 ### Fixed
+- **Critical ErrorProne & Compiler Findings in [`SlmChatService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/SlmChatService.java)**: Migrated `@Deprecated(forRemoval = true)` `ChatClient.Builder#defaultToolCallbacks(ToolCallback...)` to `defaultTools((Object[]) ...)` and added a non-null `defaultChatClient` fallback field, reaching **0 `[NullAway]`** and **0 `[removal]`** warnings across the codebase.
 - **GitHub Actions CI PostGIS Initialization**: Updated [`.github/workflows/gradle.yml`](file:///home/simon/code/eclipse/slm/.github/workflows/gradle.yml) to run a `postgis/postgis:19-3.7-alpine` service container (fixing `extension "postgis" is not available` and cascading `init.sql` table errors), verify [`init.sql`](file:///home/simon/code/eclipse/slm/init.sql) with `psql -v ON_ERROR_STOP=1`, check out the PR/branch via `actions/checkout@v7`, set up Gradle `9.8.2` via `gradle/actions/setup-gradle@v4`, and pass `-x jacocoTestReport` for Java 27 compatibility.
 
 ## [0.0.5] - 2026-12-25

@@ -159,8 +159,7 @@ public class Part4DocumentHealthReceiptIT extends AbstractIntegrationTest {
 		for (UUID txId : createdTransactions) {
 			try {
 				taxItemRepo.findAll().stream()
-						.filter(ti -> ti.getAccountingSplit() != null && ti.getAccountingSplit().getTransaction() != null
-								&& txId.equals(ti.getAccountingSplit().getTransaction().getId()))
+						.filter(ti -> "ACME Office Hub".equals(ti.getDescription()))
 						.forEach(taxItemRepo::delete);
 				accountingService.deleteTransaction(txId);
 			} catch (Exception ignored) {}
