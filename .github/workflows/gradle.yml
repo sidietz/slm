@@ -34,7 +34,16 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-    - uses: actions/checkout@v7
+    - uses: ikalnytskyi/action-setup-postgres@v9
+      id: postgres
+      with:
+        username: slm
+        password: N0m1596.
+        database: slm
+    - run: ls
+    - run: pwd
+    - run: sudo chmod 0640  /home/runner/work/_temp/pgdata/pg_service.conf
+    - run: sudo chown postgres  /home/runner/work/_temp/pgdata/pg_service.conf
     - name: Set up JDK 27
       uses: actions/setup-java@v6
       with:
@@ -72,6 +81,6 @@ jobs:
     # Generates and submits a dependency graph, enabling Dependabot Alerts for all project dependencies.
     # See: https://github.com/gradle/actions/blob/main/dependency-submission/README.md
     - name: Generate and submit dependency graph
-      uses: gradle/actions/dependency-submission@v4
+      uses: gradle/actions/dependency-submission@v6
       with:
         gradle-version: '9.8.2'
