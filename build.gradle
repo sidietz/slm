@@ -10,7 +10,7 @@ plugins {
 }
 
 group = 'de.oberamsystems'
-version = '0.0.5-a'
+version = '0.0.5-b'
 description = "simon's life manager"
 
 springBoot {

@@ -5,10 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.5-a] - 2026-12-27
+## [0.0.5-b] - 2026-12-28
 
 ### Added
 - **Uncategorized-Only Filter Checkbox on `/tax-items`**: Added a clickable **"Only uncategorized"** checkbox in [`tax-items.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/tax-items.html) backed by `uncategorizedOnly` in [`TaxItemController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/TaxItemController.java), [`TaxItemService.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/service/TaxItemService.java), and [`TaxItem.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/TaxItem.java) (preserved across inline categorize/upload/delete redirects), plus optional `uncategorizedOnly` filtering on `listTaxItems` in [`McpTaxTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpTaxTools.java) and integration tests in [`TaxDeclarationIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/TaxDeclarationIT.java).
+
+### Changed
+- **Configurable Datasource URL**: Externalized `spring.datasource.url` via `${SPRING_DATASOURCE_URL:...}` in [`application.properties`](file:///home/simon/code/eclipse/slm/src/main/resources/application.properties).
+- Bumped application version to **`0.0.5-b`** in [`build.gradle`](file:///home/simon/code/eclipse/slm/build.gradle), [`application.properties`](file:///home/simon/code/eclipse/slm/src/main/resources/application.properties), and [`Dockerfile`](file:///home/simon/code/eclipse/slm/Dockerfile).
+
+### Fixed
+- **Monday-Midnight WTD Test Stability**: Anchored session fixtures in [`SessionHubIT.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/SessionHubIT.java) and [`SessionControllerTest.java`](file:///home/simon/code/eclipse/slm/src/test/java/de/oberamsystems/slm/controller/SessionControllerTest.java) to local `todayStart` so default `WTD` filtering remains deterministic right after Monday midnight.
+
+## [0.0.5-a] - 2026-12-27
 
 ### Fixed
 - **Migrated `Human` `DATE` Columns to `LocalDate` & Achieved Zero ErrorProne Warnings (`2 → 0`, overall `81 → 0`)**: Converted `Human.birthday` and `Human.deathDate` in [`Human.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/model/Human.java) from `java.util.Date` to `java.time.LocalDate` (zero DB migration required), simplified [`HumanController.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/controller/HumanController.java) and [`McpHumanTools.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/slm/mcp/McpHumanTools.java) (clearing the final 2 `[JavaUtilDate]` warnings), updated [`humans.html`](file:///home/simon/code/eclipse/slm/src/main/resources/templates/humans.html) from `#dates.format` to `#temporals.format`, and fixed a latent `SimpleDateFormat` bug in `Utils.LocalDateTimeToString(LocalDate)` inside [`Utils.java`](file:///home/simon/code/eclipse/slm/src/main/java/de/oberamsystems/utils/Utils.java) (removing all remaining `java.util.Date` references from `src/main/`).
