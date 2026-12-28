@@ -20,6 +20,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 @Entity
 @Table(name = "tax_item")
@@ -72,6 +73,11 @@ public class TaxItem {
 	public BigDecimal getEffectiveAmount() {
 		return amount.multiply(deductiblePct)
 				.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+	}
+
+	@Transient
+	public boolean isUncategorized() {
+		return TaxAnlageCode.UNASSIGNED.name().equals(anlageCode);
 	}
 
 	public @Nullable UUID getId() { return id; }

@@ -58,10 +58,17 @@ public class TaxItemService {
 	}
 
 	public List<TaxItem> listItems(int taxYear, @Nullable TaxItemDirection direction) {
-		if (direction == null) {
-			return taxItemRepo.findByTaxYearOrderByEntryDateDesc(taxYear);
+		return listItems(taxYear, direction, false);
+	}
+
+	public List<TaxItem> listItems(int taxYear, @Nullable TaxItemDirection direction, boolean uncategorizedOnly) {
+		List<TaxItem> items = direction == null
+				? taxItemRepo.findByTaxYearOrderByEntryDateDesc(taxYear)
+				: taxItemRepo.findByTaxYearAndDirectionOrderByEntryDateDesc(taxYear, direction);
+		if (!uncategorizedOnly) {
+			return items;
 		}
-		return taxItemRepo.findByTaxYearAndDirectionOrderByEntryDateDesc(taxYear, direction);
+		return items.stream().filter(TaxItem::isUncategorized).toList();
 	}
 
 	public Map<UUID, TaxDocument> findDocumentsByTaxItemIds(List<UUID> itemIds) {

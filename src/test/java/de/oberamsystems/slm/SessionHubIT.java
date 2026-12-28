@@ -1,5 +1,6 @@
 package de.oberamsystems.slm;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.*;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -125,12 +126,15 @@ public class SessionHubIT extends AbstractIntegrationTest {
 
     @Test
     void testViewSessionsHubAllAndFourPillarsKpis() throws Exception {
-        OffsetDateTime now = OffsetDateTime.now();
+        // Anchor within today's local date so all sessions remain inside the WTD window even right after Monday midnight
+        OffsetDateTime todayStart = LocalDate.now(TimeZoneConfig.getZoneId())
+                .atStartOfDay(TimeZoneConfig.getZoneId())
+                .toOffsetDateTime();
 
         // 1. Productivity: Coding session (1 hour net)
         CodingSession coding = new CodingSession();
-        coding.setStart(now.minusHours(4));
-        coding.setEnd(now.minusHours(3));
+        coding.setStart(todayStart.plusHours(9));
+        coding.setEnd(todayStart.plusHours(10));
         coding.setBreakDuration(Duration.ZERO);
         coding.setFocusRating(4);
         codingSessionRepository.saveAndFlush(coding);
@@ -142,16 +146,16 @@ public class SessionHubIT extends AbstractIntegrationTest {
 
         SportSession sport = new SportSession();
         sport.setType(sportType);
-        sport.setStart(now.minusHours(2));
-        sport.setEnd(now.minusHours(1).minusMinutes(15));
+        sport.setStart(todayStart.plusHours(11));
+        sport.setEnd(todayStart.plusHours(11).plusMinutes(45));
         sport.setBreakDuration(Duration.ZERO);
         sport.setFocusRating(5);
         sportSessionRepository.saveAndFlush(sport);
 
         // 3. Wellness: Meditation session (30 minutes)
         MeditationSession meditation = new MeditationSession();
-        meditation.setStart(now.minusHours(6));
-        meditation.setEnd(now.minusHours(5).minusMinutes(30));
+        meditation.setStart(todayStart.plusHours(7));
+        meditation.setEnd(todayStart.plusHours(7).plusMinutes(30));
         meditation.setBreakDuration(Duration.ZERO);
         meditation.setFocusRating(5);
         meditationSessionRepository.saveAndFlush(meditation);
@@ -161,8 +165,8 @@ public class SessionHubIT extends AbstractIntegrationTest {
 
         GamingSession gaming = new GamingSession();
         gaming.setGame(game);
-        gaming.setStart(now.minusHours(8));
-        gaming.setEnd(now.minusHours(6).minusMinutes(30));
+        gaming.setStart(todayStart.plusHours(19));
+        gaming.setEnd(todayStart.plusHours(20).plusMinutes(30));
         gaming.setBreakDuration(Duration.ZERO);
         gaming.setFocusRating(3);
         gamingSessionRepository.saveAndFlush(gaming);

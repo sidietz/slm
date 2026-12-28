@@ -22,7 +22,7 @@
                 <li class="nav-item" th:each="y : ${years}">
                     <a class="nav-link py-1 px-3 small fw-semibold rounded-pill"
                        th:classappend="${activeYear == y} ? 'active' : ''"
-                       th:href="@{/tax-items(year=${y}, direction=${activeDirection})}"
+                       th:href="@{/tax-items(year=${y}, direction=${activeDirection}, uncategorizedOnly=${uncategorizedOnly})}"
                        th:text="${y}">2026</a>
                 </li>
             </ul>
@@ -40,22 +40,36 @@
             </div>
         </section>
 
-        <!-- Direction Filter Pills -->
-        <section class="mb-3">
-            <ul class="nav nav-tabs">
+        <!-- Direction Filter Pills + Uncategorized Only Checkbox -->
+        <section class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 border-bottom">
+            <ul class="nav nav-tabs border-bottom-0">
                 <li class="nav-item">
                     <a class="nav-link fw-semibold" th:classappend="${activeDirection == 'ALL'} ? 'active' : ''"
-                       th:href="@{/tax-items(year=${activeYear}, direction='ALL')}">All Items</a>
+                       th:href="@{/tax-items(year=${activeYear}, direction='ALL', uncategorizedOnly=${uncategorizedOnly})}">All Items</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link fw-semibold text-danger" th:classappend="${activeDirection == 'EXPENSE'} ? 'active' : ''"
-                       th:href="@{/tax-items(year=${activeYear}, direction='EXPENSE')}">Tax Expenses</a>
+                       th:href="@{/tax-items(year=${activeYear}, direction='EXPENSE', uncategorizedOnly=${uncategorizedOnly})}">Tax Expenses</a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link fw-semibold text-success" th:classappend="${activeDirection == 'INCOME'} ? 'active' : ''"
-                       th:href="@{/tax-items(year=${activeYear}, direction='INCOME')}">Tax Income</a>
+                       th:href="@{/tax-items(year=${activeYear}, direction='INCOME', uncategorizedOnly=${uncategorizedOnly})}">Tax Income</a>
                 </li>
             </ul>
+            <form th:action="@{/tax-items}" method="get" class="d-flex align-items-center pb-1">
+                <input type="hidden" name="year" th:value="${activeYear}" />
+                <input type="hidden" name="direction" th:value="${activeDirection}" />
+                <div class="form-check mb-0">
+                    <input class="form-check-input" type="checkbox" id="uncategorizedOnlyCheck"
+                           name="uncategorizedOnly" value="true"
+                           th:checked="${uncategorizedOnly}"
+                           onchange="this.form.submit()" />
+                    <label class="form-check-label small fw-semibold user-select-none" for="uncategorizedOnlyCheck" style="cursor: pointer;">
+                        Only uncategorized
+                        <span class="badge bg-warning-subtle text-warning-emphasis ms-1" th:text="${uncategorizedCount}">0</span>
+                    </label>
+                </div>
+            </form>
         </section>
 
         <!-- KPI Summary Cards -->
@@ -106,7 +120,13 @@
                     <tbody>
                         <tr th:if="${items.empty}">
                             <td colspan="7" class="text-center py-4 text-muted">
-                                No tax-relevant items for <span th:text="${activeYear}">2026</span> yet. Mark splits in Accounting or add a manual tax item above.
+                                <span th:if="${uncategorizedOnly}">
+                                    All tax items for <span th:text="${activeYear}">2026</span> are categorized!
+                                    <a th:href="@{/tax-items(year=${activeYear}, direction=${activeDirection})}" class="ms-1 text-decoration-none fw-semibold">Show all items</a>
+                                </span>
+                                <span th:unless="${uncategorizedOnly}">
+                                    No tax-relevant items for <span th:text="${activeYear}">2026</span> yet. Mark splits in Accounting or add a manual tax item above.
+                                </span>
                             </td>
                         </tr>
                         <tr th:each="item : ${items}">
@@ -123,6 +143,8 @@
                             <td>
                                 <form th:action="@{/tax-items/{id}/categorize(id=${item.id})}" method="post" class="d-flex gap-1 align-items-center flex-wrap">
                                     <input type="hidden" name="year" th:value="${activeYear}" />
+                                    <input type="hidden" name="direction" th:value="${activeDirection}" />
+                                    <input type="hidden" name="uncategorizedOnly" th:value="${uncategorizedOnly}" />
                                     <span class="badge bg-primary-subtle text-primary" th:text="${item.anlageCode}">N</span>
                                     <select name="subcategoryCode" class="form-select form-select-sm" style="max-width: 260px;" onchange="this.form.submit()">
                                         <option value="OTHER" th:selected="${item.subcategoryCode == 'OTHER'}">-- Uncategorized --</option>
@@ -157,6 +179,8 @@
                                     </a>
                                     <form th:action="@{/tax-items/documents/{docId}/delete(docId=${docsByItem[item.id].id})}" method="post" class="d-inline">
                                         <input type="hidden" name="year" th:value="${activeYear}" />
+                                        <input type="hidden" name="direction" th:value="${activeDirection}" />
+                                        <input type="hidden" name="uncategorizedOnly" th:value="${uncategorizedOnly}" />
                                         <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-1" title="Remove PDF"><i class="bi bi-x"></i></button>
                                     </form>
                                 </div>
@@ -170,6 +194,8 @@
                                     <form th:if="${attachmentsByItem[item.id] != null}"
                                           th:action="@{/tax-items/{id}/link-attachment(id=${item.id})}" method="post" class="mt-1 d-flex gap-1">
                                         <input type="hidden" name="year" th:value="${activeYear}" />
+                                        <input type="hidden" name="direction" th:value="${activeDirection}" />
+                                        <input type="hidden" name="uncategorizedOnly" th:value="${uncategorizedOnly}" />
                                         <input type="hidden" name="documentType" value="INVOICE" />
                                         <input type="hidden" name="accountingAttachmentId" th:value="${attachmentsByItem[item.id][0].id}" />
                                         <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none" style="font-size: 0.72rem;">
@@ -181,6 +207,8 @@
                             <td class="text-end">
                                 <form th:action="@{/tax-items/{id}/delete(id=${item.id})}" method="post" class="d-inline">
                                     <input type="hidden" name="year" th:value="${activeYear}" />
+                                    <input type="hidden" name="direction" th:value="${activeDirection}" />
+                                    <input type="hidden" name="uncategorizedOnly" th:value="${uncategorizedOnly}" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"
                                             th:title="${item.accountingSplit != null ? 'Unmark from tax items' : 'Delete manual item'}">
                                         <i class="bi bi-trash"></i>
@@ -256,6 +284,8 @@
             <form id="uploadPdfForm" method="post" enctype="multipart/form-data" class="modal-content">
                 <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
                 <input type="hidden" name="year" th:value="${activeYear}" />
+                <input type="hidden" name="direction" th:value="${activeDirection}" />
+                <input type="hidden" name="uncategorizedOnly" th:value="${uncategorizedOnly}" />
                 <div class="modal-header">
                     <h5 class="modal-title fw-bold">Upload Tax Receipt PDF</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>

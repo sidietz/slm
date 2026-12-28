@@ -317,15 +317,17 @@ public class McpTaxTools {
 		return out;
 	}
 
-	@Tool(description = "List tax-relevant income and expense items for a given tax year (optionally filtered by direction: INCOME or EXPENSE)")
+	@Tool(description = "List tax-relevant income and expense items for a given tax year (optionally filtered by direction: INCOME or EXPENSE, and/or uncategorized items only)")
 	public List<Map<String, Object>> listTaxItems(
 			@ToolParam(description = "Tax year (e.g. 2026)") int taxYear,
-			@ToolParam(description = "Optional direction filter: INCOME or EXPENSE", required = false) @Nullable String direction) {
+			@ToolParam(description = "Optional direction filter: INCOME or EXPENSE", required = false) @Nullable String direction,
+			@ToolParam(description = "If true, return only uncategorized items (default false)", required = false) @Nullable Boolean uncategorizedOnly) {
 		TaxItemDirection dir = (direction != null && !direction.isBlank())
 				? TaxItemDirection.valueOf(direction.trim().toUpperCase(Locale.ROOT))
 				: null;
+		boolean onlyUncategorized = Boolean.TRUE.equals(uncategorizedOnly);
 		List<Map<String, Object>> out = new ArrayList<>();
-		for (TaxItem item : taxItemService.listItems(taxYear, dir)) {
+		for (TaxItem item : taxItemService.listItems(taxYear, dir, onlyUncategorized)) {
 			Map<String, Object> m = new LinkedHashMap<>();
 			m.put("id", item.getId() != null ? item.getId().toString() : null);
 			m.put("taxYear", item.getTaxYear());

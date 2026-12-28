@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,7 +28,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.AccountingAttachment;
 import de.oberamsystems.slm.model.AccountingAttachmentRepository;
-import de.oberamsystems.slm.model.TaxAnlageCode;
 import de.oberamsystems.slm.model.TaxDocument;
 import de.oberamsystems.slm.model.TaxDocumentType;
 import de.oberamsystems.slm.model.TaxItem;
@@ -57,6 +57,7 @@ public class TaxItemController {
 	public String listTaxItems(
 			@RequestParam(name = "year", required = false) @Nullable Integer yearParam,
 			@RequestParam(name = "direction", required = false) @Nullable String dirParam,
+			@RequestParam(name = "uncategorizedOnly", required = false, defaultValue = "false") boolean uncategorizedOnly,
 			Model model) {
 
 		List<Integer> years = taxItemService.listAvailableYears();
@@ -75,7 +76,7 @@ public class TaxItemController {
 		}
 
 		List<TaxItem> allYearItems = taxItemService.listItems(activeYear, null);
-		List<TaxItem> visibleItems = filterDir == null ? allYearItems : taxItemService.listItems(activeYear, filterDir);
+		List<TaxItem> visibleItems = taxItemService.listItems(activeYear, filterDir, uncategorizedOnly);
 
 		BigDecimal totalIncome = BigDecimal.ZERO;
 		BigDecimal totalExpenses = BigDecimal.ZERO;
@@ -86,7 +87,7 @@ public class TaxItemController {
 			} else {
 				totalExpenses = totalExpenses.add(item.getEffectiveAmount());
 			}
-			if (TaxAnlageCode.UNASSIGNED.name().equals(item.getAnlageCode())) {
+			if (item.isUncategorized()) {
 				uncategorizedCount++;
 			}
 		}
@@ -111,6 +112,7 @@ public class TaxItemController {
 		model.addAttribute("years", years);
 		model.addAttribute("activeYear", activeYear);
 		model.addAttribute("activeDirection", filterDir != null ? filterDir.name() : "ALL");
+		model.addAttribute("uncategorizedOnly", uncategorizedOnly);
 		model.addAttribute("items", visibleItems);
 		model.addAttribute("docsByItem", docsByItem);
 		model.addAttribute("attachmentsByItem", attachmentsByItem);
@@ -154,6 +156,8 @@ public class TaxItemController {
 			@RequestParam(required = false) @Nullable BigDecimal deductiblePct,
 			@RequestParam(required = false) @Nullable String notes,
 			@RequestParam(defaultValue = "2026") int year,
+			@RequestParam(required = false) @Nullable String direction,
+			@RequestParam(defaultValue = "false") boolean uncategorizedOnly,
 			RedirectAttributes redirectAttributes) {
 		try {
 			taxItemService.categorizeItem(id, subcategoryCode, deductiblePct, notes);
@@ -161,17 +165,19 @@ public class TaxItemController {
 		} catch (IllegalArgumentException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
-		return "redirect:/tax-items?year=" + year;
+		return buildRedirectUrl(year, direction, uncategorizedOnly);
 	}
 
 	@PostMapping("/{id}/delete")
 	public String deleteItem(
 			@PathVariable UUID id,
 			@RequestParam(defaultValue = "2026") int year,
+			@RequestParam(required = false) @Nullable String direction,
+			@RequestParam(defaultValue = "false") boolean uncategorizedOnly,
 			RedirectAttributes redirectAttributes) {
 		taxItemService.deleteManualOrUnlinkItem(id);
 		redirectAttributes.addFlashAttribute("successMessage", "Removed tax item.");
-		return "redirect:/tax-items?year=" + year;
+		return buildRedirectUrl(year, direction, uncategorizedOnly);
 	}
 
 	@PostMapping("/{id}/document")
@@ -180,6 +186,8 @@ public class TaxItemController {
 			@RequestParam TaxDocumentType documentType,
 			@RequestParam("file") MultipartFile file,
 			@RequestParam(defaultValue = "2026") int year,
+			@RequestParam(required = false) @Nullable String direction,
+			@RequestParam(defaultValue = "false") boolean uncategorizedOnly,
 			RedirectAttributes redirectAttributes) {
 		try {
 			documentStorage.uploadPdf(id, documentType, file);
@@ -187,7 +195,7 @@ public class TaxItemController {
 		} catch (IllegalArgumentException | IOException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
-		return "redirect:/tax-items?year=" + year;
+		return buildRedirectUrl(year, direction, uncategorizedOnly);
 	}
 
 	@PostMapping("/{id}/link-attachment")
@@ -196,6 +204,8 @@ public class TaxItemController {
 			@RequestParam TaxDocumentType documentType,
 			@RequestParam UUID accountingAttachmentId,
 			@RequestParam(defaultValue = "2026") int year,
+			@RequestParam(required = false) @Nullable String direction,
+			@RequestParam(defaultValue = "false") boolean uncategorizedOnly,
 			RedirectAttributes redirectAttributes) {
 		try {
 			documentStorage.linkAccountingAttachment(id, documentType, accountingAttachmentId);
@@ -203,7 +213,7 @@ public class TaxItemController {
 		} catch (IllegalArgumentException e) {
 			redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
 		}
-		return "redirect:/tax-items?year=" + year;
+		return buildRedirectUrl(year, direction, uncategorizedOnly);
 	}
 
 	@GetMapping("/documents/{docId}/download")
@@ -230,9 +240,22 @@ public class TaxItemController {
 	public String deleteDocument(
 			@PathVariable UUID docId,
 			@RequestParam(defaultValue = "2026") int year,
+			@RequestParam(required = false) @Nullable String direction,
+			@RequestParam(defaultValue = "false") boolean uncategorizedOnly,
 			RedirectAttributes redirectAttributes) {
 		documentStorage.deleteDocument(docId);
 		redirectAttributes.addFlashAttribute("successMessage", "Deleted tax receipt.");
-		return "redirect:/tax-items?year=" + year;
+		return buildRedirectUrl(year, direction, uncategorizedOnly);
+	}
+
+	private String buildRedirectUrl(int year, @Nullable String direction, boolean uncategorizedOnly) {
+		StringBuilder sb = new StringBuilder("redirect:/tax-items?year=").append(year);
+		if (direction != null && !direction.isBlank() && !"ALL".equalsIgnoreCase(direction)) {
+			sb.append("&direction=").append(direction.trim().toUpperCase(Locale.ROOT));
+		}
+		if (uncategorizedOnly) {
+			sb.append("&uncategorizedOnly=true");
+		}
+		return sb.toString();
 	}
 }

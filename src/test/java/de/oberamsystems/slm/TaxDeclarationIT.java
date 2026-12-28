@@ -178,4 +178,51 @@ class TaxDeclarationIT extends AbstractIntegrationTest {
 		assertEquals(0, new BigDecimal("100.00").compareTo((BigDecimal) mcpDecl.get("directTaxCreditsEur")));
 		assertTrue(((BigDecimal) mcpDecl.get("festgesetzteEStEur")).compareTo(BigDecimal.ZERO) > 0);
 	}
+
+	@Test
+	@Transactional
+	@WithMockUser(username = "simon", roles = { "USER" })
+	void uncategorizedOnlyFilterCheckboxAndMcpParity() throws Exception {
+		TaxItem uncategorized = taxItemService.createManualItem(
+				TaxItemDirection.EXPENSE, LocalDate.of(2026, 4, 10),
+				new BigDecimal("85.00"), new BigDecimal("100.00"),
+				"OTHER", "Uncategorized Desk Lamp", null);
+		taxItemService.createManualItem(
+				TaxItemDirection.EXPENSE, LocalDate.of(2026, 4, 11),
+				new BigDecimal("120.00"), new BigDecimal("100.00"),
+				"ARBEITSMITTEL", "Categorized Mechanical Keyboard", null);
+
+		// 1. Default view shows both items and renders the unchecked filter checkbox
+		mockMvc.perform(get("/tax-items").param("year", "2026"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("id=\"uncategorizedOnlyCheck\"")))
+				.andExpect(content().string(containsString("Uncategorized Desk Lamp")))
+				.andExpect(content().string(containsString("Categorized Mechanical Keyboard")));
+
+		// 2. uncategorizedOnly=true shows only the uncategorized item
+		mockMvc.perform(get("/tax-items")
+						.param("year", "2026")
+						.param("uncategorizedOnly", "true"))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("Uncategorized Desk Lamp")))
+				.andExpect(content().string(org.hamcrest.Matchers.not(containsString("Categorized Mechanical Keyboard"))));
+
+		// 3. MCP listTaxItems(..., true) returns only uncategorized items
+		List<Map<String, Object>> mcpUncat = mcpTaxTools.listTaxItems(2026, null, true);
+		assertEquals(1, mcpUncat.size());
+		assertEquals("Uncategorized Desk Lamp", mcpUncat.get(0).get("description"));
+
+		// 4. Categorizing inline preserves uncategorizedOnly=true on redirect and clears the backlog
+		mockMvc.perform(post("/tax-items/" + uncategorized.getId() + "/categorize")
+						.with(csrf())
+						.param("subcategoryCode", "ARBEITSMITTEL")
+						.param("deductiblePct", "100")
+						.param("year", "2026")
+						.param("direction", "ALL")
+						.param("uncategorizedOnly", "true"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/tax-items?year=2026&uncategorizedOnly=true"));
+
+		assertTrue(mcpTaxTools.listTaxItems(2026, null, true).isEmpty());
+	}
 }

@@ -1,5 +1,6 @@
 package de.oberamsystems.slm.controller;
 
+import de.oberamsystems.slm.config.TimeZoneConfig;
 import de.oberamsystems.slm.model.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -7,6 +8,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.ui.ConcurrentModel;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -97,18 +99,21 @@ public class SessionControllerTest {
 
     @Test
     public void testViewSessionsAll() {
+        OffsetDateTime todayStart = LocalDate.now(TimeZoneConfig.getZoneId())
+                .atStartOfDay(TimeZoneConfig.getZoneId())
+                .toOffsetDateTime();
         List<Session> mockList = new ArrayList<>();
         CodingSession cs = new CodingSession();
-        cs.setStart(OffsetDateTime.now().minusHours(2));
-        cs.setEnd(OffsetDateTime.now());
+        cs.setStart(todayStart.plusHours(10));
+        cs.setEnd(todayStart.plusHours(12));
         cs.setBreakDuration(Duration.ofMinutes(15));
         cs.setNetDuration(Duration.ofMinutes(105));
         cs.setFocusRating(5);
         mockList.add(cs);
 
         WorkingSession ws = new WorkingSession();
-        ws.setStart(OffsetDateTime.now().minusHours(4));
-        ws.setEnd(OffsetDateTime.now().minusHours(2));
+        ws.setStart(todayStart.plusHours(8));
+        ws.setEnd(todayStart.plusHours(10));
         ws.setBreakDuration(Duration.ofMinutes(30));
         ws.setNetDuration(Duration.ofMinutes(90));
         ws.setFocusRating(4);
@@ -131,15 +136,18 @@ public class SessionControllerTest {
 
     @Test
     public void testViewSessionsFilterType() {
+        OffsetDateTime todayStart = LocalDate.now(TimeZoneConfig.getZoneId())
+                .atStartOfDay(TimeZoneConfig.getZoneId())
+                .toOffsetDateTime();
         List<Session> mockList = new ArrayList<>();
         CodingSession cs = new CodingSession();
-        cs.setStart(OffsetDateTime.now().minusHours(1));
-        cs.setEnd(OffsetDateTime.now());
+        cs.setStart(todayStart.plusHours(11));
+        cs.setEnd(todayStart.plusHours(12));
         mockList.add(cs);
 
         WorkingSession ws = new WorkingSession();
-        ws.setStart(OffsetDateTime.now().minusHours(3));
-        ws.setEnd(OffsetDateTime.now().minusHours(1));
+        ws.setStart(todayStart.plusHours(9));
+        ws.setEnd(todayStart.plusHours(11));
         mockList.add(ws);
 
         when(sessionRepo.findAll()).thenReturn(mockList);
@@ -271,29 +279,32 @@ public class SessionControllerTest {
 
     @Test
     public void testViewSessionsFourPillarsAndSleep() {
+        OffsetDateTime todayStart = LocalDate.now(TimeZoneConfig.getZoneId())
+                .atStartOfDay(TimeZoneConfig.getZoneId())
+                .toOffsetDateTime();
         List<Session> mockList = new ArrayList<>();
 
         CodingSession cs = new CodingSession();
-        cs.setStart(OffsetDateTime.now().minusHours(2));
-        cs.setEnd(OffsetDateTime.now().minusHours(1));
+        cs.setStart(todayStart.plusHours(10));
+        cs.setEnd(todayStart.plusHours(11));
         cs.setNetDuration(Duration.ofMinutes(60));
         mockList.add(cs);
 
         SportSession ss = new SportSession();
-        ss.setStart(OffsetDateTime.now().minusHours(4));
-        ss.setEnd(OffsetDateTime.now().minusHours(3));
+        ss.setStart(todayStart.plusHours(12));
+        ss.setEnd(todayStart.plusHours(13));
         ss.setNetDuration(Duration.ofMinutes(45));
         mockList.add(ss);
 
         SleepSession sl = new SleepSession();
-        sl.setStart(OffsetDateTime.now().minusHours(12));
-        sl.setEnd(OffsetDateTime.now().minusHours(4));
+        sl.setStart(todayStart);
+        sl.setEnd(todayStart.plusHours(8));
         sl.setNetDuration(Duration.ofHours(8));
         mockList.add(sl);
 
         GamingSession gs = new GamingSession();
-        gs.setStart(OffsetDateTime.now().minusHours(14));
-        gs.setEnd(OffsetDateTime.now().minusHours(13));
+        gs.setStart(todayStart.plusHours(20));
+        gs.setEnd(todayStart.plusHours(21));
         gs.setNetDuration(Duration.ofMinutes(60));
         mockList.add(gs);
 
